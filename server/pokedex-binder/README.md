@@ -10,9 +10,11 @@ The [market snapshot guide](market-prices.md) covers the private caches and thei
 
 ## Stock alert worker
 
-Buy cards offers opt-in emails for each supported store. The worker reads the current synced set binders and checks required missing cards. Each exact printing counts once across binders, and an any-finish slot can count once if a different eligible printing can fill it. Already collected or ordered cards and custom extras are skipped. The store minimum applies across all synced set binders. After the first qualifying check, a store emails again when a new or restocked match is observed and the minimum is met, up to once every 24 hours.
+Buy cards offers opt-in emails for each supported store. The worker reads the current synced set binders and checks required missing cards. Each exact printing counts once across binders, and an any-finish slot can count once if a different eligible printing can fill it. Already collected or ordered cards and custom extras are skipped. The store minimum applies across all synced set binders. A follow-up email requires a new or restocked match, enough in-stock cards to meet the store minimum, and enough time since the previous alert to meet the configured wait. Each store defaults to 24 hours.
 
 Apply [stock-alerts.sql](stock-alerts.sql) as an additive accounts migration. The account runtime user needs SELECT, INSERT, UPDATE and DELETE on both new tables. The existing account SMTP configuration delivers the email.
+
+For an existing stock alert table, run the accounts CLI migration before deploying the new worker and settings, or apply [stock-alert-cooldown.sql](stock-alert-cooldown.sql) once if `cooldown_hours` is absent. The column defaults existing subscriptions to 24 hours and retains their send history.
 
 Schedule the following command once a minute through cPanel using the site's PHP 8.4 CLI. The entry point also lives behind the API's web deny rule and refuses HTTP execution. Keep output in the private directory. The worker locks out overlapping runs, checks one store subscription and up to ten printings per run, and shares observations across accounts. It uses the existing unauthenticated lookup budget and store cooldowns. Failed lookups are retried without treating them as sold out.
 

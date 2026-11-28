@@ -23,9 +23,9 @@ if (accounts_query($db, 'SELECT email FROM accounts_users WHERE id=?', [$user])-
 
 accounts_query($db, 'UPDATE accounts_binder_stock_alerts SET next_check_at=0 WHERE user_id=?', [$user]);
 $db->exec('UPDATE accounts_binder_stock_observations SET next_check_at=0');
-if ($phase === 'elapsed') {
+if (isset($argv[3])) {
     accounts_query($db, 'UPDATE accounts_binder_stock_alerts SET last_sent_at=? WHERE user_id=?',
-        [time() - BINDER_STOCK_EMAIL_INTERVAL - 1, $user]);
+        [time() - (int)$argv[3] * 3600, $user]);
 }
 if ($phase === 'one-card') {
     $overdue = array_fill_keys(range('a', 'j'), ['next_check_at' => 0]);
@@ -34,7 +34,7 @@ if ($phase === 'one-card') {
     if (count(array_intersect_key($selected, $cold)) !== 5 || count($selected) !== 10) {
         throw new RuntimeException('Refreshes and new printings must both get a share of a busy batch.');
     }
-    $groups = ['sv03.5/001' => ['*' => ['key' => true]]];
+    $groups = ['sv03.5/001' => ['*' => ['key' => ['fixture-binder' => 'Scarlet & Violet—151']]]];
     $targets = ['key' => ['variant' => ['id' => 'normal']]];
     $observations = ['key' => ['checked_at' => time(), 'offer_json' => '{}']];
     [$matches, $possible] = binder_stock_matches($groups, $targets, $observations, time());
@@ -71,7 +71,7 @@ $lookup = static function (array $requests) use ($db, $user, $phase): array {
         $inStock = $checked && ($number === '001' || !in_array($phase, ['one-card', 'sold-out'], true));
         $results[] = [
             'checkedStores' => (object)($checked ? ['401 Games' => gmdate(DATE_ATOM)] : []),
-            'offers' => $inStock ? [['priceCents' => 100, 'condition' => 'Near Mint', 'url' => 'https://store.401games.ca/products/fixture']] : [],
+            'offers' => $inStock ? [['priceCents' => 100, 'condition' => 'Near Mint', 'url' => 'https://store.401games.ca/products/fixture?variant=123']] : [],
         ];
     }
     return $results;

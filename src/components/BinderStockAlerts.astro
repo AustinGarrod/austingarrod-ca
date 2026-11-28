@@ -1,6 +1,6 @@
 ---
 import { buyingStores, isCrossBorder } from "../utilities/pokedex-binder/lib/buying-offers";
-import { accountHref, binderStockAlertsPath } from "../../packages/accounts/client";
+import { accountHref, binderStockAlertsPath, binderStockDefaultCooldownHours, binderStockMaxCooldownHours } from "../../packages/accounts/client";
 ---
 <section id="stock-alerts-panel" class="dex-stock-alerts" aria-labelledby="stock-alerts-title" hidden>
   <h3 id="stock-alerts-title">Back-in-stock emails</h3>
@@ -8,6 +8,7 @@ import { accountHref, binderStockAlertsPath } from "../../packages/accounts/clie
   <p id="stock-alerts-guest" hidden><a href={accountHref(binderStockAlertsPath)}>Sign in to set up stock alerts</a></p>
   <form id="stock-alerts-form" hidden>
     <p id="stock-alerts-email" class="dex-help"></p>
+    <p id="stock-alerts-cooldown-help" class="dex-help">Set the minimum number of cards and the wait between emails for each store. The default wait is {binderStockDefaultCooldownHours} hours.</p>
     <p id="stock-alerts-no-binders" class="dex-help" hidden>Alerts start after you sync a set binder. <a href="/utilities/pokemon-binder/" data-binder-view="binders">Go to Binders</a></p>
     <fieldset id="stock-alerts-fields">
       <legend class="sr-only">Store alerts</legend>
@@ -21,10 +22,17 @@ import { accountHref, binderStockAlertsPath } from "../../packages/accounts/clie
               <small id={`stock-store-status-${index}`} data-alert-status></small>
             </span>
           </label>
-          <label class="dex-stock-alert-minimum">
-            <span>Minimum cards</span>
-            <input type="number" min="1" max="100" step="1" value="1" required aria-label={`Minimum missing cards at ${store}`} />
-          </label>
+          <div class="dex-stock-alert-options">
+            <label>
+              <span>Minimum cards</span>
+              <input name="minimum" type="number" inputmode="numeric" min="1" max="100" step="1" value="1" required aria-label={`Minimum missing cards at ${store}`} />
+            </label>
+            <label>
+              <span>Hours between emails</span>
+              <input name="cooldownHours" type="number" inputmode="numeric" min="1" max={binderStockMaxCooldownHours} step="1" value={binderStockDefaultCooldownHours}
+                required aria-label={`Hours between emails at ${store}`} aria-describedby="stock-alerts-cooldown-help" />
+            </label>
+          </div>
         </div>
       ))}
     </fieldset>

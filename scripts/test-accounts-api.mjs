@@ -191,10 +191,11 @@ async function testBinderStockAlerts(other) {
   for (const alerts of [
     [{ store: 'Other store', minimum: 2 }], [{ store: '401 Games', minimum: 0 }],
     [{ store: '401 Games', minimum: 1.5 }], [...settings.alerts, ...settings.alerts],
+    ...[0, 1.5, null, '6', 65_536].map(cooldownHours => [{ ...settings.alerts[0], cooldownHours }]),
   ]) assert.equal((await request(subscriber, 'sync', action, { ...settings, alerts })).status, 422);
   const saved = await request(subscriber, 'sync', action, settings);
   assert.equal(saved.status, 200);
-  assert.deepEqual(saved.data.alerts, [{ ...settings.alerts[0], lastCheckedAt: null }]);
+  assert.deepEqual(saved.data.alerts, [{ ...settings.alerts[0], cooldownHours: 24, lastCheckedAt: null }]);
   assert.equal((await request(subscriber, 'sync', action, { ...settings, alerts: [] })).status, 409);
   assert.deepEqual((await request(other, 'sync', action)).data.alerts, []);
 
@@ -209,37 +210,64 @@ async function testBinderStockAlerts(other) {
   assert.equal((await request(subscriber, 'sync', 'write', collectionWrite)).status, 200);
   assert.equal((await request(subscriber, 'sync', action)).data.hasSyncedBinders, true);
 
-  const run = async phase => (await promisify(execFile)(php, [
+  const run = async (phase, hoursSinceLastSend) => (await promisify(execFile)(php, [
     ...flags, join(root, 'tests/pokedex-binder/stock-alerts-fixture.php'), userId, phase,
+    ...(hoursSinceLastSend === undefined ? [] : [String(hoursSinceLastSend)]),
   ], { env })).stdout.trim();
   const before = messages.length;
   assert.equal(await run('one-card'), 'checked');
   assert.equal(messages.length, before, 'Two finishes or two binders must not satisfy a two-card minimum for one wildcard slot.');
   assert.equal(await run('two-cards'), 'sent');
   assert.equal(messages.length, before + 1);
-  assert.match(messages.at(-1), /To: alerts@example\.test/);
-  assert.match(messages.at(-1), /Subject: 2 missing cards in stock at 401 Games/);
-  assert.match(messages.at(-1), /\/pokemon-binder\/buy-cards\/\?alerts=1/);
+  const stockEmail = messages.at(-1);
+  assert.match(stockEmail, /To: alerts@example\.test/);
+  assert.match(stockEmail, /Subject: 2 missing cards in stock at 401 Games/);
+  assert.match(stockEmail, /Content-Type: multipart\/alternative/i);
+  const [plainPart, htmlPart] = stockEmail.split(/Content-Type: text\/html/i);
+  assert.match(plainPart, /Content-Type: text\/plain/i);
+  for (const part of [plainPart, htmlPart]) {
+    assert.match(part, /From 2 of your set binders\./);
+    assert.match(part, /001\/165/);
+    assert.match(part, /\/products\/fixture\?variant=123/);
+    assert.match(part, /\/pokemon-binder\/buy-cards\/\?alerts=1/);
+  }
+  assert.match(htmlPart, />View listing<\/a>/);
   assert.ok((await request(subscriber, 'sync', action)).data.alerts[0].lastCheckedAt);
-  assert.equal(await run('elapsed'), 'checked', 'The same stock must not resend after the daily cooldown.');
+  assert.equal(await run('two-cards', 25), 'checked', 'The same stock must not resend after the default cooldown.');
   assert.equal(await run('unavailable'), 'checked');
   assert.equal(await run('two-cards'), 'checked', 'A failed lookup must not look like a restock.');
   assert.equal(await run('sold-out'), 'checked');
-  assert.equal(await run('binder-change'), 'binder-changed', 'A changed synced binder must invalidate the pending email.');
+  assert.equal(await run('two-cards', 23), 'checked', 'A new match must wait at least 24 hours by default.');
+  assert.equal(await run('binder-change', 25), 'binder-changed', 'A changed synced binder must invalidate the pending email.');
   assert.equal(await run('two-cards'), 'sent', 'A confirmed sold-out card can trigger a new email when it returns.');
   assert.equal(messages.length, before + 2);
-  const paused = await request(subscriber, 'sync', action, { revision: saved.data.revision, alerts: [] });
+  const custom = await request(subscriber, 'sync', action, {
+    revision: saved.data.revision, alerts: [{ ...settings.alerts[0], cooldownHours: 6 }],
+  });
+  assert.equal(custom.status, 200);
+  assert.notEqual(custom.data.revision, saved.data.revision);
+  assert.equal(custom.data.alerts[0].cooldownHours, 6);
+  const legacySave = await request(subscriber, 'sync', action, { revision: custom.data.revision, alerts: settings.alerts });
+  assert.equal(legacySave.status, 200);
+  assert.equal(legacySave.data.alerts[0].cooldownHours, 6, 'An older client must preserve a custom cooldown.');
+  assert.equal(await run('sold-out'), 'checked');
+  assert.equal(await run('two-cards', 5), 'checked', 'A six-hour cooldown must block the email at five hours.');
+  assert.equal(await run('two-cards', 6), 'sent', 'A six-hour cooldown must let the new match send at six hours.');
+  assert.equal(messages.length, before + 3);
+  const paused = await request(subscriber, 'sync', action, { revision: legacySave.data.revision, alerts: [] });
   assert.equal(paused.status, 200);
   assert.equal(await run('two-cards'), 'idle');
   const resumed = await request(subscriber, 'sync', action, { revision: paused.data.revision, alerts: settings.alerts });
   assert.equal(resumed.status, 200);
+  assert.equal(resumed.data.alerts[0].cooldownHours, 6);
   assert.equal(await run('sold-out'), 'checked');
-  assert.equal(await run('two-cards'), 'checked', 'Re-enabling a store must preserve the daily email limit.');
-  assert.equal(messages.length, before + 2);
+  assert.equal(await run('two-cards'), 'checked', 'Re-enabling a store must preserve the previous send time.');
+  assert.equal(messages.length, before + 3);
   const cafe = await request(subscriber, 'sync', action, { revision: resumed.data.revision, alerts: [{ store: 'Swirl Café & Games', minimum: 3 }] });
   assert.equal(cafe.status, 200);
   assert.equal(cafe.data.alerts[0].store, 'Swirl Café & Games');
-  console.log('Binder stock alerts: scoped settings, minimum, exact lookups, restocks, duplicate suppression and SMTP passed.');
+  assert.equal(cafe.data.alerts[0].cooldownHours, 24, 'Another store starts with its own default cooldown.');
+  console.log('Binder stock alerts: scoped settings, default and custom cooldowns, exact lookups, restocks, duplicate suppression and SMTP passed.');
   return userId;
 }
 

@@ -1,7 +1,9 @@
 /** Same-origin account client shared by Astro and the independently built companion. */
 export interface AccountUser { id: string; email: string }
-export interface BinderStockAlert { store: string; minimum: number; lastCheckedAt: string | null }
+export interface BinderStockAlert { store: string; minimum: number; cooldownHours: number; lastCheckedAt: string | null }
 export interface BinderStockAlerts { alerts: BinderStockAlert[]; revision: string; hasSyncedBinders: boolean }
+export const binderStockDefaultCooldownHours = 24;
+export const binderStockMaxCooldownHours = 65_535;
 const binderBuyCardsPath = "/utilities/pokemon-binder/buy-cards/";
 export const binderStockAlertsPath = binderBuyCardsPath + "?alerts=1";
 export const binderSettingsPath = "/utilities/pokemon-binder/settings/";
@@ -285,7 +287,7 @@ export function createAccountClient(accountId: string) {
     getBinderStockAlerts(): Promise<BinderStockAlerts> {
       return request("sync", "binder-stock-alerts", { accountId });
     },
-    saveBinderStockAlerts(revision: string, alerts: Pick<BinderStockAlert, "store" | "minimum">[]): Promise<BinderStockAlerts> {
+    saveBinderStockAlerts(revision: string, alerts: Pick<BinderStockAlert, "store" | "minimum" | "cooldownHours">[]): Promise<BinderStockAlerts> {
       return request("sync", "binder-stock-alerts", { accountId, body: { revision, alerts } });
     },
     getBinderShare(binder: string): Promise<BinderShareStatus> {

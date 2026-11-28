@@ -28,6 +28,10 @@ try {
         }
     }
 
+    if (!$db->query("SHOW COLUMNS FROM accounts_binder_stock_alerts LIKE 'cooldown_hours'")->fetchColumn()) {
+        $db->exec(file_get_contents(__DIR__.'/../pokedex-binder/stock-alert-cooldown.sql'));
+    }
+
     fwrite(STDOUT, "Accounts schema ready; existing data preserved.\n");
 } catch (Throwable $error) {
     fwrite(STDERR, "Accounts migration failed. Verify private config, database, and setup privileges.\n");

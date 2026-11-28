@@ -3,10 +3,10 @@
 declare(strict_types=1);
 
 require_once __DIR__.'/_binder-stock-alerts.php';
+require_once __DIR__.'/_binder-stock-email.php';
 require_once __DIR__.'/_auth.php';
 
 const BINDER_STOCK_FRESH_SECONDS = 4 * 3600;
-const BINDER_STOCK_EMAIL_INTERVAL = 86400;
 
 /**
  * A required finish has one target. An any-finish slot can be filled by any of its
@@ -23,6 +23,7 @@ function binder_stock_targets(string $root, ?array $document): array
     $relatedPrintings = [];
     foreach ($state->binders as $binder) {
         if (!isset($sets[$binder->setId])) continue;
+        $binderSetName = binder_stock_email_set_name((array)$sets[$binder->setId]);
         $related = $binder->settings->includeRelated ?? false;
         $layoutKey = $binder->setId.':'.(int)$related;
         $cards = $catalog[$layoutKey] ??= master_binder_cards($root, $binder->setId, $sets, $related);
@@ -47,7 +48,7 @@ function binder_stock_targets(string $root, ?array $document): array
                 $target = ['set' => (array)$sets[$setId], 'card' => $offerCard, 'variant' => (array)$variant];
                 $key = binder_offer_printing_key($target);
                 $targets[$key] = $target;
-                $groups[$cardKey][$finish][$key] = true;
+                $groups[$cardKey][$finish][$key][$binder->id] = $binderSetName;
             }
         }
     }
@@ -101,7 +102,7 @@ function binder_stock_matches(array $groups, array $targets, array $observations
         if ($any) $finishes['*'] = $any;
         foreach ($finishes as $finish => $keys) {
             $slot = $card.':'.$finish;
-            foreach ($keys as $key => $_) {
+            foreach ($keys as $key => $binders) {
                 $row = $observations[$key] ?? null;
                 $printing = $card.':'.$targets[$key]['variant']['id'];
                 $fresh = ($row['checked_at'] ?? 0) >= $now - BINDER_STOCK_FRESH_SECONDS;
@@ -111,7 +112,7 @@ function binder_stock_matches(array $groups, array $targets, array $observations
                     if ($finish === '*') $possibleWildcards[$slot] = true;
                 }
                 if ($offer !== null && !isset($used[$key]) && !isset($matches[$slot])) {
-                    $matches[$slot] = ['key' => $key, 'printing' => $printing,
+                    $matches[$slot] = ['key' => $key, 'printing' => $printing, 'binders' => $binders,
                         'offer' => json_decode($offer, true, 8, JSON_THROW_ON_ERROR)];
                     $used[$key] = true;
                 }
@@ -134,25 +135,13 @@ function binder_stock_batch(array $due, array $observations): array
 
 function binder_stock_email(array $config, string $root, string $email, string $store, int $minimum, array $matches, array $targets): void
 {
-    $count = count($matches);
-    $plural = $count === 1 ? 'card' : 'cards';
-    $lines = ["$count missing $plural from your set binders matched in-stock listings at $store.", ''];
-    $linkCount = max(12, $minimum);
-    foreach (array_slice($matches, 0, $linkCount) as $match) {
-        $target = $targets[$match['key']];
-        $offer = $match['offer'];
-        $price = number_format($offer['priceCents'] / 100, 2);
-        $lines[] = sprintf('%s — %s #%s, %s — $%s CAD (%s)', $target['card']['name'], $target['set']['name'],
-            $target['card']['number'], $target['variant']['label'], $price, $offer['condition']);
-        $lines[] = $offer['url'];
-        $lines[] = '';
-    }
-    if ($count > $linkCount) $lines[] = 'And '.($count - $linkCount).' more matches in this check.';
-    $lines[] = 'Store availability and prices can change.';
-    $lines[] = 'Manage or turn off your alerts: '.$config['allowedOrigin'].BINDER_STOCK_ALERTS_PATH;
+    $manageUrl = $config['allowedOrigin'].BINDER_STOCK_ALERTS_PATH;
+    $message = binder_stock_email_message($store, $minimum, $matches, $targets, $manageUrl);
     $mail = accounts_mailer($config, $root, $email);
-    $mail->Subject = "$count missing $plural in stock at $store";
-    $mail->Body = implode("\n", $lines);
+    $mail->Subject = $message['subject'];
+    $mail->isHTML(true);
+    $mail->Body = $message['html'];
+    $mail->AltBody = $message['text'];
     $mail->send();
 }
 
@@ -209,8 +198,9 @@ function binder_stock_run(PDO $db, array $config, string $root, ?callable $looku
         $priorSentAt = $current['last_sent_at'];
         $email = accounts_query($db, 'SELECT email FROM accounts_users WHERE id=?', [$user])->fetchColumn();
         $minimum = (int)$current['minimum'];
+        $cooldownSeconds = (int)$current['cooldown_hours'] * 3600;
         $ready = $email !== false && $new && count($matches) >= $minimum
-            && ($priorSentAt === null || (int)$priorSentAt <= $now - BINDER_STOCK_EMAIL_INTERVAL);
+            && ($priorSentAt === null || (int)$priorSentAt <= $now - $cooldownSeconds);
         $notified = ['printings' => array_keys($printings), 'wildcards' => array_keys($wildcards)];
         // Reserve the cooldown before SMTP and release the account locks. If transport fails
         // ambiguously, the unconfirmed matches remain eligible after the cooldown.

@@ -350,13 +350,17 @@ function binder_offer_rows(array $target, array $store, array $products, int $ch
     return $offers;
 }
 
+function binder_offer_printed_number(array $target): string
+{
+    $number = $target['card']['number'];
+    $total = $target['set']['printedTotal'] ?? null;
+    return ctype_digit($number) && $total !== null ? $number . '/' . $total : $number;
+}
+
 function binder_offer_query(array $target): string
 {
     $set = $target['set'];
-    $number = $target['card']['number'];
-    if (ctype_digit($number) && isset($set['printedTotal'])) {
-        $number .= '/' . $set['printedTotal'];
-    }
+    $number = binder_offer_printed_number($target);
     $name = $set['id'] === 'sv03.5' ? 'Scarlet & Violet 151' : $set['name'];
     if ($set['id'] === '30th') {
         return $target['card']['name'] . ' ' . $number . ' ' . $name;

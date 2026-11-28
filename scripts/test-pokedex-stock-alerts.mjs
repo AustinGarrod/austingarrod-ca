@@ -22,7 +22,7 @@ try {
     let revision = "a".repeat(64);
     let alerts = [
       { store: "401 Games", minimum: 5, lastCheckedAt: "2026-11-27T18:35:00Z" },
-      { store: "Deck Out Gaming", minimum: 3, lastCheckedAt: null },
+      { store: "Deck Out Gaming", minimum: 3, cooldownHours: 48, lastCheckedAt: null },
     ];
     let failRead = false;
     let conflict = false;
@@ -90,7 +90,14 @@ try {
     const third = panel.getByRole("checkbox", { name: "Skyfox Games" });
     const firstMinimum = panel.locator('input[aria-label="Minimum missing cards at 401 Games"]');
     const thirdMinimum = panel.locator('input[aria-label="Minimum missing cards at Skyfox Games"]');
+    const firstCooldown = panel.locator('input[aria-label="Hours between emails at 401 Games"]');
+    const secondCooldown = panel.getByRole("spinbutton", { name: "Hours between emails at Deck Out Gaming" });
+    const thirdCooldown = panel.locator('input[aria-label="Hours between emails at Skyfox Games"]');
     await expect(firstMinimum).toHaveValue("5");
+    await expect(firstCooldown).toHaveValue("24");
+    await expect(secondCooldown).toHaveValue("48");
+    await expect(thirdCooldown).toBeDisabled();
+    await expect(thirdCooldown).toBeHidden();
     await expect(thirdMinimum).toBeDisabled();
     await expect(thirdMinimum).toBeHidden();
     await expect(panel.getByText("Waiting for the first check")).toBeVisible();
@@ -111,16 +118,11 @@ try {
     await expect(firstMinimum).toHaveValue("5");
     assert.deepEqual(writes, [], "Price lookup settings must not write email alert preferences.");
 
-    await first.uncheck();
-    await expect(firstMinimum).toBeDisabled();
-    await expect(firstMinimum).toBeHidden();
-    await third.check();
-    await expect(thirdMinimum).toBeEnabled();
-    await thirdMinimum.fill("7");
     const update = page.getByRole("button", { name: "Update now", exact: true });
     const updateMessage = page.locator("[data-utility-update-message]");
     let finishSave;
     if (width === 1440) {
+      await firstCooldown.fill("8");
       version = nextVersion;
       await expect.poll(async () => {
         await page.evaluate(() => window.dispatchEvent(new Event("online")));
@@ -128,8 +130,21 @@ try {
       }).toBe(true);
       await update.click();
       await expect(updateMessage).toHaveText("Save your stock alert changes before updating.");
+      await firstCooldown.fill("24");
       waitForSave = new Promise(resolve => { finishSave = resolve; });
     }
+    await first.uncheck();
+    await expect(firstMinimum).toBeDisabled();
+    await expect(firstMinimum).toBeHidden();
+    await expect(firstCooldown).toBeDisabled();
+    await expect(firstCooldown).toBeHidden();
+    await third.check();
+    await expect(thirdMinimum).toBeEnabled();
+    await expect(thirdCooldown).toHaveValue("24");
+    await thirdMinimum.fill("7");
+    await thirdCooldown.fill("0");
+    assert.equal(await thirdCooldown.evaluate(input => input.validity.rangeUnderflow), true);
+    await thirdCooldown.fill("6");
     await panel.getByRole("button", { name: "Save alerts" }).click();
     if (finishSave) {
       try {
@@ -143,16 +158,21 @@ try {
       }
     }
     await expect(panel.getByText("Stock alerts saved.")).toBeVisible();
-    assert.deepEqual(writes[0], [{ store: "Deck Out Gaming", minimum: 3 }, { store: "Skyfox Games", minimum: 7 }]);
+    assert.deepEqual(writes[0], [
+      { store: "Deck Out Gaming", minimum: 3, cooldownHours: 48 },
+      { store: "Skyfox Games", minimum: 7, cooldownHours: 6 },
+    ]);
     await page.reload();
     await expect(thirdMinimum).toHaveValue("7");
+    await expect(thirdCooldown).toHaveValue("6");
+    await expect(secondCooldown).toHaveValue("48");
     await expect(first).not.toBeChecked();
 
     conflict = true;
-    await thirdMinimum.fill("9");
+    await thirdCooldown.fill("9");
     await panel.getByRole("button", { name: "Save alerts" }).click();
     await expect(panel.getByText("Alerts changed on another device.", { exact: false })).toBeVisible();
-    await expect(thirdMinimum).toHaveValue("7");
+    await expect(thirdCooldown).toHaveValue("6");
     await toggle.click();
     await expect(panel).toBeHidden();
     await context.close();

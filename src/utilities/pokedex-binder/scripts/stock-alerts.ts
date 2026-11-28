@@ -1,4 +1,4 @@
-import { AccountApiError, createAccountClient, type BinderStockAlerts } from "../../../../packages/accounts/client";
+import { AccountApiError, binderStockDefaultCooldownHours, createAccountClient, type BinderStockAlerts } from "../../../../packages/accounts/client";
 import type { BinderAccountState } from "../lib/accounts";
 import { buyingStores } from "../lib/buying-offers";
 
@@ -14,9 +14,10 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
   const rows = buyingStores.map(store => {
     const row = fields.querySelector<HTMLElement>(`[data-alert-store="${store}"]`)!;
     const enabled = row.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    const minimum = row.querySelector<HTMLInputElement>('input[type="number"]')!;
-    enabled.addEventListener("change", () => { minimum.disabled = !enabled.checked; });
-    return { store, enabled, minimum, status: row.querySelector("[data-alert-status]")! };
+    const minimum = row.querySelector<HTMLInputElement>('input[name="minimum"]')!;
+    const cooldown = row.querySelector<HTMLInputElement>('input[name="cooldownHours"]')!;
+    enabled.addEventListener("change", () => { minimum.disabled = cooldown.disabled = !enabled.checked; });
+    return { store, enabled, minimum, cooldown, status: row.querySelector("[data-alert-status]")! };
   });
   let account: BinderAccountState | undefined, active = false, generation = 0;
   let settings: BinderStockAlerts | undefined;
@@ -27,13 +28,14 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
     for (const row of rows) {
       const alert = value.alerts.find(item => item.store === row.store);
       row.enabled.checked = Boolean(alert);
-      row.minimum.disabled = !alert;
+      row.minimum.disabled = row.cooldown.disabled = !alert;
       row.minimum.value = String(alert?.minimum ?? 1);
+      row.cooldown.value = String(alert?.cooldownHours ?? binderStockDefaultCooldownHours);
       row.status.textContent = alert?.lastCheckedAt ? `Last checked ${date.format(new Date(alert.lastCheckedAt))}`
         : alert ? "Waiting for the first check" : "";
     }
     const address = account?.user?.email ?? "";
-    email.textContent = `Emails go to ${address}, at most once a day per store. Store checks run periodically.`;
+    email.textContent = `Emails go to ${address}. Store checks run periodically.`;
     noBinders.hidden = value.hasSyncedBinders;
     form.hidden = false;
   }
@@ -95,7 +97,9 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
     event.preventDefault();
     if (!account?.user || !settings || save.disabled) return;
     const ticket = generation;
-    const alerts = rows.filter(row => row.enabled.checked).map(row => ({ store: row.store, minimum: row.minimum.valueAsNumber }));
+    const alerts = rows.filter(row => row.enabled.checked).map(row => ({
+      store: row.store, minimum: row.minimum.valueAsNumber, cooldownHours: row.cooldown.valueAsNumber,
+    }));
     fields.disabled = save.disabled = true;
     pendingSaves++;
     status.textContent = "Saving stock alerts…";
@@ -125,7 +129,8 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
       const saved = settings.alerts;
       const changed = rows.some((row) => {
         const alert = saved.find((item) => item.store === row.store);
-        return row.enabled.checked !== Boolean(alert) || (alert && row.minimum.valueAsNumber !== alert.minimum);
+        return row.enabled.checked !== Boolean(alert) || (alert && (row.minimum.valueAsNumber !== alert.minimum
+          || row.cooldown.valueAsNumber !== (alert.cooldownHours ?? binderStockDefaultCooldownHours)));
       });
       return changed ? "Save your stock alert changes before updating." : null;
     },

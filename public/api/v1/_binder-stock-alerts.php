@@ -5,6 +5,9 @@ declare(strict_types=1);
 require_once __DIR__.'/_sync.php';
 require_once dirname(__DIR__, 2).'/utilities/pokemon-binder/api/_offers.php';
 
+const BINDER_STOCK_DEFAULT_COOLDOWN_HOURS = 24;
+const BINDER_STOCK_MAX_COOLDOWN_HOURS = 65535;
+
 function binder_stock_rows(PDO $db, string $user): array
 {
     return accounts_query($db, 'SELECT * FROM accounts_binder_stock_alerts WHERE user_id=? ORDER BY store', [$user])->fetchAll();
@@ -24,6 +27,7 @@ function binder_stock_settings(PDO $db, string $user): array
             WHERE user_id=? AND app='pokedex-binder' AND document='master-sets'", [$user])->fetchColumn() > 0,
         'alerts' => array_map(static fn(array $row): array => [
             'store' => $row['store'], 'minimum' => (int)$row['minimum'],
+            'cooldownHours' => (int)$row['cooldown_hours'],
             'lastCheckedAt' => $row['last_checked_at'] === null ? null : gmdate(DATE_ATOM, (int)$row['last_checked_at']),
         ], $rows),
     ];
@@ -39,11 +43,15 @@ function binder_stock_save(PDO $db, string $user, array $session, stdClass $body
     }
     $requested = [];
     foreach ($body->alerts as $alert) {
-        if (!accounts_fields($alert, ['store', 'minimum']) || !in_array($alert->store, $stores, true)
+        if (!accounts_fields($alert, ['store', 'minimum'], ['cooldownHours']) || !in_array($alert->store, $stores, true)
             || isset($requested[$alert->store]) || !is_int($alert->minimum) || $alert->minimum < 1 || $alert->minimum > 100) {
             accounts_fail(422, 'invalid_alerts', 'Choose known stores and a minimum from 1 to 100.');
         }
-        $requested[$alert->store] = $alert->minimum;
+        if (property_exists($alert, 'cooldownHours') && (!is_int($alert->cooldownHours)
+            || $alert->cooldownHours < 1 || $alert->cooldownHours > BINDER_STOCK_MAX_COOLDOWN_HOURS)) {
+            accounts_fail(422, 'invalid_alerts', 'Enter a valid whole number of hours between emails.');
+        }
+        $requested[$alert->store] = $alert;
     }
 
     return accounts_transaction($db, static function () use ($db, $user, $session, $body, $requested): array {
@@ -60,13 +68,18 @@ function binder_stock_save(PDO $db, string $user, array $session, stdClass $body
             accounts_query($db, 'UPDATE accounts_binder_stock_alerts SET enabled=0, revision=? WHERE user_id=? AND store=?',
                 [accounts_uuid(), $user, $store]);
         }
-        foreach ($requested as $store => $minimum) {
-            if (!isset($existing[$store])) {
-                accounts_query($db, "INSERT INTO accounts_binder_stock_alerts (user_id, store, minimum, revision, notified_json)
-                    VALUES (?, ?, ?, ?, '{}')", [$user, $store, $minimum, accounts_uuid()]);
-            } elseif (!$existing[$store]['enabled'] || (int)$existing[$store]['minimum'] !== $minimum) {
-                accounts_query($db, 'UPDATE accounts_binder_stock_alerts SET enabled=1, minimum=?, revision=?, next_check_at=0 WHERE user_id=? AND store=?',
-                    [$minimum, accounts_uuid(), $user, $store]);
+        foreach ($requested as $store => $alert) {
+            $row = $existing[$store] ?? null;
+            $minimum = $alert->minimum;
+            // Older clients can save store and minimum without overwriting a custom cooldown.
+            $cooldown = $alert->cooldownHours ?? (int)($row['cooldown_hours'] ?? BINDER_STOCK_DEFAULT_COOLDOWN_HOURS);
+            if ($row === null) {
+                accounts_query($db, "INSERT INTO accounts_binder_stock_alerts (user_id, store, minimum, cooldown_hours, revision, notified_json)
+                    VALUES (?, ?, ?, ?, ?, '{}')", [$user, $store, $minimum, $cooldown, accounts_uuid()]);
+            } elseif (!$row['enabled'] || (int)$row['minimum'] !== $minimum || (int)$row['cooldown_hours'] !== $cooldown) {
+                accounts_query($db, 'UPDATE accounts_binder_stock_alerts
+                    SET enabled=1, minimum=?, cooldown_hours=?, revision=?, next_check_at=0 WHERE user_id=? AND store=?',
+                    [$minimum, $cooldown, accounts_uuid(), $user, $store]);
             }
         }
         return binder_stock_settings($db, $user);

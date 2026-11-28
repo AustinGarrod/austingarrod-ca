@@ -22,6 +22,7 @@ try {
     accounts_vendor($root);
     $db = accounts_database($config);
     if (($argv[1] ?? '') === '--check') {
+        $db->query('SELECT cooldown_hours FROM accounts_binder_stock_alerts LIMIT 0');
         foreach (['accounts_binder_stock_alerts', 'accounts_binder_stock_observations'] as $table) {
             $db->query("SELECT 1 FROM $table LIMIT 1");
             $db->exec("INSERT INTO $table SELECT * FROM $table WHERE 1=0");
