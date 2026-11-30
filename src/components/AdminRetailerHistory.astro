@@ -1,0 +1,45 @@
+<section class="admin-panel" aria-labelledby="admin-history-heading" id="admin-retailer-history">
+  <div class="admin-section-heading">
+    <h2 id="admin-history-heading" tabindex="-1">Retailer observation history</h2>
+    <p>Inspect the store responses recorded by Pokémon Binder. Prices and stock reflect the time of each lookup.</p>
+  </div>
+  <button class="button secondary" id="admin-history-open" type="button" aria-expanded="false" aria-controls="admin-history-content">Browse history</button>
+  <div id="admin-history-content" hidden>
+    <div id="admin-history-summary"></div>
+    <form id="admin-history-filters" class="admin-filters history-filters">
+      <label>Retailer<select name="host"><option value="">All observed retailers</option></select></label>
+      <label>Outcome<select name="outcome">
+        <option value="">All outcomes</option><option value="ok">Successful</option>
+        <option value="partial">Partial response</option><option value="rate_limited">Rate limited</option>
+        <option value="http_error">HTTP error</option><option value="transport_error">Connection error</option>
+        <option value="invalid_response">Invalid response</option><option value="incomplete_response">Incomplete response</option>
+      </select></label>
+      <label>From date (UTC)<input type="date" name="from" /></label>
+      <label>Through date (UTC)<input type="date" name="to" /></label>
+      <button class="button secondary" type="submit">Apply filters</button>
+    </form>
+    <ul class="admin-records" id="admin-history-rows" aria-label="Archived observations"></ul>
+    <div class="admin-pagination">
+      <p id="admin-history-status" role="status"></p>
+      <div class="admin-actions">
+        <button id="admin-history-previous" class="button secondary" type="button" hidden>Previous observations</button>
+        <button id="admin-history-next" class="button secondary" type="button" hidden>Next observations</button>
+      </div>
+    </div>
+    <section id="admin-history-detail" aria-labelledby="admin-history-title" hidden>
+      <h3 id="admin-history-title" tabindex="-1">Observation details</h3>
+      <p id="admin-history-detail-status" role="status"></p>
+      <div id="admin-history-data"></div>
+      <button class="button secondary" id="admin-history-close" type="button">Close observation</button>
+    </section>
+  </div>
+</section>
+
+<style>
+  #admin-history-content { margin-top: var(--space-4); }
+  .history-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); margin-block: var(--space-5); }
+  #admin-history-detail { border-top: 1px solid var(--line); margin-top: var(--space-4); padding-top: var(--space-4); }
+  #admin-history-data :global(pre) { overflow: auto; max-height: 32rem; padding: var(--space-3); background: var(--surface-low); font: .8rem/1.5 "JetBrains Mono", monospace; }
+  #admin-history-data :global(dd) { overflow-wrap: anywhere; }
+  #admin-history-data :global(h4), #admin-history-close { margin-top: var(--space-3); }
+</style>

@@ -44,7 +44,9 @@
   margin-top: 8px;
 }
 
-.dex-settings-stores label { background: var(--surface-low); }
+.dex-settings-stores .dex-settings-choice { background: var(--surface-low); }
+.dex-retailer-search, #retailer-settings-empty { grid-column: 1 / -1; }
+.dex-retailer-search { display: grid; gap: 4px; }
 .dex-settings-stores label span { font: 600 13px/1.4 Inter, sans-serif; text-transform: none; }
 .dex-settings-stores small { display: block; color: var(--muted); }
 .dex-settings-backup { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }

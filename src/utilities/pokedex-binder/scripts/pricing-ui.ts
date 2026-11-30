@@ -1,5 +1,5 @@
 import type { SetCard, SetSummary } from "../lib/master";
-import { isCrossBorder, matchesByStore, type BuyingStore } from "../lib/buying-offers";
+import { isCrossBorder, matchesByStore, offerRetryDelay, type BuyingStore } from "../lib/buying-offers";
 import { catalogArtwork } from "../lib/catalog-search";
 import {
   cad, calendarDate, freshOffers, marketPrices, offerLifetime, pricingRequest, type PriceHistory,
@@ -11,7 +11,7 @@ import { createPriceChart } from "./price-chart";
 interface Options {
   collection(): { sets: readonly SetSummary[]; cards(setId: string): Promise<SetCard[]> };
   readOffers(target: PricingTarget): Promise<RetailOffers | undefined>;
-  checkOffers(target: PricingTarget, options?: { force?: boolean; signal?: AbortSignal }): Promise<RetailOffers>;
+  checkOffers(target: PricingTarget, options?: { force?: boolean; signal?: AbortSignal; stores?: readonly BuyingStore[] }): Promise<RetailOffers>;
   enabledStores(): readonly BuyingStore[] | undefined;
   onBuyingClose(): void;
 }
@@ -39,6 +39,16 @@ export function createPricingUI(options: Options) {
   let target: PricingTarget | undefined, candidates: SetCard["variants"] = [];
   let cardVersion = 0, historyVersion = 0, retailVersion = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let redrawOffers: (() => void) | undefined;
+  let resumeRetry: (() => void) | undefined;
+  function resumeOffers() {
+    if (document.hidden) return;
+    redrawOffers?.();
+    resumeRetry?.();
+  }
+  document.addEventListener("visibilitychange", resumeOffers);
+  window.addEventListener("pageshow", resumeOffers);
   let historyRequest: AbortController | undefined;
   let retailRequest: AbortController | undefined;
   let presentation: Presentation | undefined;
@@ -50,6 +60,9 @@ export function createPricingUI(options: Options) {
   function cancelOffers() {
     retailVersion++;
     clearTimeout(timer);
+    clearTimeout(retryTimer);
+    redrawOffers = undefined;
+    resumeRetry = undefined;
     retailRequest?.abort();
     retailRequest = undefined;
   }
@@ -119,7 +132,7 @@ export function createPricingUI(options: Options) {
     }
   }
 
-  async function loadOffers(refresh = false) {
+  async function loadOffers(refresh = false, retryStores?: readonly BuyingStore[]) {
     cancelOffers();
     const enabled = options.enabledStores();
     retailerSettings.hidden = !!enabled?.length;
@@ -134,12 +147,13 @@ export function createPricingUI(options: Options) {
     retailRequest = controller;
     const version = cardVersion, ticket = retailVersion;
     const current = () => active(version) && ticket === retailVersion;
-    if (!refresh) retailerList.replaceChildren();
+    retailerList.replaceChildren();
     retailerStatus.textContent = "Checking stores…";
     try {
       const printing = target!;
       function show(data: RetailOffers, checking: boolean) {
         if (!current()) return;
+        redrawOffers = () => show(data, checking);
         clearTimeout(timer);
         const now = Date.now(), offers = freshOffers(data.offers, now, data.expiresAt).filter(offer => {
           try { return new URL(offer.url).protocol === "https:"; } catch { return false; }
@@ -150,10 +164,11 @@ export function createPricingUI(options: Options) {
           <div><strong>${cad(offer.priceCents)} CAD</strong><a href="${escape(offer.url)}" target="_blank" rel="noopener noreferrer"
             aria-label="Open ${escape(offer.store)} listing (opens in new tab)">View listing</a></div></li>`).join("");
         const messages = [];
+        if (data.incompleteStores?.length) messages.push(`Only some listings could be checked at ${data.incompleteStores.join(", ")}.`);
         if (checking) messages.push("Checking stores…");
-        if (data.retryAfter) messages.push(`Store checks are busy. Try again in about ${data.retryAfter} seconds.`);
+        if (data.retryAfter) messages.push(`Shopify checks are busy. Try again in about ${data.retryAfter} seconds.`);
         const waitingStores = Object.keys(data.storeRetryAfter ?? {});
-        if (waitingStores.length) messages.push(`Waiting to check ${waitingStores.join(", ")}. Refresh offers to retry.`);
+        if (waitingStores.length) messages.push(`Waiting to check ${waitingStores.join(", ")}.`);
         const allUnavailable = stores.every(store => data.unavailableStores.includes(store));
         const checked = matchesByStore(data, stores, now, Infinity, Infinity)
           .filter(store => store.checkedAt || store.offer).length;
@@ -172,9 +187,25 @@ export function createPricingUI(options: Options) {
       }
       const previous = await options.readOffers(printing);
       if (!current()) return;
-      const needsCheck = refresh || !Object.keys(previous?.checkedStores ?? {}).length;
+      const needsCheck = refresh || !previous || stores.some(store =>
+        !previous.checkedStores?.[store] && !previous.unavailableStores.includes(store));
       if (previous) show(previous, needsCheck);
-      if (needsCheck) show(await options.checkOffers(printing, { force: refresh, signal: controller.signal }), false);
+      if (needsCheck) {
+        const result = await options.checkOffers(printing, { force: true, signal: controller.signal, stores: retryStores });
+        if (!current()) return;
+        const combined = retryStores ? await options.readOffers(printing) : undefined;
+        if (!current()) return;
+        show(combined ? { ...combined, retryAfter: result.retryAfter, storeRetryAfter: result.storeRetryAfter } : result, false);
+        const waiting = (retryStores ?? stores).filter(store => offerRetryDelay(result, store) > 0);
+        if (waiting.length) {
+          const delay = Math.min(...waiting.map(store => offerRetryDelay(result, store)));
+          const waitMs = Math.max(1, delay) * 1000, due = Date.now() + waitMs;
+          resumeRetry = () => {
+            if (current() && !document.hidden && Date.now() >= due) void loadOffers(true, waiting);
+          };
+          retryTimer = setTimeout(resumeOffers, waitMs);
+        }
+      }
     } catch {
       if (current()) retailerStatus.textContent = "Store offers are temporarily unavailable. Try refreshing.";
     } finally {

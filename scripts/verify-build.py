@@ -201,7 +201,7 @@ if admin_headers.is_file():
     for expected in ['Cache-Control "no-store, private"', 'Referrer-Policy "no-referrer"', "frame-ancestors 'none'"]:
         check(expected in directives, f"Utility admin is missing {expected}")
 
-for filename in ("admin.php", "_admin.php"):
+for filename in ("admin.php", "_admin.php", "_admin-retailer-history.php", "_retailer-qualification.php", "_binder-stock-selection.php"):
     check((DIST / "api" / "v1" / filename).is_file(), f"Missing utility admin API file {filename}")
 
 # OCR models/workers must be complete, pinned and same-origin. Camera access is utility-scoped.

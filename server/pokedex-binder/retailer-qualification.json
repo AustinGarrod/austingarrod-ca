@@ -1,0 +1,2870 @@
+{
+  "schemaVersion": 1,
+  "checkedOn": "2026-11-29",
+  "sources": [
+    {
+      "name": "Snapcaster supported vendors",
+      "url": "https://www.snapcaster.ca/about"
+    },
+    {
+      "name": "HobbyWatch Canadian hobby stores",
+      "url": "https://hobbywatch.ca/stores"
+    },
+    {
+      "name": "TrackaCard Pokémon stores",
+      "url": "https://trackacard.ca/stores"
+    }
+  ],
+  "candidates": [
+    {
+      "name": "203 Collectibles",
+      "host": "203collectibles.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://203collectibles.com",
+      "sample": {
+        "set": "30th",
+        "number": "048",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://203collectibles.com/products/pikachu-21",
+        "available": true
+      }
+    },
+    {
+      "name": "3 Mana CA",
+      "host": "3mana.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://3mana.ca",
+      "snapcasterName": "3 Mana CA",
+      "sample": {
+        "set": "30th",
+        "number": "032",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://3mana.ca/products/pikachu-032-128-me-30th-celebration-holofoil",
+        "available": true
+      }
+    },
+    {
+      "name": "401 Games Downtown Toronto",
+      "host": "store.401games.ca",
+      "country": "CA",
+      "status": "existing",
+      "reason": "This storefront was already in the retailer registry.",
+      "sourceUrl": "https://store.401games.ca/",
+      "snapcasterName": "401 Games"
+    },
+    {
+      "name": "Abyss Game Store",
+      "host": "abyssgamestore.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://abyssgamestore.ca/",
+      "sample": {
+        "set": "swsh10.5",
+        "number": "031",
+        "variant": "holo",
+        "url": "https://abyssgamestore.ca/products/mewtwo-vstar-031-078-pokemon-go",
+        "available": true
+      }
+    },
+    {
+      "name": "Abyss Game Store",
+      "host": "abysstcg.com",
+      "country": "CA",
+      "status": "alternate",
+      "reason": "Redirects to the qualified Abyss Game Store storefront at abyssgamestore.ca.",
+      "sourceUrl": "https://abysstcg.com",
+      "snapcasterName": "Abyss Game Store"
+    },
+    {
+      "name": "AdventureBox",
+      "host": "adventurebox.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://adventurebox.ca/"
+    },
+    {
+      "name": "All In Hobby",
+      "host": "allinhobbysports.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://allinhobbysports.com"
+    },
+    {
+      "name": "Anime Alley",
+      "host": "animealley.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://animealley.ca",
+      "sample": {
+        "set": "bw7",
+        "number": "20",
+        "variant": "reverse",
+        "url": "https://animealley.ca/products/charizard-20-149-black-white-boundaries-crossed",
+        "available": true
+      }
+    },
+    {
+      "name": "Arctic Rift Cards",
+      "host": "www.arcticriftcards.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://www.arcticriftcards.ca/"
+    },
+    {
+      "name": "Atlas Collectables",
+      "host": "www.atlascollectables.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.atlascollectables.com/",
+      "snapcasterName": "Atlas Collectables"
+    },
+    {
+      "name": "Au Royaume des Titans",
+      "host": "www.kingdomtitans.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.kingdomtitans.ca/"
+    },
+    {
+      "name": "Banana Games & Hobby",
+      "host": "bananagames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://bananagames.ca",
+      "sample": {
+        "set": "30th",
+        "number": "038",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://bananagames.ca/products/pikachu-038-128-38-me-30th-celebration-holofoil",
+        "available": true
+      }
+    },
+    {
+      "name": "Bastion Games",
+      "host": "www.bastiongames.ca",
+      "country": "CA",
+      "status": "alternate",
+      "reason": "The merchant uses shop.bastiongames.ca for online orders.",
+      "sourceUrl": "https://www.bastiongames.ca/"
+    },
+    {
+      "name": "Bastion Games",
+      "host": "shop.bastiongames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://shop.bastiongames.ca",
+      "sample": {
+        "set": "sv03.5",
+        "number": "173",
+        "variant": "holo",
+        "url": "https://shop.bastiongames.ca/products/pikachu-173-165-scarlet-violet-151",
+        "available": true
+      }
+    },
+    {
+      "name": "Battleground Games",
+      "host": "www.battlegroundgames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.battlegroundgames.ca",
+      "snapcasterName": "Battleground Games",
+      "sample": {
+        "set": "sv04.5",
+        "number": "131",
+        "variant": "holo",
+        "url": "https://www.battlegroundgames.ca/products/pikachu-131-091-scarlet-violet-paldean-fates",
+        "available": true
+      }
+    },
+    {
+      "name": "BD Cosmos",
+      "host": "bdcosmos.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://bdcosmos.com/"
+    },
+    {
+      "name": "BeardyCards",
+      "host": "www.beardycards.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.beardycards.com"
+    },
+    {
+      "name": "Beyond TCG",
+      "host": "beyondtcg.co.uk",
+      "country": "GB",
+      "status": "deferred",
+      "reason": "Ships to Canada. sampled Storefront Catalog variants quoted GBP.",
+      "sourceUrl": "https://beyondtcg.co.uk/policies/shipping-policy"
+    },
+    {
+      "name": "Black Knight Games",
+      "host": "blackknightgames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://blackknightgames.ca/",
+      "snapcasterName": "Black Knight",
+      "sample": {
+        "set": "sv03.5",
+        "number": "025",
+        "variant": "reverse",
+        "url": "https://blackknightgames.ca/products/pikachu-025-165-scarlet-violet-151",
+        "available": true
+      }
+    },
+    {
+      "name": "Black Rose Hobbies",
+      "host": "blackrosehobbies.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://blackrosehobbies.com",
+      "sample": {
+        "set": "30th",
+        "number": "046",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://blackrosehobbies.com/products/pikachu-046-128-holofoil-pikachu-rare",
+        "available": true
+      }
+    },
+    {
+      "name": "Booster Bazaar",
+      "host": "www.boosterbazaar.net",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.boosterbazaar.net",
+      "snapcasterName": "Booster Bazaar"
+    },
+    {
+      "name": "Bootown's Games",
+      "host": "bootownsgamesandhobbies.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://bootownsgamesandhobbies.com",
+      "snapcasterName": "Bootown's Games"
+    },
+    {
+      "name": "Border City Games",
+      "host": "www.bordercitygames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.bordercitygames.ca",
+      "snapcasterName": "Border City Games",
+      "sample": {
+        "set": "30th",
+        "number": "040",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://www.bordercitygames.ca/products/pikachu-040-128-mega-evolution-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "Boreal Gaming & Cards",
+      "host": "borealgaming.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://borealgaming.com/"
+    },
+    {
+      "name": "Boutique Awesome",
+      "host": "www.boutiqueawesome.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.boutiqueawesome.com",
+      "snapcasterName": "Boutique Awesome"
+    },
+    {
+      "name": "Boutique Hobby Expert",
+      "host": "www.hobbyexpert.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.hobbyexpert.ca",
+      "sample": {
+        "set": "ex9",
+        "number": "60",
+        "variant": "normal",
+        "url": "https://www.hobbyexpert.ca/products/pikachu-emerald-88080",
+        "available": true
+      }
+    },
+    {
+      "name": "Boutique Le Chevalier",
+      "host": "boutiquelechevalier.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://boutiquelechevalier.com/",
+      "sample": {
+        "set": "30th",
+        "number": "046",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://boutiquelechevalier.com/en/products/pikachu-046-128-mega-evolution-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "Brimstone Games",
+      "host": "brimstonegames.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://brimstonegames.ca/"
+    },
+    {
+      "name": "c&c gamebridge.",
+      "host": "gamebridge.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://gamebridge.ca",
+      "snapcasterName": "c&c gamebridge."
+    },
+    {
+      "name": "Card Brawlers",
+      "host": "cardbrawlers.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://cardbrawlers.com/",
+      "snapcasterName": "Card Brawlers",
+      "sample": {
+        "set": "30th",
+        "number": "027",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://cardbrawlers.com/products/pikachu-027-128-holofoil-me-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "Card Caster",
+      "host": "www.cardcastergames.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.cardcastergames.com/",
+      "snapcasterName": "Card Caster",
+      "sample": {
+        "set": "30th",
+        "number": "054",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://www.cardcastergames.com/products/pikachu-ex-054-128-30c-054-128",
+        "available": true
+      }
+    },
+    {
+      "name": "Card Cavern Trading Cards",
+      "host": "www.cardcaverntradingcards.com",
+      "country": "US",
+      "status": "deferred",
+      "reason": "Physical orders ship only within the US.",
+      "sourceUrl": "https://www.cardcaverntradingcards.com/policies/shipping-policy"
+    },
+    {
+      "name": "Cardboard Addictions",
+      "host": "www.cardboardaddictions.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 403 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.cardboardaddictions.ca"
+    },
+    {
+      "name": "Cardera Collectibles",
+      "host": "carderaco.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://carderaco.com",
+      "sample": {
+        "set": "30th",
+        "number": "040",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://carderaco.com/products/pikachu-me-30th-celebration-040-128-pikachu-rare",
+        "available": true
+      }
+    },
+    {
+      "name": "CardNest",
+      "host": "cardnest.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://cardnest.ca"
+    },
+    {
+      "name": "CardTrader",
+      "host": "www.cardtrader.com",
+      "country": "IT",
+      "status": "deferred",
+      "reason": "Marketplace adapter and seller-specific shipping and CAD quotes unavailable.",
+      "sourceUrl": "https://www.cardtrader.com/en-US/shipping_methods/zero?embedded=1"
+    },
+    {
+      "name": "Carta Magica Montreal",
+      "host": "cartamagica.crystalcommerce.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://cartamagica.crystalcommerce.com",
+      "snapcasterName": "Carta Magica Montreal"
+    },
+    {
+      "name": "Carta Magica Ottawa",
+      "host": "www.cartamagicaottawa.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.cartamagicaottawa.com",
+      "snapcasterName": "Carta Magica Ottawa"
+    },
+    {
+      "name": "Cartes Leo",
+      "host": "cartesleo.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.cartesleo.ca",
+      "snapcasterName": "Cartes Leo"
+    },
+    {
+      "name": "Cerberus Gaming Corp",
+      "host": "www.cerberusgamingcorp.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 403 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.cerberusgamingcorp.com",
+      "snapcasterName": "Cerberus Gaming Corp"
+    },
+    {
+      "name": "Champion City Games",
+      "host": "championcitygames.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://championcitygames.ca",
+      "snapcasterName": "Champion City Games"
+    },
+    {
+      "name": "Chaos Cards",
+      "host": "www.chaoscards.co.uk",
+      "country": "GB",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.chaoscards.co.uk/prod/all-board-games/interstellar"
+    },
+    {
+      "name": "Cherry Collectables",
+      "host": "www.cherrycollectables.com.au",
+      "country": "AU",
+      "status": "deferred",
+      "reason": "CAD results returned. samples were sealed, graded or did not identify an eligible raw English single.",
+      "sourceUrl": "https://www.cherrycollectables.com.au/pages/contact"
+    },
+    {
+      "name": "Chimera Gaming",
+      "host": "chimeragamingonline.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://chimeragamingonline.com/",
+      "snapcasterName": "Chimera Gaming",
+      "sample": {
+        "set": "30th",
+        "number": "027",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://chimeragamingonline.com/products/pikachu-027-128-mega-evolution-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "Chonky Collectibles",
+      "host": "chonkycollectibles.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://chonkycollectibles.com/"
+    },
+    {
+      "name": "Coffee Break TCG",
+      "host": "coffeebreaktcg.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Could not establish a verified TLS connection to the merchant.",
+      "sourceUrl": "https://coffeebreaktcg.com"
+    },
+    {
+      "name": "Collect-Edition",
+      "host": "collect-edition.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.collect-edition.com/"
+    },
+    {
+      "name": "Collector's Avenue",
+      "host": "collectorsavenue.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://collectorsavenue.com"
+    },
+    {
+      "name": "Common Box Games",
+      "host": "commonboxgames.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://commonboxgames.com/",
+      "snapcasterName": "Common Box Games"
+    },
+    {
+      "name": "Corey's Cards and Games",
+      "host": "www.coreyscardsandgames.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.coreyscardsandgames.com",
+      "snapcasterName": "Corey's Cards and Games",
+      "sample": {
+        "set": "dp3",
+        "number": "15",
+        "variant": "holo",
+        "url": "https://www.coreyscardsandgames.com/products/mew-15-132-secret-wonders-holofoil",
+        "available": true
+      }
+    },
+    {
+      "name": "Cosmic Radiance Gaming",
+      "host": "cosmicradiancegaming.crystalcommerce.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://cosmicradiancegaming.crystalcommerce.com",
+      "snapcasterName": "Cosmic Radiance Gaming"
+    },
+    {
+      "name": "Crit Hit",
+      "host": "crithit.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://crithit.ca"
+    },
+    {
+      "name": "Critical Hit Gaming Lounge",
+      "host": "criticalhitgaminglounge.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://criticalhitgaminglounge.com/"
+    },
+    {
+      "name": "Danireon Cards & Games",
+      "host": "www.danireon.com",
+      "country": "CA",
+      "status": "existing",
+      "reason": "This storefront was already in the retailer registry.",
+      "sourceUrl": "https://www.danireon.com/"
+    },
+    {
+      "name": "Dark Crystal Cards",
+      "host": "darkcrystalcards.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://darkcrystalcards.com/"
+    },
+    {
+      "name": "Dark Crystal Cards TCG",
+      "host": "darkcrystalcardstcg.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://darkcrystalcardstcg.com",
+      "snapcasterName": "Dark Crystal Cards TCG",
+      "sample": {
+        "set": "sv03.5",
+        "number": "173",
+        "variant": "holo",
+        "url": "https://darkcrystalcardstcg.com/products/pikachu-173-165-scarlet-violet-151",
+        "available": true
+      }
+    },
+    {
+      "name": "Dark Fox TCG",
+      "host": "www.darkfoxtcg.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.darkfoxtcg.com/",
+      "snapcasterName": "Dark Fox TCG",
+      "sample": {
+        "set": "30th",
+        "number": "040",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://www.darkfoxtcg.com/products/pikachu-040-128-040-128-me-30th-celebration-holofoil",
+        "available": true
+      }
+    },
+    {
+      "name": "Derpy Cards",
+      "host": "trtcg.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://trtcg.com/"
+    },
+    {
+      "name": "Derpy Cards",
+      "host": "derpycards.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://derpycards.ca",
+      "snapcasterName": "Derpy Cards",
+      "sample": {
+        "set": "cel25",
+        "number": "5",
+        "variant": "holo",
+        "url": "https://derpycards.ca/products/pikachu-fa",
+        "available": true
+      }
+    },
+    {
+      "name": "Desert City Games",
+      "host": "www.desertcitygamestcg.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.desertcitygamestcg.ca/",
+      "snapcasterName": "Desert City Games",
+      "sample": {
+        "set": "30th",
+        "number": "042",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://www.desertcitygamestcg.ca/products/pikachu-042-128-me-30th-celebration-holofoil",
+        "available": true
+      }
+    },
+    {
+      "name": "Destination Retro",
+      "host": "destinationretro.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://destinationretro.ca/"
+    },
+    {
+      "name": "Diadem Cards & Hobbies",
+      "host": "diademhobbies.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://diademhobbies.com/"
+    },
+    {
+      "name": "DimiTCG",
+      "host": "www.dimitcg.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The published storefront hostname did not resolve.",
+      "sourceUrl": "https://www.dimitcg.ca",
+      "snapcasterName": "DimiTCG"
+    },
+    {
+      "name": "Dolly's Cards & Collectibles Scarborough",
+      "host": "www.dollys.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.dollys.ca/"
+    },
+    {
+      "name": "Dragon Cards & Games",
+      "host": "tcg.dragoncardsandgames.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://tcg.dragoncardsandgames.com",
+      "snapcasterName": "Dragon Cards & Games",
+      "sample": {
+        "set": "swsh12.5",
+        "number": "160",
+        "variant": "holo",
+        "url": "https://tcg.dragoncardsandgames.com/products/pikachu-160-160-secret-sword-shield-crown-zenith",
+        "available": true
+      }
+    },
+    {
+      "name": "Dragonfyre Games",
+      "host": "www.dragonfyregames.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.dragonfyregames.ca",
+      "snapcasterName": "Dragonfyre Games"
+    },
+    {
+      "name": "Draw For Turn Games",
+      "host": "drawforturn.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://drawforturn.ca/",
+      "sample": {
+        "set": "30th",
+        "number": "054",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://drawforturn.ca/products/712952",
+        "available": true
+      }
+    },
+    {
+      "name": "Duel Kingdom",
+      "host": "duelkingdom.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://duelkingdom.ca"
+    },
+    {
+      "name": "EA Collectibles",
+      "host": "www.eacollectibles.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.eacollectibles.com",
+      "sample": {
+        "set": "swsh4",
+        "number": "44",
+        "variant": "holo",
+        "url": "https://www.eacollectibles.com/products/pikachu-vmax-044-185-swsh04",
+        "available": true
+      }
+    },
+    {
+      "name": "East Ridge Games",
+      "host": "ergames.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://ergames.ca",
+      "snapcasterName": "East Ridge Games"
+    },
+    {
+      "name": "Emmett’s ToyStop & Hobby Shop",
+      "host": "emmettstoystop.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://emmettstoystop.com/",
+      "sample": {
+        "set": "me02",
+        "number": "055",
+        "variant": "reverse",
+        "url": "https://emmettstoystop.com/products/haunter-055-094-55-me02-phantasmal-flames-reverse-holofoil",
+        "available": true
+      }
+    },
+    {
+      "name": "Empire Trading",
+      "host": "www.empiretradings.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.empiretradings.com/",
+      "sample": {
+        "set": "30th",
+        "number": "054",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://www.empiretradings.com/products/pikachu-ex-054-128-holofoil-me-30th-celebration-double-rare",
+        "available": true
+      }
+    },
+    {
+      "name": "Enter the Battlefield",
+      "host": "enterthebattlefield.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://enterthebattlefield.ca/",
+      "snapcasterName": "Enter the Battlefield",
+      "sample": {
+        "set": "swsh4",
+        "number": "44",
+        "variant": "holo",
+        "url": "https://enterthebattlefield.ca/products/pikachu-vmax-swsh04-vivid-voltage",
+        "available": true
+      }
+    },
+    {
+      "name": "ENV Collectible",
+      "host": "envcollectible.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://envcollectible.com",
+      "sample": {
+        "set": "me02.5",
+        "number": "055",
+        "variant": "normal",
+        "url": "https://envcollectible.com/products/pikachu-055-217-me-ascended-heroes-common",
+        "available": true
+      }
+    },
+    {
+      "name": "Everything Games",
+      "host": "www.everythinggames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.everythinggames.ca/",
+      "snapcasterName": "Everything Games",
+      "sample": {
+        "set": "ex16",
+        "number": "57",
+        "variant": "normal",
+        "url": "https://www.everythinggames.ca/products/pikachu-pk-57-108",
+        "available": true
+      }
+    },
+    {
+      "name": "Everything J&J",
+      "host": "everythingjandj.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://everythingjandj.com/"
+    },
+    {
+      "name": "Evolutions",
+      "host": "www.evolutionswpg.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://evolutionswpg.com/"
+    },
+    {
+      "name": "Exor Games",
+      "host": "exorgames.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://exorgames.com",
+      "snapcasterName": "Exor Games Charlottetown",
+      "sample": {
+        "set": "np",
+        "number": "12",
+        "variant": "holo",
+        "url": "https://exorgames.com/products/pikachu-12-nintendo-promos",
+        "available": true
+      }
+    },
+    {
+      "name": "Exor Games Dartmouth",
+      "host": "exor-games-dartmouth.myshopify.com",
+      "country": "CA",
+      "status": "alternate",
+      "reason": "Exor Games fulfills online orders through the central Charlottetown storefront.",
+      "sourceUrl": "https://exor-games-dartmouth.myshopify.com/"
+    },
+    {
+      "name": "Exor Games New Glasgow",
+      "host": "exor-games-new-glasgow.myshopify.com",
+      "country": "CA",
+      "status": "alternate",
+      "reason": "Exor Games fulfills online orders through the central Charlottetown storefront.",
+      "sourceUrl": "https://exor-games-new-glasgow.myshopify.com/"
+    },
+    {
+      "name": "Exor Games Summerside",
+      "host": "exor-games-summserside.myshopify.com",
+      "country": "CA",
+      "status": "alternate",
+      "reason": "Exor Games fulfills online orders through the central Charlottetown storefront.",
+      "sourceUrl": "https://exor-games-summserside.myshopify.com/"
+    },
+    {
+      "name": "Exor Games Truro",
+      "host": "exor-games-truro.myshopify.com",
+      "country": "CA",
+      "status": "alternate",
+      "reason": "Exor Games fulfills online orders through the central Charlottetown storefront.",
+      "sourceUrl": "https://exor-games-truro.myshopify.com/"
+    },
+    {
+      "name": "Face to Face Games",
+      "host": "facetofacegames.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://facetofacegames.com/",
+      "snapcasterName": "Face to Face Games"
+    },
+    {
+      "name": "Fan of the Sport",
+      "host": "fanofthesport.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://fanofthesport.com",
+      "snapcasterName": "Fan of the Sport",
+      "sample": {
+        "set": "30th",
+        "number": "053",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://fanofthesport.com/products/pikachu-ex-053-128-mega-evolution-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "Fantasy Forged",
+      "host": "www.fantasyforged.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.fantasyforged.ca/",
+      "snapcasterName": "Fantasy Forged Games",
+      "sample": {
+        "set": "base1",
+        "number": "58",
+        "variant": "normal+subtype=unlimited",
+        "url": "https://www.fantasyforged.ca/products/pikachu-58-102-base-set-unlimited",
+        "available": true
+      }
+    },
+    {
+      "name": "Fetch & Shock Games",
+      "host": "fetchshockgames.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://fetchshockgames.com",
+      "snapcasterName": "Fetch & Shock Games"
+    },
+    {
+      "name": "FirstPlayer",
+      "host": "www.firstplayer.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.firstplayer.ca",
+      "snapcasterName": "FirstPlayer"
+    },
+    {
+      "name": "Free Game",
+      "host": "www.entreprisesfreegame.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.entreprisesfreegame.com",
+      "snapcasterName": "Free Game"
+    },
+    {
+      "name": "FrostPeak Collectibles",
+      "host": "frostpeakcollectibles.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Could not establish a verified TLS connection to the merchant.",
+      "sourceUrl": "https://frostpeakcollectibles.com"
+    },
+    {
+      "name": "Full Grip Games",
+      "host": "www.fullgripgames.com",
+      "country": "US",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.fullgripgames.com/catalog/pokemon_singles-pokmon_go/tyranitar__043078__holo_rare/564704"
+    },
+    {
+      "name": "Galactic Trading Post",
+      "host": "galactictp.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://galactictp.com/",
+      "sample": {
+        "set": "sv03",
+        "number": "125",
+        "variant": "holo",
+        "url": "https://galactictp.com/products/charizard-ex-125-197-holofoil-sv03-obsidian-flames-double-rare",
+        "available": true
+      }
+    },
+    {
+      "name": "Game Breakers",
+      "host": "gamebreakers.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://gamebreakers.ca",
+      "snapcasterName": "Game Breakers",
+      "sample": {
+        "set": "30th",
+        "number": "038",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://gamebreakers.ca/products/pikachu-038-128-holofoil-me-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "Game Keeper Montréal",
+      "host": "www.gamekeeperonline.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.gamekeeperonline.com/"
+    },
+    {
+      "name": "Game Master's Emporium",
+      "host": "thenewgme.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://thenewgme.com/",
+      "sample": {
+        "set": "sv04",
+        "number": "066",
+        "variant": "holo",
+        "url": "https://thenewgme.com/products/zekrom-066-182-scarlet-violet-paradox-rift",
+        "available": true
+      }
+    },
+    {
+      "name": "Game Nation Hobbies & Games",
+      "host": "www.gamenation.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.gamenation.ca/"
+    },
+    {
+      "name": "Game Shack",
+      "host": "www.gameshack.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.gameshack.ca"
+    },
+    {
+      "name": "Game Time Collectibles",
+      "host": "itsgametime.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://itsgametime.ca",
+      "snapcasterName": "Game Time Collectibles"
+    },
+    {
+      "name": "GameKnight Games",
+      "host": "gameknight.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://gameknight.ca/",
+      "snapcasterName": "GameKnight",
+      "sample": {
+        "set": "30th",
+        "number": "054",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://gameknight.ca/products/pikachu-ex-054-128-mega-evolution-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "GameZilla",
+      "host": "gamezilla.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://gamezilla.ca/",
+      "snapcasterName": "Gamezilla",
+      "sample": {
+        "set": "sv03.5",
+        "number": "173",
+        "variant": "holo",
+        "url": "https://gamezilla.ca/products/pikachu-173-165-scarlet-violet-151",
+        "available": true
+      }
+    },
+    {
+      "name": "Gateway Cards & Sports",
+      "host": "www.gatewaycards.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 401 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.gatewaycards.ca/"
+    },
+    {
+      "name": "Gauntlet Games",
+      "host": "www.gauntletgamesvictoria.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 503 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.gauntletgamesvictoria.ca",
+      "snapcasterName": "Gauntlet Games"
+    },
+    {
+      "name": "Geek & Co.",
+      "host": "geekandco.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://geekandco.ca/"
+    },
+    {
+      "name": "Go For Game",
+      "host": "goforgame.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://goforgame.ca"
+    },
+    {
+      "name": "Gobelin d’Argent / Silver Goblin",
+      "host": "silvergoblin.cards",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://silvergoblin.cards/",
+      "snapcasterName": "Silver Goblin"
+    },
+    {
+      "name": "Gods Arena",
+      "host": "www.godsarena.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 503 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.godsarena.com",
+      "snapcasterName": "Gods Arena"
+    },
+    {
+      "name": "Got Item! Games",
+      "host": "gotitemgames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://gotitemgames.ca/",
+      "sample": {
+        "set": "30th",
+        "number": "035",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://gotitemgames.ca/products/pikachu-035-128-holofoil-me-30th-celebration-pikachu-rare",
+        "available": true
+      }
+    },
+    {
+      "name": "Grey Guardian Games",
+      "host": "www.greyguardian.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 403 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.greyguardian.ca/"
+    },
+    {
+      "name": "GT Games",
+      "host": "gtgames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://gtgames.ca",
+      "snapcasterName": "Gaming Kingdom",
+      "sample": {
+        "set": "30th",
+        "number": "036",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://gtgames.ca/products/pikachu-036-128-holofoil-me-30th-celebration-none",
+        "available": true
+      }
+    },
+    {
+      "name": "Hairy Tarantula",
+      "host": "hairyt.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://hairyt.com/",
+      "snapcasterName": "Hairy Tarantula",
+      "sample": {
+        "set": "30th",
+        "number": "023",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://hairyt.com/products/pikachu-023-128-mega-evolution-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "Hanabi Trading Collectibles",
+      "host": "hanabitradingco.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://hanabitradingco.ca"
+    },
+    {
+      "name": "Heads or Tails Gaming",
+      "host": "heads-or-tails-gaming-inc.myshopify.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://heads-or-tails-gaming-inc.myshopify.com",
+      "snapcasterName": "Heads or Tails Gaming",
+      "sample": {
+        "set": "base5",
+        "number": "62",
+        "variant": "normal",
+        "url": "https://heads-or-tails-gaming-inc.myshopify.com/products/meowth-62-82-team-rocket-unlimited",
+        "available": true
+      }
+    },
+    {
+      "name": "HFX Games & Collectibles",
+      "host": "hfxgames.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://hfxgames.com/",
+      "snapcasterName": "HFX Games",
+      "sample": {
+        "set": "30th",
+        "number": "040",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://hfxgames.com/products/pikachu-040-128-me-30th-celebration-holofoil",
+        "available": true
+      }
+    },
+    {
+      "name": "Hobbiesville",
+      "host": "www.hobbiesville.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.hobbiesville.com/",
+      "sample": {
+        "set": "cel25",
+        "number": "5",
+        "variant": "holo",
+        "url": "https://www.hobbiesville.com/products/pikachu-005-holo-rare",
+        "available": true
+      }
+    },
+    {
+      "name": "Hope Club Collectibles",
+      "host": "hopeclubshop.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://hopeclubshop.ca/"
+    },
+    {
+      "name": "House of Cards",
+      "host": "houseofcards.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://houseofcards.ca/",
+      "snapcasterName": "House of Cards",
+      "sample": {
+        "set": "base2",
+        "number": "60",
+        "variant": "normal",
+        "url": "https://houseofcards.ca/products/pikachu-jungle",
+        "available": true
+      }
+    },
+    {
+      "name": "Imaginaire Chicoutimi",
+      "host": "imaginaire.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 403 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://imaginaire.com/"
+    },
+    {
+      "name": "Infinity Cards & Collectibles",
+      "host": "infinitycards.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://infinitycards.ca/",
+      "sample": {
+        "set": "sm3",
+        "number": "40",
+        "variant": "reverse",
+        "url": "https://infinitycards.ca/products/pikachu-40-147-sun-moon-burning-shadows",
+        "available": true
+      }
+    },
+    {
+      "name": "Invasion Comics",
+      "host": "invasioncnc.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://invasioncnc.ca",
+      "snapcasterName": "Invasion Comics",
+      "sample": {
+        "set": "swsh4",
+        "number": "44",
+        "variant": "holo",
+        "url": "https://invasioncnc.ca/products/pikachu-vmax-044-185-sword-shield-vivid-voltage",
+        "available": true
+      }
+    },
+    {
+      "name": "Iron Rex Cards",
+      "host": "ironrexcards.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 403 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://ironrexcards.com"
+    },
+    {
+      "name": "J&J Cards",
+      "host": "jjcards.crystalcommerce.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://jjcards.crystalcommerce.com",
+      "snapcasterName": "J&J Cards"
+    },
+    {
+      "name": "J&J Cards & Collectibles",
+      "host": "shop.jjcards.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://shop.jjcards.com/"
+    },
+    {
+      "name": "JAMB’s Card Vault",
+      "host": "jambs.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://jambs.ca"
+    },
+    {
+      "name": "Jetlagged Cards",
+      "host": "jetlaggedcards.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://jetlaggedcards.ca"
+    },
+    {
+      "name": "Jeux A-Z Games",
+      "host": "jeuxaz.games",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://jeuxaz.games/"
+    },
+    {
+      "name": "Jeux CTG",
+      "host": "jeuxctg.crystalcommerce.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://jeuxctg.crystalcommerce.com",
+      "snapcasterName": "Jeux CTG"
+    },
+    {
+      "name": "Jeux The Side Deck",
+      "host": "thesidedeck.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://thesidedeck.ca/",
+      "sample": {
+        "set": "cel25",
+        "number": "5",
+        "variant": "holo",
+        "url": "https://thesidedeck.ca/products/pikachu-005-025-25-holofoil-celebrations-holo-rare",
+        "available": true
+      }
+    },
+    {
+      "name": "Jo's PokéStop",
+      "host": "jopokestop.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://jopokestop.ca",
+      "sample": {
+        "set": "sv04.5",
+        "number": "018",
+        "variant": "reverse",
+        "url": "https://jopokestop.ca/products/pikachu-018-091-scarlet-violet-paldean-fates",
+        "available": true
+      }
+    },
+    {
+      "name": "KadOone",
+      "host": "kadoone.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://kadoone.ca",
+      "snapcasterName": "KadOone",
+      "sample": {
+        "set": "30th",
+        "number": "032",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://kadoone.ca/products/pikachu-032-128-holofoil-me-30th-celebration-pikachu-rare",
+        "available": true
+      }
+    },
+    {
+      "name": "Kingdom of the Titans",
+      "host": "kingdomtitans.cards",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://kingdomtitans.cards",
+      "snapcasterName": "Kingdom of the Titans",
+      "sample": {
+        "set": "basep",
+        "number": "27",
+        "variant": "normal",
+        "url": "https://kingdomtitans.cards/products/pikachu-27-pr-27-53",
+        "available": true
+      }
+    },
+    {
+      "name": "Kunai Games",
+      "host": "kunaigames.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://kunaigames.com/",
+      "sample": {
+        "set": "pl4",
+        "number": "71",
+        "variant": "normal",
+        "url": "https://kunaigames.com/products/pikachu-ar-71-99",
+        "available": true
+      }
+    },
+    {
+      "name": "L.A. Mood Comics & Games",
+      "host": "lamoodcomics.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://lamoodcomics.ca/",
+      "sample": {
+        "set": "bw11",
+        "number": "53",
+        "variant": "holo",
+        "url": "https://lamoodcomics.ca/products/pokemon-mewtwolegendary-treasures",
+        "available": true
+      }
+    },
+    {
+      "name": "La Boîte Mystère",
+      "host": "laboitemystere.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://laboitemystere.com/",
+      "sample": {
+        "set": "30th",
+        "number": "036",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://laboitemystere.com/en/products/pikachu-036-128-mega-evolution-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "La Crypte",
+      "host": "cryptmtg.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://cryptmtg.com",
+      "snapcasterName": "La Crypte",
+      "sample": {
+        "set": "swsh10.5",
+        "number": "031",
+        "variant": "holo",
+        "url": "https://cryptmtg.com/products/mewtwo-vstar-031-078-pokemon-go",
+        "available": true
+      }
+    },
+    {
+      "name": "La Pioche - Boutique de jeux",
+      "host": "boutiquelapioche.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://boutiquelapioche.com/",
+      "sample": {
+        "set": "sv03.5",
+        "number": "041",
+        "variant": "reverse",
+        "url": "https://boutiquelapioche.com/en/products/zubat-041-165-common-reverse-holofoil",
+        "available": true
+      }
+    },
+    {
+      "name": "Lantzalot Game Store",
+      "host": "www.lantzalotgames.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://www.lantzalotgames.com/"
+    },
+    {
+      "name": "Lazy Trading Cards & Hobby Collectibles",
+      "host": "lazytradingcards.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://lazytradingcards.com/"
+    },
+    {
+      "name": "Le Coin du Jeu Lachenaie",
+      "host": "www.lecoindujeu.ca",
+      "country": "CA",
+      "status": "existing",
+      "reason": "This storefront was already in the retailer registry.",
+      "sourceUrl": "https://www.lecoindujeu.ca/",
+      "snapcasterName": "Le Coin Du Jeu"
+    },
+    {
+      "name": "Le Roi des Cartes Beloeil",
+      "host": "leroidescartes.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://leroidescartes.ca/"
+    },
+    {
+      "name": "Le Secret des Korrigans",
+      "host": "www.lesecretdeskorrigans.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.lesecretdeskorrigans.com",
+      "snapcasterName": "Le Secret des Korrigans"
+    },
+    {
+      "name": "Le Stratagème",
+      "host": "lestratageme.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://lestratageme.ca/",
+      "sample": {
+        "set": "ex2",
+        "number": "72",
+        "variant": "normal",
+        "url": "https://lestratageme.ca/products/pikachu-sandstorm-88073",
+        "available": true
+      }
+    },
+    {
+      "name": "Legendary Collectables",
+      "host": "legendarycollectables.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://legendarycollectables.com",
+      "snapcasterName": "Legendary Collectables",
+      "sample": {
+        "set": "30th",
+        "number": "024",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://legendarycollectables.com/products/pikachu-024-128-mega-evolution-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "Level Up Games",
+      "host": "levelupgames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://levelupgames.ca",
+      "snapcasterName": "Level Up Games Canada",
+      "sample": {
+        "set": "sv03.5",
+        "number": "173",
+        "variant": "holo",
+        "url": "https://levelupgames.ca/products/pikachu-173-165-scarlet-violet-151",
+        "available": true
+      }
+    },
+    {
+      "name": "Level Zero Games",
+      "host": "levelzerogames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://levelzerogames.ca/",
+      "sample": {
+        "set": "base1",
+        "number": "58",
+        "variant": "normal+subtype=unlimited",
+        "url": "https://levelzerogames.ca/products/pikachu-58-102-base-set-unlimited",
+        "available": true
+      }
+    },
+    {
+      "name": "L’Expédition Montréal",
+      "host": "www.expeditionjeux.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.expeditionjeux.com/"
+    },
+    {
+      "name": "Mad Merchant Cards and Games",
+      "host": "madmerchantgames.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://madmerchantgames.com/"
+    },
+    {
+      "name": "Magic Chest Richmond",
+      "host": "magicchest.net",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://magicchest.net/"
+    },
+    {
+      "name": "Magic Madhouse",
+      "host": "magicmadhouse.co.uk",
+      "country": "GB",
+      "status": "deferred",
+      "reason": "HTTP 401 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://magicmadhouse.co.uk/pokemon/pokemon-singles"
+    },
+    {
+      "name": "Magic Market Canada",
+      "host": "magicmarketcanada.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://magicmarketcanada.com",
+      "snapcasterName": "Magic Market Canada"
+    },
+    {
+      "name": "Magic Stronghold Games",
+      "host": "www.magicstronghold.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 403 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.magicstronghold.com",
+      "snapcasterName": "Magic Stronghold Games"
+    },
+    {
+      "name": "MagiCarte",
+      "host": "magicartestore.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://magicartestore.com",
+      "snapcasterName": "MagiCarte"
+    },
+    {
+      "name": "Main Phase",
+      "host": "www.mainphase.org",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.mainphase.org",
+      "snapcasterName": "Main Phase"
+    },
+    {
+      "name": "Mana Confluence",
+      "host": "manaconfluence.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://manaconfluence.com",
+      "snapcasterName": "Mana Confluence",
+      "sample": {
+        "set": "sv03.5",
+        "number": "173",
+        "variant": "holo",
+        "url": "https://manaconfluence.com/products/pikachu-173-165-scarlet-violet-151",
+        "available": true
+      }
+    },
+    {
+      "name": "Manitoba TCG",
+      "host": "www.manitobatcg.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.manitobatcg.com/"
+    },
+    {
+      "name": "Manta Trading",
+      "host": "mantatrading.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.mantatrading.com",
+      "snapcasterName": "Manta Trading"
+    },
+    {
+      "name": "Mavinjus Games & Collectibles",
+      "host": "business.ykchamber.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The directory listed a business profile without a direct merchant inventory.",
+      "sourceUrl": "https://business.ykchamber.com/members/member/mavinjus-games-collectibles-2912"
+    },
+    {
+      "name": "Mecha Games",
+      "host": "mechagames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://mechagames.ca",
+      "snapcasterName": "Mecha Games",
+      "sample": {
+        "set": "sv04.5",
+        "number": "018",
+        "variant": "reverse",
+        "url": "https://mechagames.ca/products/pikachu-018-091-scarlet-violet-paldean-fates",
+        "available": true
+      }
+    },
+    {
+      "name": "Midgard Gaming",
+      "host": "shop.midgardgaming.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Storefront Catalog redirected instead of returning inventory.",
+      "sourceUrl": "https://shop.midgardgaming.com/"
+    },
+    {
+      "name": "Mintink Ajax",
+      "host": "www.mintink.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.mintink.ca/"
+    },
+    {
+      "name": "Miraj Trading",
+      "host": "www.mirajtrading.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.mirajtrading.com"
+    },
+    {
+      "name": "MissingNo.",
+      "host": "www.missingno.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.missingno.ca"
+    },
+    {
+      "name": "Mostly Games & Collectibles",
+      "host": "www.mostlygames.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.mostlygames.ca/"
+    },
+    {
+      "name": "Moz Magic",
+      "host": "www.mozmagic.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.mozmagic.com",
+      "snapcasterName": "Moz Magic"
+    },
+    {
+      "name": "MTG North",
+      "host": "www.mtgnorth.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.mtgnorth.ca",
+      "snapcasterName": "MTG North"
+    },
+    {
+      "name": "Multizone",
+      "host": "multizone.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://multizone.ca",
+      "snapcasterName": "Multizone",
+      "sample": {
+        "set": "swsh10.5",
+        "number": "030",
+        "variant": "holo",
+        "url": "https://multizone.ca/products/mewtwo-v-030-078-pokemon-go",
+        "available": true
+      }
+    },
+    {
+      "name": "MyPops.ca",
+      "host": "www.mypops.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.mypops.ca/",
+      "sample": {
+        "set": "sv03.5",
+        "number": "173",
+        "variant": "holo",
+        "url": "https://www.mypops.ca/products/pikachu-173-165-holofoil-sv-scarlet-violet-151-illustration-rare",
+        "available": true
+      }
+    },
+    {
+      "name": "Mystic Dragon",
+      "host": "mystic-dragon.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://mystic-dragon.ca/"
+    },
+    {
+      "name": "Nabema Collectibles Orleans",
+      "host": "www.nabemacollectibles.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.nabemacollectibles.com/"
+    },
+    {
+      "name": "Nerdvana Cards & Games",
+      "host": "nerdvanacardsandgames.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.nerdvanacardsandgames.com",
+      "snapcasterName": "Nerdvana Cards & Games",
+      "sample": {
+        "set": "30th",
+        "number": "151",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://nerdvanacardsandgames.com/products/mewtwo-ex-151-128-mega-evolution-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "New Realm Games",
+      "host": "newrealmgames.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://newrealmgames.com"
+    },
+    {
+      "name": "Nook & Pull",
+      "host": "nookandpull.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://nookandpull.com"
+    },
+    {
+      "name": "Northern War Table",
+      "host": "northernwartable.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://northernwartable.com",
+      "snapcasterName": "Northern War Table",
+      "sample": {
+        "set": "neo1",
+        "number": "70",
+        "variant": "normal",
+        "url": "https://northernwartable.com/products/pikachu-n1-070-111",
+        "available": true
+      }
+    },
+    {
+      "name": "Obsidian Games",
+      "host": "obsidiangames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://obsidiangames.ca/",
+      "snapcasterName": "Obsidian Games",
+      "sample": {
+        "set": "sv07",
+        "number": "059",
+        "variant": "reverse",
+        "url": "https://obsidiangames.ca/products/mewtwo-059-142-scarlet-violet-stellar-crown",
+        "available": true
+      }
+    },
+    {
+      "name": "OMG Games",
+      "host": "omggames.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://omggames.ca",
+      "snapcasterName": "OMG Games"
+    },
+    {
+      "name": "Orchard City Games",
+      "host": "www.orchardcitygames.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.orchardcitygames.com/"
+    },
+    {
+      "name": "Out of The Box",
+      "host": "outoftheboxtcg.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://outoftheboxtcg.com",
+      "snapcasterName": "Out of The Box"
+    },
+    {
+      "name": "Overpowered Card Games",
+      "host": "opcardgames.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://opcardgames.com",
+      "sample": {
+        "set": "sv03.5",
+        "number": "201",
+        "variant": "holo",
+        "url": "https://opcardgames.com/products/alakazam-ex-201-165-scarlet-violet-151",
+        "available": true
+      }
+    },
+    {
+      "name": "PACKRAT",
+      "host": "packratt.co.uk",
+      "country": "GB",
+      "status": "deferred",
+      "reason": "The endpoint returned no usable Storefront Catalog response.",
+      "sourceUrl": "https://packratt.co.uk/canada-shipping"
+    },
+    {
+      "name": "Pandora's Boox",
+      "host": "www.pandorasboox.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.pandorasboox.ca",
+      "snapcasterName": "Pandora's Boox"
+    },
+    {
+      "name": "Pastime Sports & Games",
+      "host": "pastimesports.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://pastimesports.ca/"
+    },
+    {
+      "name": "Play N Trade Winnipeg",
+      "host": "playntradewpg.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://playntradewpg.com"
+    },
+    {
+      "name": "Players Cards and Collectibles",
+      "host": "playerscandc.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://playerscandc.com",
+      "sample": {
+        "set": "base4",
+        "number": "87",
+        "variant": "normal",
+        "url": "https://playerscandc.com/products/pikachu-base-set-2",
+        "available": true
+      }
+    },
+    {
+      "name": "Poke Cache",
+      "host": "www.pokecache.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 403 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.pokecache.ca"
+    },
+    {
+      "name": "Poke-Collect",
+      "host": "poke-collect.com",
+      "country": "US",
+      "status": "deferred",
+      "reason": "Sampled Storefront Catalog variants quoted USD.",
+      "sourceUrl": "https://poke-collect.com/pages/policies"
+    },
+    {
+      "name": "PokeFam Collectibles",
+      "host": "pokefamco.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 406 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://pokefamco.com"
+    },
+    {
+      "name": "Poké Gems MTL",
+      "host": "pokegemsmtl.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://pokegemsmtl.com",
+      "sample": {
+        "set": "cel25",
+        "number": "5",
+        "variant": "holo",
+        "url": "https://pokegemsmtl.com/products/pikachu-005-025-clb",
+        "available": true
+      }
+    },
+    {
+      "name": "Poké Jeux",
+      "host": "www.pokejeux.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.pokejeux.ca/",
+      "sample": {
+        "set": "sv03.5",
+        "number": "173",
+        "variant": "holo",
+        "url": "https://www.pokejeux.ca/products/pikachu-173-165-scarlet-violet-151",
+        "available": true
+      }
+    },
+    {
+      "name": "PokéChalet",
+      "host": "pokechalet.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://pokechalet.com"
+    },
+    {
+      "name": "Pokémon TCG Canada",
+      "host": "shop.pokemontcgcanada.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://shop.pokemontcgcanada.ca",
+      "sample": {
+        "set": "me05",
+        "number": "066",
+        "variant": "reverse",
+        "url": "https://shop.pokemontcgcanada.ca/products/pikipek-066-084-pitch-black-reverse-holo-english",
+        "available": true
+      }
+    },
+    {
+      "name": "Premium Sports Cards",
+      "host": "www.premiumsportscards.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.premiumsportscards.ca",
+      "sample": {
+        "set": "sv04.5",
+        "number": "018",
+        "variant": "normal",
+        "url": "https://www.premiumsportscards.ca/products/pikachu-018-091-sv-paldean-fates-534163",
+        "available": true
+      }
+    },
+    {
+      "name": "Prisma Games",
+      "host": "www.prismatcg.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 403 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.prismatcg.com",
+      "snapcasterName": "Prisma Games"
+    },
+    {
+      "name": "PTC Collectibles",
+      "host": "ptccollectibles.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://ptccollectibles.com"
+    },
+    {
+      "name": "PWE TCG",
+      "host": "pwetcg.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Could not establish a verified TLS connection to the merchant.",
+      "sourceUrl": "https://pwetcg.com"
+    },
+    {
+      "name": "Quaza Collect",
+      "host": "quazacollect.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://quazacollect.com"
+    },
+    {
+      "name": "Rain City Games New Westminster",
+      "host": "www.raincity.games",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.raincity.games/"
+    },
+    {
+      "name": "Ransom Games",
+      "host": "ransomgames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://ransomgames.ca",
+      "sample": {
+        "set": "sv03.5",
+        "number": "202",
+        "variant": "holo",
+        "url": "https://ransomgames.ca/products/zapdos-ex-202-165-scarlet-violet-151",
+        "available": true
+      }
+    },
+    {
+      "name": "REALM HOPPERS",
+      "host": "www.realmhoppers.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.realmhoppers.com",
+      "snapcasterName": "REALM HOPPERS",
+      "sample": {
+        "set": "30th",
+        "number": "041",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://www.realmhoppers.com/products/pikachu-041-128-mega-evolution-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "Red Claw Gaming",
+      "host": "www.redclawgaming.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://www.redclawgaming.com/"
+    },
+    {
+      "name": "Red Nails II Jane Bloor",
+      "host": "www.rednails2.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 403 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.rednails2.com/"
+    },
+    {
+      "name": "Red Riot Games",
+      "host": "redriotgames.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://redriotgames.ca"
+    },
+    {
+      "name": "Red-DragonCA",
+      "host": "red-dragon.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://red-dragon.ca",
+      "snapcasterName": "Red-DragonCA"
+    },
+    {
+      "name": "Redshift7 Toys & Games",
+      "host": "www.redshift7toys.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.redshift7toys.com"
+    },
+    {
+      "name": "Remi Card Trader",
+      "host": "remicardtrader.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://remicardtrader.ca/"
+    },
+    {
+      "name": "Royalty Cards & Collectibles",
+      "host": "royaltycardsandcollectibles.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://royaltycardsandcollectibles.com/",
+      "sample": {
+        "set": "sv03.5",
+        "number": "173",
+        "variant": "holo",
+        "url": "https://royaltycardsandcollectibles.com/products/pikachu-173-165-mew",
+        "available": true
+      }
+    },
+    {
+      "name": "Ryujin Hobbies",
+      "host": "ryujinhobbies.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://ryujinhobbies.ca",
+      "sample": {
+        "set": "sv02",
+        "number": "062",
+        "variant": "reverse",
+        "url": "https://ryujinhobbies.ca/products/pikachu-pal-062-193",
+        "available": true
+      }
+    },
+    {
+      "name": "Screen Free Games",
+      "host": "screenfreegames.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://screenfreegames.com/",
+      "snapcasterName": "Screen Free Games",
+      "sample": {
+        "set": "30th",
+        "number": "037",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://screenfreegames.com/products/pikachu-037-128-30c-037-128",
+        "available": true
+      }
+    },
+    {
+      "name": "Scuffed Cards",
+      "host": "scuffedcards.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://www.scuffedcards.com",
+      "snapcasterName": "Scuffed Cards"
+    },
+    {
+      "name": "SeaToSky Games",
+      "host": "seatoskygames.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://seatoskygames.com",
+      "snapcasterName": "SeaToSky Games"
+    },
+    {
+      "name": "Sentry Box Cards",
+      "host": "www.sentryboxcards.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://sentryboxcards.com/"
+    },
+    {
+      "name": "Sequence Gaming Brockville",
+      "host": "www.sequencecomics.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.sequencecomics.ca",
+      "snapcasterName": "Sequence Gaming Brockville"
+    },
+    {
+      "name": "Shaman Games",
+      "host": "shamangames.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://shamangames.ca"
+    },
+    {
+      "name": "Shopville",
+      "host": "myshopville.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Storefront Catalog redirected instead of returning inventory.",
+      "sourceUrl": "https://myshopville.com"
+    },
+    {
+      "name": "Sky Fox",
+      "host": "skyfoxgames.com",
+      "country": "CA",
+      "status": "existing",
+      "reason": "This storefront was already in the retailer registry.",
+      "sourceUrl": "https://skyfoxgames.com",
+      "snapcasterName": "Sky Fox"
+    },
+    {
+      "name": "South Side Poké Pullz",
+      "host": "southsidepokepullz.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://southsidepokepullz.ca"
+    },
+    {
+      "name": "Spellbound Cards & Games",
+      "host": "spellboundcg.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://spellboundcg.com",
+      "snapcasterName": "Spellbound Cards & Games"
+    },
+    {
+      "name": "Spoutnik Gaspésie",
+      "host": "www.spoutnikgaspesie.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.spoutnikgaspesie.ca/"
+    },
+    {
+      "name": "Springer Hobbies",
+      "host": "springerhobbies.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "An exact CAD variant matched. All sampled matching copies were out of stock.",
+      "sourceUrl": "https://springerhobbies.com",
+      "sample": {
+        "set": "30th",
+        "number": "040",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://springerhobbies.com/products/pikachu-040-128-holofoil-me-30th-celebration-pikachu-rare",
+        "available": false
+      }
+    },
+    {
+      "name": "Sunny Hobbies",
+      "host": "sunnyhobbies.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://sunnyhobbies.com/",
+      "sample": {
+        "set": "30th",
+        "number": "046",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://sunnyhobbies.com/products/pikachu-046-128-46-me-30th-celebration-holofoil",
+        "available": true
+      }
+    },
+    {
+      "name": "T&N Games Lougheed",
+      "host": "store.tngames.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://store.tngames.ca/"
+    },
+    {
+      "name": "Tabletop Giant",
+      "host": "tabletopgiant.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://tabletopgiant.ca",
+      "snapcasterName": "Tabletop Giant",
+      "sample": {
+        "set": "sm3",
+        "number": "40",
+        "variant": "reverse",
+        "url": "https://tabletopgiant.ca/products/pikachu-sm-burning-shadows",
+        "available": true
+      }
+    },
+    {
+      "name": "Taps Games",
+      "host": "tapsgames.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://tapsgames.com/",
+      "snapcasterName": "Taps Games",
+      "sample": {
+        "set": "swsh4",
+        "number": "43",
+        "variant": "holo",
+        "url": "https://tapsgames.com/products/pikachu-v-swsh04-vivid-voltage",
+        "available": true
+      }
+    },
+    {
+      "name": "Taverne du Collectionneur",
+      "host": "taverneducollectionneur.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.taverneducollectionneur.com",
+      "snapcasterName": "Taverne du Collectionneur",
+      "sample": {
+        "set": "swsh4",
+        "number": "43",
+        "variant": "holo",
+        "url": "https://taverneducollectionneur.com/en/products/pikachu-v-043-185-sword-shield-vivid-voltage",
+        "available": true
+      }
+    },
+    {
+      "name": "TCG Stadium",
+      "host": "tcg-stadium.com",
+      "country": "US",
+      "status": "deferred",
+      "reason": "International shipping unavailable.",
+      "sourceUrl": "https://tcg-stadium.com/pages/shipping"
+    },
+    {
+      "name": "TCGplayer Direct",
+      "host": "www.tcgplayer.com",
+      "country": "US",
+      "status": "deferred",
+      "reason": "Direct ships to Canada. marketplace adapter and seller-specific quotes unavailable.",
+      "sourceUrl": "https://help.tcgplayer.com/hc/en-us/articles/34345137573143-Buying-Internationally-from-TCGplayer-Direct"
+    },
+    {
+      "name": "Teroy’s Cards",
+      "host": "teroyscards.com.au",
+      "country": "AU",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://teroyscards.com.au/policies/shipping-policy"
+    },
+    {
+      "name": "The Bard and Bear Games Cafe",
+      "host": "thebardandbear.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://thebardandbear.ca",
+      "snapcasterName": "The Bard and Bear Games Cafe"
+    },
+    {
+      "name": "The CG Realm",
+      "host": "www.thecgrealm.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.thecgrealm.com",
+      "snapcasterName": "The CG Realm"
+    },
+    {
+      "name": "The Comic Hunter",
+      "host": "www.comichunter.net",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.comichunter.net",
+      "snapcasterName": "The Comic Hunter"
+    },
+    {
+      "name": "The Connection Games",
+      "host": "www.theconnectiongames.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.theconnectiongames.com",
+      "snapcasterName": "The Connection Games"
+    },
+    {
+      "name": "The Deck Box Halifax",
+      "host": "www.thedeckboxhalifax.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.thedeckboxhalifax.com/"
+    },
+    {
+      "name": "The Drop Card Shop",
+      "host": "www.thedropcardshop.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.thedropcardshop.com",
+      "sample": {
+        "set": "30th",
+        "number": "043",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://www.thedropcardshop.com/products/pikachu-043-128-30c-043-128",
+        "available": true
+      }
+    },
+    {
+      "name": "The Mana Lounge",
+      "host": "www.manalounge.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.manalounge.ca/",
+      "snapcasterName": "Mana Lounge",
+      "sample": {
+        "set": "base1",
+        "number": "58",
+        "variant": "normal+subtype=unlimited",
+        "url": "https://www.manalounge.ca/products/pikachu-base-set",
+        "available": true
+      }
+    },
+    {
+      "name": "The Mythic Store",
+      "host": "themythicstore.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://themythicstore.com",
+      "snapcasterName": "The Mythic Store",
+      "sample": {
+        "set": "swsh7",
+        "number": "49",
+        "variant": "reverse",
+        "url": "https://themythicstore.com/products/pikachu-049-203-sword-shield-evolving-skies",
+        "available": true
+      }
+    },
+    {
+      "name": "The Sword & Board",
+      "host": "www.theswordandboardtoronto.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://www.theswordandboardtoronto.com/"
+    },
+    {
+      "name": "The Tabletop: Games & Collectibles",
+      "host": "www.thetabletopyk.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.thetabletopyk.com/"
+    },
+    {
+      "name": "The Trading Gallery",
+      "host": "www.thetradinggallery.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Documents exact condition/finish/stock pages. direct product read rate-limited. custom adapter unqualified.",
+      "sourceUrl": "https://www.thetradinggallery.com/"
+    },
+    {
+      "name": "TheSix TCGs Markham",
+      "host": "6ixtcgsmarkham.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://6ixtcgsmarkham.ca/"
+    },
+    {
+      "name": "Time Vault",
+      "host": "thetimevault.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://thetimevault.ca",
+      "snapcasterName": "Time Vault",
+      "sample": {
+        "set": "swsh4",
+        "number": "43",
+        "variant": "holo",
+        "url": "https://thetimevault.ca/products/pikachu-v-043-185-swsh04-vivid-voltage",
+        "available": true
+      }
+    },
+    {
+      "name": "Tistaminis",
+      "host": "tistaminis.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://tistaminis.com"
+    },
+    {
+      "name": "TKO Toy Co",
+      "host": "tkotoyco.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.tkotoyco.com",
+      "snapcasterName": "TKO Toy Co",
+      "sample": {
+        "set": "sv03.5",
+        "number": "025",
+        "variant": "reverse",
+        "url": "https://tkotoyco.com/products/pikachu-025-165-scarlet-violet-151",
+        "available": true
+      }
+    },
+    {
+      "name": "ToonTownHobbies",
+      "host": "toontownhobbies.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://toontownhobbies.com"
+    },
+    {
+      "name": "Top Shelf Collection",
+      "host": "topshelfco.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://topshelfco.ca/"
+    },
+    {
+      "name": "TopDeck Hero Laval",
+      "host": "www.topdeckhero.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 404 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.topdeckhero.com/",
+      "snapcasterName": "Topdeck Hero"
+    },
+    {
+      "name": "Total Cards",
+      "host": "totalcards.net",
+      "country": "GB",
+      "status": "deferred",
+      "reason": "Sampled Storefront Catalog variants quoted GBP.",
+      "sourceUrl": "https://totalcards.net/collections/trending/products/pokemon-scarlet-violet-prismatic-evolutions-eevee-074-131-reverse-holo-poke-ball"
+    },
+    {
+      "name": "Total Play",
+      "host": "totalplay.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://www.totalplay.ca",
+      "snapcasterName": "Total Play",
+      "sample": {
+        "set": "np",
+        "number": "12",
+        "variant": "holo",
+        "url": "https://totalplay.ca/products/pokemon-pikachunintendo-promos",
+        "available": true
+      }
+    },
+    {
+      "name": "Toy Traders",
+      "host": "toytraders.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The public WooCommerce product search and Storefront Catalog both returned HTTP 404.",
+      "sourceUrl": "https://toytraders.ca/"
+    },
+    {
+      "name": "Trinity Hobby",
+      "host": "trinityhobby.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://trinityhobby.com",
+      "snapcasterName": "Trinity Hobby",
+      "sample": {
+        "set": "30th",
+        "number": "035",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://trinityhobby.com/products/pikachu-035-128-holofoil-me-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "Ultima Cards",
+      "host": "ultimacards.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://ultimacards.ca"
+    },
+    {
+      "name": "Unicorn Cards",
+      "host": "unicorncards.co.uk",
+      "country": "GB",
+      "status": "deferred",
+      "reason": "HTTP 400 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://unicorncards.co.uk/international_shipping"
+    },
+    {
+      "name": "Untouchables",
+      "host": "untouchables.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://untouchables.ca",
+      "sample": {
+        "set": "30th",
+        "number": "053",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://untouchables.ca/products/pikachu-ex-053-128-mega-evolution-30th-celebration",
+        "available": true
+      }
+    },
+    {
+      "name": "Untouchables Milton",
+      "host": "milton.untouchables.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://milton.untouchables.ca/"
+    },
+    {
+      "name": "Up North Games",
+      "host": "www.upnorthgames.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://www.upnorthgames.ca",
+      "snapcasterName": "Up North Games"
+    },
+    {
+      "name": "Utopia Collectibles",
+      "host": "booyahs.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://booyahs.ca",
+      "sample": {
+        "set": "base4",
+        "number": "100",
+        "variant": "normal",
+        "url": "https://booyahs.ca/product/weedle-common-base-set-2-100-130-lp/",
+        "available": true
+      }
+    },
+    {
+      "name": "Vaulted Icons",
+      "host": "vaultedicons.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://vaultedicons.com/"
+    },
+    {
+      "name": "VI PC Builder & Games",
+      "host": "vipcbuilder.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://vipcbuilder.ca/",
+      "sample": {
+        "set": "ex2",
+        "number": "3",
+        "variant": "holo",
+        "url": "https://vipcbuilder.ca/products/cradily-3-100-sandstorm-holofoil",
+        "available": true
+      }
+    },
+    {
+      "name": "Vortex Games",
+      "host": "vortexgames.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "The targeted catalog queries returned no products.",
+      "sourceUrl": "https://vortexgames.ca",
+      "snapcasterName": "Vortex Games"
+    },
+    {
+      "name": "VTRGaming",
+      "host": "vtrgaming.ca",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://vtrgaming.ca"
+    },
+    {
+      "name": "Vulcan Collectibles",
+      "host": "vulcancollectibles.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Sampled listings did not produce an exact in-stock CAD quote for a supported binder printing.",
+      "sourceUrl": "https://vulcancollectibles.com/"
+    },
+    {
+      "name": "Waypoint Games",
+      "host": "waypointgames.ca",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://waypointgames.ca/",
+      "snapcasterName": "Waypoint Games",
+      "sample": {
+        "set": "base2",
+        "number": "60",
+        "variant": "normal",
+        "url": "https://waypointgames.ca/products/pikachu-jungle",
+        "available": true
+      }
+    },
+    {
+      "name": "Wizard's Tower (kanatacg)",
+      "host": "www.kanatacg.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "HTTP 301 from the Storefront Catalog endpoint.",
+      "sourceUrl": "https://www.kanatacg.com",
+      "snapcasterName": "Wizard's Tower (kanatacg)"
+    },
+    {
+      "name": "Zardo Cards",
+      "host": "zardocards.com",
+      "country": "CA",
+      "status": "qualified",
+      "reason": "An exact in-stock binder printing returned a CAD quote and a recognized condition.",
+      "sourceUrl": "https://zardocards.com",
+      "sample": {
+        "set": "30th",
+        "number": "142",
+        "variant": "holo+stamp=30th-anniversary",
+        "url": "https://zardocards.com/products/gholdengo-142-128-me-30th-celebration-holofoil",
+        "available": true
+      }
+    },
+    {
+      "name": "Zephyr Epic",
+      "host": "zephyrepic.com",
+      "country": "CA",
+      "status": "deferred",
+      "reason": "Public WooCommerce product search returned HTTP 403. Storefront Catalog returned HTTP 404.",
+      "sourceUrl": "https://zephyrepic.com/"
+    }
+  ]
+}

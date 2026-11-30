@@ -77,6 +77,10 @@ Authentication discovery and mutations share a same-origin Web Lock across tabs 
 
 Open `/account/admin/` with an authorized utility account. The overview shows account and sync activity and the latest available Binder market price snapshot dates. The directory opens an account's sign-in metadata, client counts, current saves, recovery copies, saved retailer preferences, stock-alert settings and send attempts, and public binder link status. The admin response exposes only whether a link is active. The same read-only viewer renders current and historical saves with searchable records and local utility catalogs. Download original JSON retrieves the exact stored save. Guest saves, unsynced edits and Screen Cut Calculator settings remain on their devices.
 
+The stock alert section shows the account's card scope, saved selections with current binder eligibility, and each store's minimum and cooldown. Selection details are available through the audited account view. The audit log records the account accessed without including card names or selected printings.
+
+The operator overview includes a searchable directory of live and researched retailers with source links, qualification outcomes, sample listings and retention policies. Retailer observation history shows timestamped lookups, retries and complete retained product responses through audited read-only requests. Sources with metadata-only retention show their lookup details.
+
 The API opens only with live accounts and a private allowlist. It uses the existing account database and requires no schema change. Provision access after verifying the existing operator's account UUID against their verified email:
 
 1. In the same private directory as the active `accounts.php`, create an empty `utility-admin-audit.jsonl` owned by the PHP runtime's account and writable by that owner. Preserve the contents if the file already exists.

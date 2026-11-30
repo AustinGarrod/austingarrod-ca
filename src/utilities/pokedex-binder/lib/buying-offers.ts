@@ -4,6 +4,16 @@ import retailers from "../../../../public/utilities/pokemon-binder/retailers.jso
 export type BuyingStore = keyof typeof retailers;
 export const buyingStores: readonly BuyingStore[] = Object.keys(retailers) as BuyingStore[];
 
+export function isShopifyStore(store: BuyingStore): boolean {
+  const retailer = retailers[store];
+  return !("provider" in retailer) || retailer.provider === "shopify";
+}
+
+export function offerRetryDelay(data: RetailOffers, store: BuyingStore): number {
+  if (data.checkedStores?.[store]) return 0;
+  return Math.max(data.storeRetryAfter?.[store] ?? 0, isShopifyStore(store) ? data.retryAfter ?? 0 : 0);
+}
+
 export function isCrossBorder(store: string): boolean {
   return Object.hasOwn(retailers, store) && retailers[store as BuyingStore].country !== "CA";
 }
@@ -16,13 +26,15 @@ export function offersForStores(data: RetailOffers, stores: readonly BuyingStore
     ...data,
     offers: data.offers.filter(offer => allowed(offer.store)),
     unavailableStores: data.unavailableStores.filter(allowed),
+    incompleteStores: data.incompleteStores?.filter(allowed),
     checkedStores: selected(data.checkedStores),
     expiresAt: selected(data.expiresAt),
+    retryAfter: stores.some(isShopifyStore) ? data.retryAfter : undefined,
     storeRetryAfter: selected(data.storeRetryAfter),
   };
 }
 export type Availability = "stock" | "none" | "unchecked" | "unavailable";
-export interface StoreMatch { store: BuyingStore; availability: Availability; offer?: RetailOffer; checkedAt?: string }
+export interface StoreMatch { store: BuyingStore; availability: Availability; offer?: RetailOffer; checkedAt?: string; incomplete?: boolean }
 
 export function printingKey(target: PricingTarget) {
   return JSON.stringify([target.setId, target.number, target.variant]);
@@ -47,8 +59,9 @@ export function matchesByStore(
     const checkedAt = at && freshOfferCheck(at, now) && (!expiresAt || Date.parse(expiresAt) > now) ? at : undefined;
     const checked = Boolean(checkedAt || storeOffers.length);
     const unavailable = results?.unavailableStores.includes(store);
-    const availability: Availability = offer ? "stock" : checked ? "none" : unavailable ? "unavailable" : "unchecked";
-    return { store, offer, checkedAt, availability };
+    const incomplete = checked && results?.incompleteStores?.includes(store);
+    const availability: Availability = offer ? "stock" : incomplete ? "unavailable" : checked ? "none" : unavailable ? "unavailable" : "unchecked";
+    return { store, offer, checkedAt, availability, ...(incomplete ? { incomplete } : {}) };
   });
 }
 

@@ -30,7 +30,7 @@ function binder_stock_email_message(string $store, int $minimum, array $matches,
     $binderCount = count($binders);
     $source = $binderCount === 1 ? 'your '.reset($binders).' binder' : "$binderCount of your set binders";
     $scope = "From $source.";
-    $availabilityNote = 'Retailer stock and prices can change.';
+    $availabilityNote = 'Stock and prices reflect the time shown for each listing.';
     $manageNote = "Change your minimum, adjust email timing, or turn off alerts for $store in Buy Cards.";
     $lines = [$subject, $scope, '', "In stock · $listingCount", ''];
     $rows = '';
@@ -52,7 +52,9 @@ function binder_stock_email_message(string $store, int $minimum, array $matches,
         };
         $condition = $offer['condition'];
         $price = '$'.number_format($offer['priceCents'] / 100, 2);
+        $observed = gmdate('M j, Y H:i', $match['checkedAt']).' UTC';
         $lines[] = "$name — $set $number, $finish — $price CAD ($condition)";
+        $lines[] = "Checked $observed";
         $lines[] = $offer['url'];
         $lines[] = '';
         if (count($names) < 3) $names[$name] = true;
@@ -72,7 +74,8 @@ function binder_stock_email_message(string $store, int $minimum, array $matches,
               <strong class="row-title">$name</strong><br>
               <span class="row-meta">$set · <strong class="row-number">$number</strong></span><br>
               <span class="finish" style="$finishStyle">$finish</span>
-              <span class="row-meta">$condition</span>
+              <span class="row-meta">$condition</span><br>
+              <span class="row-meta">Checked $observed</span>
             </td>
             <td class="row-action" align="right" valign="top">
               <strong class="row-title">$price <span class="currency">CAD</span></strong><br>

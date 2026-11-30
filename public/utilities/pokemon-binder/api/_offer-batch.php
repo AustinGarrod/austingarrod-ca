@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 const BINDER_OFFER_BATCH_SIZE = 10;
 const BINDER_OFFER_BATCH_BUDGET = 50.0;
+const BINDER_OFFER_SINGLE_BUDGET = 13.0;
 
 function binder_offer_batch_targets(string $root, mixed $payload): ?array
 {
@@ -130,7 +131,8 @@ function binder_offer_dispatch(
     bool &$renewed,
     callable $fetch,
     callable $authenticate,
-    float $deadline
+    float $deadline,
+    array $contexts = [],
 ): array {
     $responses = [];
     foreach ($queries as $host => $value) {
@@ -146,31 +148,39 @@ function binder_offer_dispatch(
     if (!$queries) {
         return $responses;
     }
-    $responses += $fetch($queries, $tool, $profile, $auth);
+    foreach (array_chunk($queries, BINDER_OFFER_HOSTS_PER_WAVE, true) as $wave) {
+        if (microtime(true) + 1 >= $deadline) {
+            foreach ($wave as $host => $_) $responses[$host] = ['retryAt' => time() + 2];
+        } else {
+            $responses += $fetch($wave, $tool, $profile, $auth, $contexts, $deadline);
+        }
+    }
     if ($auth === null || $renewed || microtime(true) + 10 > $deadline) {
         return $responses;
     }
     $retry = array_filter($queries, static fn(string $host): bool =>
-        ($responses[$host]['status'] ?? 0) === 401, ARRAY_FILTER_USE_KEY);
+        ($responses[$host]['status'] ?? 0) === 401
+        && !isset($contexts[$host]), ARRAY_FILTER_USE_KEY);
     if ($retry) {
         $renewed = true;
         $replacement = $authenticate($auth['token']);
         if ($replacement !== null) {
             $auth = $replacement;
             $responses = array_replace($responses, binder_offer_dispatch($retry, $tool, $profile, $auth, $renewed, $fetch,
-                $authenticate, $deadline));
+                $authenticate, $deadline, $contexts));
         }
     }
     return $responses;
 }
 
-function binder_offer_save_check(array &$item, array $store, array $products, int $checkedAt, bool $cache): void
+function binder_offer_save_check(array &$item, array $store, array $products, int $checkedAt, bool $cache, bool $incomplete = false): void
 {
     $host = $store['host'];
     $check = [
         'offers' => binder_offer_rows($item['target'], $store, $products, $checkedAt),
         'expiresAt' => $checkedAt + BINDER_OFFER_TTL,
     ];
+    if ($incomplete) $check['incomplete'] = true;
     $item['checks'][$host] = $check;
     if ($cache) {
         binder_offer_cache_set(binder_offer_cache_key($item['key'], $host), $check);
@@ -222,7 +232,7 @@ function binder_offer_refresh_known(
                     $products = $response['products'] ?? null;
                     $matched = $products === null ? null : binder_offer_lookup_products($item['target'], $store, $products, $refs);
                     if ($matched !== null) {
-                        binder_offer_save_check($item, $store, $matched, $checkedAt, true);
+                        binder_offer_save_check($item, $store, $matched, $response['checkedAt'] ?? $checkedAt, true);
                         unset($item['pending'][$host]);
                     } elseif (in_array($response['status'] ?? 0, [0, 401, 429, 500, 502, 503, 504], true)) {
                         // Keep the existing reference on temporary transport failures.
@@ -239,12 +249,13 @@ function binder_offer_lookups(
     array $items,
     string $profile = BINDER_OFFER_PROFILE,
     ?callable $fetch = null,
-    ?callable $authenticate = null
+    ?callable $authenticate = null,
+    ?float $finishBy = null
 ): array {
     $fetch ??= 'binder_offer_fetch';
     $authenticate ??= 'binder_shopify_auth';
     $useCache = $profile === BINDER_OFFER_PROFILE;
-    $deadline = microtime(true) + BINDER_OFFER_BATCH_BUDGET;
+    $deadline = min($finishBy ?? INF, microtime(true) + (count($items) === 1 ? BINDER_OFFER_SINGLE_BUDGET : BINDER_OFFER_BATCH_BUDGET));
     $hasPending = false;
     foreach ($items as &$item) {
         $item += ['checks' => [], 'waiting' => [], 'pending' => [], 'retryAfter' => 0];
@@ -254,7 +265,7 @@ function binder_offer_lookups(
         }
         $item['key'] = binder_offer_printing_key($item['target']);
         $item['pending'] = binder_offer_available_stores($item, array_column($item['stores'], null, 'host'), $useCache);
-        $hasPending = $hasPending || (bool) $item['pending'];
+        $hasPending = $hasPending || array_any($item['pending'], static fn(array $store): bool => ($store['provider'] ?? 'shopify') === 'shopify');
     }
     unset($item);
     $auth = $useCache && $hasPending ? $authenticate() : null;
@@ -270,19 +281,24 @@ function binder_offer_lookups(
             continue;
         }
         if (microtime(true) + 5 > $deadline) {
-            $item['retryAfter'] = 1;
+            foreach ($stores as $host => $_) $item['waiting'][$host] = time() + 2;
             continue;
         }
-        if ($auth === null && ($delay = binder_offer_reserve(time())) !== 0) {
+        if ($auth === null && array_any($stores, static fn(array $store): bool => ($store['provider'] ?? 'shopify') === 'shopify')
+            && ($delay = binder_offer_reserve(time())) !== 0) {
             $item['retryAfter'] = $delay ?? 0;
-            continue;
+            $stores = array_filter($stores, static fn(array $store): bool => ($store['provider'] ?? 'shopify') !== 'shopify');
         }
         $checkedAt = time();
         $queries = array_fill_keys(array_keys($stores), binder_offer_query($item['target']));
-        $responses = binder_offer_dispatch($queries, 'search_catalog', $profile, $auth, $renewed, $fetch, $authenticate, $deadline);
+        $contexts = [];
+        foreach ($stores as $host => $store) {
+            if (($store['provider'] ?? 'shopify') !== 'shopify') $contexts[$host] = $item['target'];
+        }
+        $responses = binder_offer_dispatch($queries, 'search_catalog', $profile, $auth, $renewed, $fetch, $authenticate, $deadline, $contexts);
         foreach ($stores as $host => $store) {
             $response = $responses[$host] ?? [];
-            if (isset($response['retryAt'])) {
+            if (isset($response['retryAt']) && ($response['products'] ?? null) === null) {
                 $item['waiting'][$host] = $response['retryAt'];
                 continue;
             }
@@ -290,11 +306,12 @@ function binder_offer_lookups(
             if ($products === null) {
                 continue;
             }
-            binder_offer_save_check($item, $store, $products, $checkedAt, $useCache);
-            if ($useCache) {
+            $observedAt = $response['checkedAt'] ?? $checkedAt;
+            binder_offer_save_check($item, $store, $products, $observedAt, $useCache, $response['incomplete'] ?? false);
+            if ($useCache && ($store['provider'] ?? 'shopify') === 'shopify') {
                 $refs = binder_offer_references($item['target'], $store, $products);
                 binder_offer_cache_set(binder_offer_cache_key($item['key'], $host, true), [
-                    'refs' => $refs, 'expiresAt' => $checkedAt + BINDER_OFFER_REFERENCE_TTL,
+                    'refs' => $refs, 'expiresAt' => $observedAt + BINDER_OFFER_REFERENCE_TTL,
                 ]);
             }
         }

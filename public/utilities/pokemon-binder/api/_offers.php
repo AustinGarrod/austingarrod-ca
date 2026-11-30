@@ -5,6 +5,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/_shopify-auth.php';
 require_once __DIR__ . '/_offer-cache.php';
 require_once __DIR__ . '/_offer-batch.php';
+require_once __DIR__ . '/_offer-transport.php';
+require_once __DIR__ . '/_offer-store-normalize.php';
 
 function binder_offer_registry(): array
 {
@@ -15,6 +17,7 @@ function binder_offer_registry(): array
 define('BINDER_OFFER_STORES', binder_offer_registry());
 const BINDER_OFFER_PROFILE = 'https://austingarrod.ca/utilities/pokemon-binder/shopify-profile.json';
 const BINDER_OFFER_TTL = 540;
+const BINDER_OFFER_CURRENT_SECONDS = 600;
 const BINDER_OFFER_RATE_LIMIT = 24;
 const BINDER_OFFER_RATE_WINDOW = 60;
 
@@ -122,8 +125,8 @@ function binder_offer_condition(array $variant): ?array
 
 function binder_offer_matches(array $target, array $product, array $variant): bool
 {
-    $title = $product['title'] ?? '';
-    if (!is_string($title)) {
+    $title = binder_offer_normalize_shopify_title($target, $product);
+    if ($title === null) {
         return false;
     }
     $card = $target['card'];
@@ -285,9 +288,10 @@ function binder_offer_listing_url(array $product, array $store): ?array
         return null;
     }
     $url = parse_url($product['url']);
+    $pattern = ($store['provider'] ?? 'shopify') === 'woocommerce' ? '~^/product/[a-zA-Z0-9_-]+/?$~D' : '~^/(?:(?:en|fr)(?:-ca)?/)?products/[a-zA-Z0-9_-]+/?$~D';
     if (($url['scheme'] ?? '') !== 'https' || !in_array($url['host'] ?? '', $store['hosts'], true)
         || isset($url['user']) || isset($url['pass']) || isset($url['port'])
-        || !preg_match('/^\/products\/[a-zA-Z0-9_-]+\/?$/D', $url['path'] ?? '')) {
+        || !preg_match($pattern, $url['path'] ?? '')) {
         return null;
     }
     return $url;
@@ -391,22 +395,7 @@ function binder_offer_payload(string|array $query, string $profile): string
 
 function binder_offer_products(string $body, string $tool = 'search_catalog'): ?array
 {
-    if (!str_starts_with(ltrim($body), '{')) {
-        preg_match('/^data:\s*({[^\r\n]+})\s*$/m', $body, $event);
-        $body = $event[1] ?? '';
-    }
-    $envelope = json_decode($body, true, 64);
-    if (!is_array($envelope) || isset($envelope['error']) || ($envelope['result']['isError'] ?? false)) {
-        return null;
-    }
-    $data = $envelope['result']['structuredContent'] ?? null;
-    if ($data === null && is_string($envelope['result']['content'][0]['text'] ?? null)) {
-        $data = json_decode($envelope['result']['content'][0]['text'], true, 64);
-    }
-    $status = $data['ucp']['status'] ?? null;
-    $hasProducts = $status === 'success'
-        || ($tool === 'lookup_catalog' && is_array($data['ucp'] ?? null) && in_array($status, [null, 'partial'], true));
-    return $hasProducts && is_array($data['products'] ?? null) ? $data['products'] : null;
+    return binder_shopify_product_list(binder_shopify_catalog($body), $tool);
 }
 
 function binder_offer_headers(?array $auth, string $tool = 'search_catalog'): array
@@ -424,96 +413,6 @@ function binder_offer_headers(?array $auth, string $tool = 'search_catalog'): ar
         $headers[] = 'Shopify-Buyer-IP: ' . $auth['buyerIp'];
     }
     return $headers;
-}
-
-function binder_offer_fetch(array $queries, string $tool, string $profile, ?array $auth): array
-{
-    if (!function_exists('curl_multi_init')) {
-        return [];
-    }
-    $multi = curl_multi_init();
-    $handles = [];
-    $bodies = [];
-    $retryHeaders = [];
-    $headers = binder_offer_headers($auth, $tool);
-    $maxBytes = 2_000_000;
-    try {
-        foreach ($queries as $host => $query) {
-            $handle = curl_init('https://' . $host . '/api/ucp/mcp');
-            if ($handle === false) {
-                continue;
-            }
-            $handles[$host] = $handle;
-            $bodies[$host] = '';
-            curl_setopt_array($handle, [
-                CURLOPT_POSTFIELDS => binder_offer_payload($query, $profile),
-                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-                CURLOPT_CONNECTTIMEOUT_MS => 2500,
-                CURLOPT_TIMEOUT_MS => 5000,
-                CURLOPT_FOLLOWLOCATION => false,
-                CURLOPT_ENCODING => '',
-                CURLOPT_HTTPHEADER => $headers,
-                CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$retryHeaders, $host): int {
-                    if (str_starts_with($line, 'HTTP/')) {
-                        unset($retryHeaders[$host]);
-                    } elseif (strncasecmp($line, 'Retry-After:', 12) === 0 && strlen($line) <= 128) {
-                        $retryHeaders[$host] = trim(substr($line, 12));
-                    }
-                    return strlen($line);
-                },
-                CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$bodies, $host, $maxBytes): int {
-                    $size = strlen($chunk);
-                    if (strlen($bodies[$host]) + $size > $maxBytes) {
-                        return 0;
-                    }
-                    $bodies[$host] .= $chunk;
-                    return $size;
-                },
-            ]);
-            curl_multi_add_handle($multi, $handle);
-        }
-        do {
-            $status = curl_multi_exec($multi, $running);
-            if ($status === CURLM_OK && $running && curl_multi_select($multi, 0.25) === -1) {
-                usleep(10000);
-            }
-        } while ($status === CURLM_OK && $running);
-
-        $results = [];
-        while ($message = curl_multi_info_read($multi)) {
-            $host = array_search($message['handle'], $handles, true);
-            if ($host === false) {
-                continue;
-            }
-            $status = curl_getinfo($message['handle'], CURLINFO_RESPONSE_CODE);
-            $results[$host] = [
-                'status' => $status,
-                'products' => $status === 200 && $message['result'] === CURLE_OK ? binder_offer_products($bodies[$host], $tool) : null,
-            ];
-            if ($status === 429) {
-                $now = time();
-                $header = $retryHeaders[$host] ?? null;
-                $delay = binder_offer_store_wait($host, $now, true, $header);
-                $results[$host]['retryAt'] = $now + ($delay ?? binder_offer_retry_delay($header, $now) ?? 10);
-            }
-        }
-        return $results;
-    } finally {
-        foreach ($handles as $handle) {
-            curl_multi_remove_handle($multi, $handle);
-        }
-        curl_multi_close($multi);
-    }
-}
-
-function binder_offer_state_file(string $name, string $mode = 'c+')
-{
-    $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'austingarrod-binder-offers';
-    if (is_link($directory) || (!is_dir($directory) && !@mkdir($directory, 0700) && !is_dir($directory))) {
-        return false;
-    }
-    $file = $directory . DIRECTORY_SEPARATOR . $name;
-    return is_link($file) || ($mode === 'r' && !is_file($file)) ? false : @fopen($file, $mode);
 }
 
 // Zero reserves a lookup. A positive delay means the window is full, while null means the limiter is unavailable.
@@ -614,13 +513,16 @@ function binder_offer_result(array $checks, int $retryAfter = 0, array $stores =
     $offers = [];
     $unavailable = [];
     $checked = [];
+    $incomplete = [];
+    $expires = [];
     $storeRetryAfter = [];
     $now = time();
     foreach ($stores as $store) {
         $host = $store['host'];
         $name = $store['name'];
         $check = $checks[$host] ?? null;
-        if ($check === null) {
+        $checkedAt = $check === null ? null : $check['expiresAt'] - BINDER_OFFER_TTL;
+        if ($checkedAt === null || $checkedAt + BINDER_OFFER_CURRENT_SECONDS <= $now) {
             if (isset($waiting[$host])) {
                 $storeRetryAfter[$name] = max(1, min(86400, $waiting[$host] - $now));
             } elseif ($retryAfter === 0) {
@@ -629,7 +531,9 @@ function binder_offer_result(array $checks, int $retryAfter = 0, array $stores =
             continue;
         }
         // A cache hit must report when the store was checked, including for an empty result.
-        $checked[$name] = gmdate(DATE_ATOM, $check['expiresAt'] - BINDER_OFFER_TTL);
+        if (!empty($check['incomplete'])) $incomplete[] = $name;
+        $checked[$name] = gmdate(DATE_ATOM, $checkedAt);
+        $expires[$name] = gmdate(DATE_ATOM, $checkedAt + BINDER_OFFER_CURRENT_SECONDS);
         array_push($offers, ...$check['offers']);
     }
     usort($offers, static fn(array $left, array $right): int =>
@@ -638,7 +542,9 @@ function binder_offer_result(array $checks, int $retryAfter = 0, array $stores =
         'offers' => array_values(array_unique($offers, SORT_REGULAR)),
         'unavailableStores' => $unavailable,
         'checkedStores' => (object) $checked,
-    ] + ($retryAfter > 0 ? ['retryAfter' => $retryAfter] : [])
+    ] + ($incomplete ? ['incompleteStores' => $incomplete] : [])
+        + ($expires ? ['expiresAt' => (object) $expires] : [])
+        + ($retryAfter > 0 ? ['retryAfter' => $retryAfter] : [])
         + ($storeRetryAfter === [] ? [] : ['storeRetryAfter' => (object) $storeRetryAfter]);
 }
 

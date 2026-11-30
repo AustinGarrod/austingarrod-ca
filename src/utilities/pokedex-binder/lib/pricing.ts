@@ -28,6 +28,7 @@ export interface RetailOffer {
 export interface RetailOffers {
   offers: RetailOffer[];
   unavailableStores: string[];
+  incompleteStores?: string[];
   checkedStores?: Record<string, string>;
   expiresAt?: Record<string, string>;
   retryAfter?: number;
@@ -105,7 +106,7 @@ export function groupBuyingEntries(slots: readonly BuyingSlot[]): BuyingEntry[] 
   return [...rows.values()];
 }
 
-export function matchesBuyingEntry({ target }: BuyingEntry, query: string) {
+export function matchesBuyingEntry({ target }: { target: Pick<PricingTarget, "setName" | "setId" | "number" | "name" | "finish"> }, query: string) {
   const words = query.trim().replace(/\s*\/\s*/g, "/").split(/\s+/);
   const fields = [target.setName, target.setId, target.number, target.name, target.finish].map(normalizeSearch);
   return words.every(word => {

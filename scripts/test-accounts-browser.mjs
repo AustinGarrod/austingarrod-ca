@@ -21,13 +21,13 @@ const php = process.env.PHP_BINARY || 'php';
 const phpDir = execFileSync(php, ['-r', 'echo dirname(PHP_BINARY);'], { encoding: 'utf8' }).trim();
 const flags = process.platform === 'win32' ? ['-d', `extension_dir=${join(phpDir, 'ext')}`] : [];
 const extensions = execFileSync(php, ['-r', 'echo implode(",",get_loaded_extensions());'], { encoding: 'utf8' }).split(',');
-for (const name of ['pdo_mysql', 'openssl', 'curl', 'mbstring']) if (!extensions.includes(name)) flags.push('-d', `extension=${name}`);
+for (const name of ['pdo_mysql', 'pdo_sqlite', 'openssl', 'curl', 'mbstring']) if (!extensions.includes(name)) flags.push('-d', `extension=${name}`);
 const database = `accounts_test_${Date.now()}_${randomBytes(4).toString('hex')}`;
 mkdirSync(join(root, 'tmp'), { recursive: true });
 const temporary = mkdtempSync(join(root, 'tmp/accounts-browser-'));
 const output = join(root, 'output/accounts-browser');
 mkdirSync(output, { recursive: true });
-const env = { ...process.env, ACCOUNTS_TEST_DATABASE: database, REPORTING_DSN: '', REPORTING_ENVIRONMENT: 'accounts-browser-test' };
+const env = { ...process.env, POKEMON_BINDER_RETAILER_ARCHIVE: join(temporary, 'retailer-history.sqlite'), ACCOUNTS_TEST_DATABASE: database, REPORTING_DSN: '', REPORTING_ENVIRONMENT: 'accounts-browser-test' };
 const databaseCommand = (action, fixture = {}) => execFileSync(php, [...flags, join(root, 'tests/accounts/database.php'), action], { env: { ...env, ...fixture }, stdio: ['ignore', 'pipe', 'pipe'] });
 const messages = [];
 const smtp = createServer(socket => {
@@ -831,6 +831,12 @@ try {
         baseRevision: namedSets.revision, clientId: randomUUID(), mutationSequence: 1, operationId: randomUUID() },
     });
     assert.equal(fixtureBinders.status(), 200);
+    const savedSelection = await desktop.request.post(alertsUrl, {
+      headers: { ...customerHeaders, Origin: origin, 'X-CSRF-Token': customer.csrfToken },
+      data: { revision: (await updatedAlerts.json()).revision, alerts: [{ store: '401 Games', minimum: 2, cooldownHours: 12 }],
+        cardSelection: { mode: 'selected', slots: ['swsh9tg/TG01:holo', 'swsh9tg/TG02:holo'] } },
+    });
+    assert.equal(savedSelection.status(), 200);
 
     const operatorContext = await makeContext('desktop', { width: 1440, height: 1000 });
     const operatorPage = await operatorContext.newPage();
@@ -849,6 +855,42 @@ try {
     await expect(openUser).toBeVisible();
     await expect(operatorPage.getByRole('heading', { name: 'Binder pricing snapshots' })).toBeVisible();
     await expect(operatorPage.getByRole('link', { name: 'Pricing snapshots' })).toHaveAttribute('href', '#admin-pricing-heading');
+    const retailers = operatorPage.locator('#admin-retailer-directory');
+    await retailers.locator('summary').click();
+    await retailers.getByRole('searchbox', { name: 'Search retailers' }).fill('booyahs.ca');
+    await retailers.getByRole('button', { name: 'Inspect Utopia Collectibles' }).click();
+    await expect(retailers.getByRole('link', { name: 'Sample listing' })).toHaveAttribute('href', /weedle-common-base-set-2/);
+    await expect(retailers.locator('dd').filter({ hasText: 'Lookup metadata' })).toBeVisible();
+    await retailers.getByRole('combobox', { name: 'View', exact: true }).selectOption('discovery');
+    await retailers.getByRole('combobox', { name: 'Qualification', exact: true }).selectOption('Deferred');
+    await retailers.getByRole('button', { name: /^Inspect / }).first().click();
+    await expect(retailers.getByRole('link', { name: 'Research source' })).toBeVisible();
+    await retailers.locator('summary').click();
+    execFileSync(php, [...flags, join(root, 'tests/accounts/retailer-history-fixture.php')], { env });
+    const archiveSection = operatorPage.locator('#admin-retailer-history');
+    await archiveSection.getByRole('button', { name: 'Browse history' }).click();
+    await expect(archiveSection.locator('#admin-history-rows li')).toHaveCount(25);
+    const healthSummary = archiveSection.locator('#admin-history-summary');
+    await expect(healthSummary).toContainText('booyahs.ca · Database error');
+    await operatorPage.route('**/api/v1/admin.php', route => route.fulfill({ status: 503,
+      json: { error: { code: 'service_unavailable', message: 'Archive read failed.' } } }), { times: 1 });
+    await archiveSection.getByRole('button', { name: 'Refresh history' }).click();
+    await expect(archiveSection.locator('#admin-history-status')).toContainText('Archive read failed.');
+    await expect(healthSummary).toContainText('UTC · booyahs.ca · Database error');
+    await archiveSection.getByRole('button', { name: 'Refresh history' }).click();
+    await expect(archiveSection.locator('#admin-history-rows li')).toHaveCount(25);
+    await archiveSection.getByRole('button', { name: 'Next observations' }).click();
+    await expect(archiveSection.locator('#admin-history-rows li')).toHaveCount(4);
+    await archiveSection.getByRole('button', { name: /Inspect observation/ }).first().click();
+    await expect(archiveSection.locator('#admin-history-data')).toContainText('vendorExtension');
+    await expect(archiveSection.locator('#admin-history-data')).toContainText('<unmatched fixture>');
+    await archiveSection.getByRole('button', { name: 'Close observation' }).click();
+    await archiveSection.getByRole('combobox', { name: 'Retailer', exact: true }).selectOption('booyahs.ca');
+    await archiveSection.getByRole('button', { name: 'Apply filters' }).click();
+    await expect(archiveSection.locator('#admin-history-rows li')).toHaveCount(1);
+    await archiveSection.getByRole('button', { name: /Inspect observation/ }).click();
+    await expect(archiveSection.locator('#admin-history-data')).toContainText('This source retains lookup metadata only');
+    await archiveSection.getByRole('button', { name: 'Close observation' }).click();
     await operatorPage.screenshot({ path: join(output, 'admin-desktop-overview.png'), fullPage: true });
     const emailSearch = operatorPage.getByRole('searchbox', { name: 'Email or account ID' });
     await emailSearch.fill(email);
@@ -861,6 +903,15 @@ try {
     const stockAlerts = operatorPage.getByRole('region', { name: 'Binder stock alerts' });
     await expect(stockAlerts).toContainText('401 Games');
     await expect(stockAlerts).toContainText('Minimum 2 cards');
+    await expect(stockAlerts).toContainText('12 hours between emails');
+    await expect(stockAlerts).toContainText('Selected cards');
+    await expect(stockAlerts).toContainText('2 eligible · 0 dormant');
+    const selectedCards = stockAlerts.getByRole('table', { name: 'Saved card selections' });
+    await expect(selectedCards.getByRole('row').filter({ hasText: 'Flareon' })).toContainText('TG01');
+    await expect(selectedCards.getByRole('row').filter({ hasText: 'Vaporeon' })).toContainText('Holo');
+    await stockAlerts.getByRole('searchbox', { name: 'Find selected cards' }).fill('TG02');
+    await expect(selectedCards.locator('tbody tr')).toHaveCount(1);
+    await expect(selectedCards.locator('tbody tr')).toContainText('Vaporeon');
     await expect(operatorPage.locator('#admin-retailers')).toContainText('Deck Out Gaming');
     const shares = operatorPage.locator('#admin-shares li');
     await expect(shares.filter({ hasText: 'National Dex binder' })).toContainText('Link active');
@@ -998,6 +1049,7 @@ try {
     await expect(operatorPage.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
     await expect(operatorPage.locator('#admin-users')).toBeEmpty();
     await expect(operatorPage.locator('#admin-user-email')).toBeEmpty();
+    await expect(operatorPage.locator('#admin-stock-selection')).toBeEmpty();
     await expect(operatorPage.locator('#admin-inspector-content')).toBeEmpty();
     await operatorPage.screenshot({ path: join(output, 'admin-mobile-sign-in.png') });
   });

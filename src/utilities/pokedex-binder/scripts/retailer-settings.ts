@@ -1,10 +1,13 @@
 import { enabledRetailers, retailerChoices, type RetailerPreferences, type RetailerSettings } from "../lib/retailer-preferences";
+import { normalizeSearch } from "../lib/model";
 
 export function retailerSettingsForm(saveChoices: (value: RetailerPreferences) => Promise<void>, syncChoices: () => Promise<void>) {
   const form = document.querySelector<HTMLFormElement>("#retailer-settings-form")!;
   const fields = form.querySelector<HTMLFieldSetElement>("#retailer-settings-controls")!;
   const stores = form.querySelector<HTMLFieldSetElement>("#retailer-settings-stores")!;
   const shops = [...stores.querySelectorAll<HTMLInputElement>('input[name="retailer"]')];
+  const search = form.querySelector<HTMLInputElement>("#retailer-settings-search")!;
+  const empty = form.querySelector<HTMLElement>("#retailer-settings-empty")!;
   const modes = [...fields.querySelectorAll<HTMLInputElement>('input[name="retailer-mode"]')];
   const save = form.querySelector<HTMLButtonElement>("#retailer-settings-save")!;
   const copy = form.querySelector<HTMLButtonElement>("#retailer-settings-copy")!;
@@ -41,7 +44,19 @@ export function retailerSettingsForm(saveChoices: (value: RetailerPreferences) =
     }
   }
 
-  form.addEventListener("change", () => { edited = true; refreshControls(); });
+  search.addEventListener("input", () => {
+    const query = normalizeSearch(search.value);
+    let count = 0;
+    for (const shop of shops) {
+      const matches = normalizeSearch(shop.value).includes(query);
+      shop.closest("label")!.hidden = !matches;
+      if (matches) count++;
+    }
+    empty.hidden = count > 0;
+  });
+  form.addEventListener("change", event => {
+    if (event.target !== search) { edited = true; refreshControls(); }
+  });
   form.addEventListener("submit", event => { event.preventDefault(); void submit(draft()); });
   copy.addEventListener("click", () => { edited = false; void submit(state.guest); });
   keep.addEventListener("click", () => { edited = false; void submit(state.value); });

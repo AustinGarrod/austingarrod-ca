@@ -78,6 +78,42 @@ describe.skipIf(Number(phpVersion.stdout || 0) < 80400)("Shopify card offers", (
     expect(offer.url).toBe(store401.url + "?shcgid=group%2F1&shclid=click%261&variant=12345");
   });
 
+  it("keeps Canadian storefront language paths on verified product links", () => {
+    for (const prefix of ["en", "fr", "en-ca", "fr-ca"]) {
+      const url = store401.url.replace("/products/", `/${prefix}/products/`);
+      expect(offers([{ ...store401, url }])[0].url).toBe(url + "?variant=12345");
+    }
+    for (const prefix of ["redirect", "en/cart", "fr-ca/../out"]) {
+      const url = store401.url.replace("/products/", `/${prefix}/products/`);
+      expect(offers([{ ...store401, url }])).toEqual([]);
+    }
+  });
+
+  it("uses exact set codes, retailer set tags, and labeled expansion metadata", () => {
+    const base = { url: store401.url, variants: [{ ...printing, title: "Near Mint / English / Reverse Holofoil" }] };
+    const coded = { ...base, title: "Jolteon [MEW - 135/165]" };
+    const tagged = { ...base, title: "Jolteon (135/165) - Reverse Holofoil", tags: ["Type_Single", "Set:SV: Scarlet & Violet 151", "Finish_Reverse Holofoil"] };
+    const labeled = { ...base, title: "Jolteon SV: Scarlet & Violet 151 (135/165) (Rare)", description: { html: "Set Name SV: Scarlet & Violet 151 Card Number 135/165 Rarity Rare" } };
+    expect(offers([coded, tagged, labeled])).toHaveLength(3);
+    for (const product of [coded, tagged, labeled, store401]) {
+      const tags = "tags" in product && Array.isArray(product.tags) ? product.tags : [];
+      for (const contradiction of ["Set_Evolutions", "Finish_Normal", "Language_Japanese", "Language:French", "Edition_1st Edition", "Printing_Cosmos Holofoil"]) {
+        expect(offers([{ ...product, tags: [...tags, contradiction] }])).toEqual([]);
+      }
+    }
+    expect(offers([
+      { ...coded, title: "Jolteon [EVO - 135/165]" },
+      { ...coded, title: "Jolteon - 123/165 [MEW - 135/165]" },
+      { ...coded, description: { html: "Set Name Evolutions Card Number 135/165 Rarity Rare" } },
+      { ...tagged, description: { html: "Set Name SV: Scarlet & Violet 151 Card Number 136/165 Rarity Rare" } },
+      { ...coded, title: "Jolteon [MEW - 135/160]" },
+      { ...tagged, tags: [...tagged.tags, "Set_Evolutions"] },
+      { ...tagged, tags: [...tagged.tags, "Finish_Normal"] },
+      { ...labeled, title: labeled.title + " - Japanese" },
+      { ...labeled, title: labeled.title.replace("135/165", "136/165") },
+    ])).toEqual([]);
+  });
+
   it("recognizes the Deck Out and Skyfox formats for an unlimited holo card", () => {
     const vintage = { set: "base5", number: "9", variant: "holo" };
     const heavierPlay = { ...printing, title: "Heavily Played Holofoil", options: [{ name: "Title", label: "Heavily Played Holofoil" }] };
@@ -228,10 +264,12 @@ describe.skipIf(Number(phpVersion.stdout || 0) < 80400)("Shopify card offers", (
   });
 
   it("reports original check times even for stores with no offers", () => {
-    const [offer] = offers([store401]);
+    const at = Math.floor(Date.now() / 1000) - 60;
+    const timestamp = (epoch: number) => new Date(epoch * 1000).toISOString().replace(".000Z", "+00:00");
+    const offer = { ...offers([store401])[0], checkedAt: timestamp(at) };
     const checks = {
-      "store.401games.ca": { checkedAt: 1771000000, offers: [offer, offer] },
-      "deckoutgaming.ca": { checkedAt: 1770999700, offers: [] },
+      "store.401games.ca": { checkedAt: at, offers: [offer, offer] },
+      "deckoutgaming.ca": { checkedAt: at - 300, offers: [] },
     };
     const cachedStores = `array_map(static fn(array $check): array => [
       'expiresAt' => $check['checkedAt'] + BINDER_OFFER_TTL, 'offers' => $check['offers'],
@@ -239,10 +277,11 @@ describe.skipIf(Number(phpVersion.stdout || 0) < 80400)("Shopify card offers", (
     const result = runPhp(`binder_offer_result(${cachedStores})`, checks);
     expect(result).toEqual({
       offers: [offer],
+      expiresAt: { "401 Games": timestamp(at + 600), "Deck Out Gaming": timestamp(at + 300) },
       unavailableStores: storeNames.slice(2),
       checkedStores: {
         "401 Games": offer.checkedAt,
-        "Deck Out Gaming": new Date(1770999700 * 1000).toISOString().replace(".000Z", "+00:00"),
+        "Deck Out Gaming": timestamp(at - 300),
       },
     });
     expect(runPhp(`binder_offer_result(${cachedStores}, 17)`, checks)).toEqual({
@@ -269,7 +308,7 @@ describe.skipIf(Number(phpVersion.stdout || 0) < 80400)("Shopify card offers", (
         }
         return [
           'granted' => $granted,
-          'lookup' => binder_offer_lookup(binder_offer_target('public', $target)),
+          'lookup' => binder_offer_lookup(binder_offer_target('public', $target), stores: binder_offer_stores('401 Games')),
           'lastSecond' => binder_offer_reserve($now + 59),
           'nextWindow' => binder_offer_reserve($now + 60),
         ];
@@ -308,6 +347,34 @@ describe.skipIf(Number(phpVersion.stdout || 0) < 80400)("Shopify card offers", (
     });
   });
 
+  it("expires current quotes and reconfirms older stock before it can qualify for an email", () => {
+    const result = runPhp(`(static function () {
+      require_once 'public/api/v1/_binder-stock-worker.php';
+      $now = time();
+      $observation = [];
+      $checks = [];
+      $groups = [];
+      $targets = [];
+      foreach ([599, 600, 601] as $index => $age) {
+        $at = $now - $age;
+        $key = "card$index";
+        $groups[$key] = ['normal' => [$key => ['binder' => 'Binder']]];
+        $targets[$key] = ['variant' => ['id' => 'normal']];
+        $observation[$key] = ['checked_at' => $at, 'offer_json' => '{}'];
+        $checks[BINDER_OFFER_STORES[$index]['host']] = ['expiresAt' => $at + BINDER_OFFER_TTL, 'offers' => []];
+      }
+      $alert = ['minimum' => 3, 'cooldown_hours' => 24, 'last_sent_at' => null, 'notified_json' => '{}'];
+      [$current] = binder_stock_matches($groups, $targets, $observation, $now);
+      $confirm = binder_stock_confirm_candidates($alert, $groups, $targets, $observation, $now);
+      // A retry failure is unknown and cannot supply one of the three required cards.
+      $observation['card2'] = ['checked_at' => null, 'offer_json' => null];
+      $failed = binder_stock_confirm_candidates($alert, $groups, $targets, $observation, $now);
+      $api = binder_offer_result($checks, stores: array_slice(BINDER_OFFER_STORES, 0, 3));
+      return [array_keys($current), array_keys($confirm), array_keys($failed), array_keys((array)$api['checkedStores'])];
+    })()`);
+    expect(result).toEqual([["card0:normal"], ["card1", "card2"], [], [storeNames[0]]]);
+  });
+
   it("honors both Retry-After formats and persists cooldown for just the affected retailer", () => {
     const directory = mkdtempSync(join(tmpdir(), "binder-store-cooldown-"));
     const limiter = join(directory, "austingarrod-binder-offers");
@@ -336,13 +403,16 @@ describe.skipIf(Number(phpVersion.stdout || 0) < 80400)("Shopify card offers", (
   });
 
   it("keeps the other retailer's original quote while a store waits", () => {
-    const [offer] = offers([store401]);
+    const at = Math.floor(Date.now() / 1000) - 60;
+    const timestamp = (epoch: number) => new Date(epoch * 1000).toISOString().replace(".000Z", "+00:00");
+    const offer = { ...offers([store401])[0], checkedAt: timestamp(at) };
     const result = runPhp(`binder_offer_result(
-      ['store.401games.ca' => ['expiresAt' => 1771000000 + BINDER_OFFER_TTL, 'offers' => [$input]]],
+      ['store.401games.ca' => ['expiresAt' => strtotime($input['checkedAt']) + BINDER_OFFER_TTL, 'offers' => [$input]]],
       stores: binder_offer_stores('401 Games,Skyfox Games'),
       waiting: ['skyfoxgames.com' => time() + 75]
     )`, offer);
     expect(result).toEqual({
+      expiresAt: { "401 Games": timestamp(at + 600) },
       offers: [offer], unavailableStores: [], checkedStores: { "401 Games": offer.checkedAt },
       storeRetryAfter: { "Skyfox Games": expect.any(Number) },
     });
@@ -383,6 +453,10 @@ describe.skipIf(Number(phpVersion.stdout || 0) < 80400)("Shopify card offers", (
       { target: { card: { number: "135" } }, stores: [{ name: "Skyfox Games" }] },
       { target: { card: { number: "025" } }, stores: storeNames.map(name => ({ name })) },
     ]);
+    const fullBatch = ["001", "002", "004", "005", "007", "008", "010", "011", "013", "014"]
+      .map(number => ({ ...target, number, stores: storeNames }));
+    const sizes = runPhp("array_map(fn($item) => count($item['stores']), " + parse + ")", { targets: fullBatch });
+    expect(sizes).toEqual(Array(10).fill(storeNames.length));
     for (const input of [[], [target, target], Array(11).fill(target), [{ ...target, stores: [] }],
       [{ ...target, stores: ["401 Games,Deck Out Gaming"] }], [{ ...target, stores: ["401 Games", "401 Games"] }]]) {
       expect(runPhp(parse, { targets: input })).toBeNull();

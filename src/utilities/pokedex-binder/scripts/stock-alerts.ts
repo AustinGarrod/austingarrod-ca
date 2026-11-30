@@ -1,6 +1,8 @@
 import { AccountApiError, binderStockDefaultCooldownHours, createAccountClient, type BinderStockAlerts } from "../../../../packages/accounts/client";
 import type { BinderAccountState } from "../lib/accounts";
 import { buyingStores } from "../lib/buying-offers";
+import { createStockAlertPicker } from "./stock-alert-picker";
+import { normalizeSearch } from "../lib/model";
 
 const element = <T extends HTMLElement = HTMLElement>(name: string) => document.getElementById("stock-alerts-" + name) as T;
 const date = new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeStyle: "short" });
@@ -11,20 +13,43 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
   const guest = element("guest"), email = element("email"), status = element("status");
   const noBinders = element("no-binders");
   const save = element<HTMLButtonElement>("save"), retry = element("retry");
+  const storeSearch = element<HTMLInputElement>("store-search"), enabledOnly = element<HTMLInputElement>("enabled-only");
+  const storeEmpty = element("store-empty");
   const rows = buyingStores.map(store => {
-    const row = fields.querySelector<HTMLElement>(`[data-alert-store="${store}"]`)!;
+    const row = fields.querySelector<HTMLElement>(`[data-alert-store="${CSS.escape(store)}"]`)!;
     const enabled = row.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     const minimum = row.querySelector<HTMLInputElement>('input[name="minimum"]')!;
     const cooldown = row.querySelector<HTMLInputElement>('input[name="cooldownHours"]')!;
-    enabled.addEventListener("change", () => { minimum.disabled = cooldown.disabled = !enabled.checked; });
-    return { store, enabled, minimum, cooldown, status: row.querySelector("[data-alert-status]")! };
+    enabled.addEventListener("change", () => { minimum.disabled = cooldown.disabled = !enabled.checked; filterStores(); });
+    return { row, store, enabled, minimum, cooldown, status: row.querySelector("[data-alert-status]")! };
   });
   let account: BinderAccountState | undefined, active = false, generation = 0;
   let settings: BinderStockAlerts | undefined;
   let pendingSaves = 0;
+  const picker = createStockAlertPicker(async () => {
+    if (!account?.user) throw new Error("Sign in to view alert cards.");
+    return createAccountClient(account.user.id).getBinderStockCards();
+  });
+
+  function filterStores() {
+    const query = normalizeSearch(storeSearch.value.trim());
+    for (const { row, store, enabled } of rows) {
+      row.hidden = (enabledOnly.checked && !enabled.checked) || !normalizeSearch(store).includes(query);
+    }
+    storeEmpty.hidden = rows.some(({ row }) => !row.hidden);
+  }
+  storeSearch.addEventListener("input", filterStores);
+  enabledOnly.addEventListener("change", filterStores);
+  form.addEventListener("invalid", event => {
+    if (!(event.target instanceof HTMLInputElement) || !event.target.closest("[data-alert-store][hidden]")) return;
+    storeSearch.value = "";
+    enabledOnly.checked = false;
+    filterStores();
+  }, true);
 
   function show(value: BinderStockAlerts) {
     settings = value;
+    picker.show(value.cardSelection);
     for (const row of rows) {
       const alert = value.alerts.find(item => item.store === row.store);
       row.enabled.checked = Boolean(alert);
@@ -37,6 +62,7 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
     const address = account?.user?.email ?? "";
     email.textContent = `Emails go to ${address}. Store checks run periodically.`;
     noBinders.hidden = value.hasSyncedBinders;
+    filterStores();
     form.hidden = false;
   }
 
@@ -44,6 +70,7 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
     if (!active || panel.hidden) return;
     const ticket = ++generation;
     settings = undefined;
+    picker.reset();
     form.hidden = guest.hidden = retry.hidden = true;
     fields.disabled = save.disabled = false;
     status.textContent = "";
@@ -104,7 +131,7 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
     pendingSaves++;
     status.textContent = "Saving stock alerts…";
     try {
-      const value = await createAccountClient(account.user.id).saveBinderStockAlerts(settings.revision, alerts);
+      const value = await createAccountClient(account.user.id).saveBinderStockAlerts(settings.revision, alerts, picker.value());
       if (ticket !== generation) return;
       show(value);
       status.textContent = "Stock alerts saved.";
@@ -113,6 +140,9 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
       if (error instanceof AccountApiError && error.code === "alerts_changed") {
         await load();
         if (ticket + 1 === generation && settings) status.textContent = "Alerts changed on another device. Review the latest settings and try again.";
+      } else if (error instanceof AccountApiError && error.code === "invalid_selection") {
+        picker.reload();
+        status.textContent = "Some cards have changed. Review your selection and save again.";
       } else {
         status.textContent = "Couldn’t save stock alerts. Try again.";
       }
@@ -132,7 +162,7 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
         return row.enabled.checked !== Boolean(alert) || (alert && (row.minimum.valueAsNumber !== alert.minimum
           || row.cooldown.valueAsNumber !== (alert.cooldownHours ?? binderStockDefaultCooldownHours)));
       });
-      return changed ? "Save your stock alert changes before updating." : null;
+      return changed || picker.changed(settings.cardSelection) ? "Save your stock alert changes before updating." : null;
     },
     enter() {
       active = true;
@@ -142,11 +172,17 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
       }
       void load();
     },
-    leave() { active = false; generation++; },
+    leave() { active = false; generation++; picker.reset(); },
     account(value: BinderAccountState) {
       const changed = !account || account.user?.id !== value.user?.id || account.enabled !== value.enabled || account.offline !== value.offline;
       account = value;
-      if (changed) void load();
+      if (changed) {
+        settings = undefined;
+        picker.reset();
+        generation++;
+        form.hidden = true;
+        void load();
+      }
     },
   };
 }

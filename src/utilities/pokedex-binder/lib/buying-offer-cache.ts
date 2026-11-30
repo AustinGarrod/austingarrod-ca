@@ -1,4 +1,4 @@
-import { buyingStores, offersForStores, printingKey, type BuyingStore } from "./buying-offers";
+import { buyingStores, isShopifyStore, offersForStores, printingKey, type BuyingStore } from "./buying-offers";
 import { batchRetailOffers, freshOfferCheck, freshOffers, offerLifetime, pricingRequest, type PricingTarget, type RetailOffer,
   type RetailOffers } from "./pricing";
 
@@ -6,6 +6,7 @@ interface StoreCheck {
   store: BuyingStore;
   checkedAt: string;
   expiresAt: number;
+  incomplete?: boolean;
   offers: RetailOffer[];
 }
 interface SavedCheck extends StoreCheck { scope: string; key: string }
@@ -41,7 +42,8 @@ function storeChecks(results: RetailOffers, now: number): StoreCheck[] {
     const expiresAt = Math.min(Date.parse(checkedAt) + offerLifetime,
       validUntil ? Date.parse(validUntil) : Infinity,
       ...storeOffers.map(offer => Date.parse(offer.checkedAt) + offerLifetime));
-    return expiresAt > now ? [{ store, checkedAt, expiresAt, offers: storeOffers }] : [];
+    return expiresAt > now ? [{ store, checkedAt, expiresAt, offers: storeOffers,
+      ...(results.incompleteStores?.includes(store) ? { incomplete: true } : {}) }] : [];
   });
 }
 
@@ -152,9 +154,13 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
     return value;
   }
 
-  function refreshAt(key: string, now: number) {
+  function refreshAt(key: string, now: number, stores: readonly BuyingStore[]) {
     const interest = refreshes.get(key);
-    return interest && interest.until > now ? Math.max(interest.due, retryAt) : Infinity;
+    if (!interest || interest.until <= now) return Infinity;
+    const checks = snapshots.get(key)?.checks;
+    const earliest = Math.min(...stores.map(store => Math.max(checks?.get(store)?.expiresAt ?? 0,
+      storeRetryAt.get(store) ?? 0, isShopifyStore(store) ? retryAt : 0)));
+    return Math.max(interest.due, earliest);
   }
 
   function nextExpiry(key: string, now: number) {
@@ -191,6 +197,7 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
     if (!checks.length && !unavailableStores.length) return;
     return {
       offers: checks.flatMap(check => check.offers),
+      incompleteStores: checks.filter(check => check.incomplete).map(check => check.store),
       checkedStores: Object.fromEntries(checks.map(check => [check.store, check.checkedAt])),
       expiresAt: Object.fromEntries(checks.map(check => [check.store, new Date(check.expiresAt).toISOString()])),
       unavailableStores,
@@ -231,6 +238,10 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
     if (ticket === generation) return peek(printingKey(target), Date.now());
   }
 
+  function shopifyWait(stores: readonly BuyingStore[], now: number) {
+    return retryAt > now && stores.some(isShopifyStore) ? Math.ceil((retryAt - now) / 1_000) : undefined;
+  }
+
   function retailerWait(stores: readonly BuyingStore[], now: number) {
     const delays: Record<string, number> = {};
     for (const store of stores) {
@@ -266,14 +277,13 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
   function saveRetryTime(data: RetailOffers, stores: readonly BuyingStore[], received: number) {
     const delay = data.retryAfter;
     const retryAfter = typeof delay === "number" && Number.isSafeInteger(delay) && delay > 0 ? Math.min(delay, 60) : undefined;
-    if (retryAfter) retryAt = Math.max(retryAt, received + retryAfter * 1_000);
+    if (retryAfter && stores.some(isShopifyStore)) retryAt = Math.max(retryAt, received + retryAfter * 1_000);
     for (const store of stores) {
       const seconds = data.storeRetryAfter?.[store];
       if (typeof seconds !== "number" || seconds <= 0 || !Number.isSafeInteger(seconds)) continue;
       const resume = received + seconds * 1_000;
       if (Number.isSafeInteger(resume)) storeRetryAt.set(store, Math.max(storeRetryAt.get(store) ?? 0, resume));
     }
-    return retryAfter;
   }
 
   async function checkMany(lookups: readonly OfferLookup[], signal?: AbortSignal): Promise<RetailOffers[]> {
@@ -281,13 +291,13 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
     await hydrate();
     validateLookup(ticket, signal);
 
-    const now = Date.now(), paused = retryAt > now;
+    const now = Date.now();
     const plans: LookupPlan[] = lookups.map(({ target, stores = buyingStores }) => {
       const key = printingKey(target);
       const cached = peek(key, now);
       const missing = buyingStores.filter(store => stores.includes(store) && !cached?.checkedStores?.[store]);
       const waiting = retailerWait(missing, now);
-      const ready = paused ? [] : missing.filter(store => !waiting?.[store]);
+      const ready = missing.filter(store => !waiting?.[store] && (retryAt <= now || !isShopifyStore(store)));
       return { target, key, missing, ready, requestKey: JSON.stringify([key, ready]) };
     });
     const requests = new Map<string, Promise<RetailOffers>>();
@@ -305,9 +315,10 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
       const task = fetchOffers(sent, network).then(async response => {
         validateLookup(ticket, network);
         const received = Date.now();
-        const delays = sent.map((plan, index) => saveRetryTime(response[index], plan.ready, received));
+        sent.forEach((plan, index) => saveRetryTime(response[index], plan.ready, received));
         return await Promise.all(sent.map(async (plan, index) => {
-          const data = { ...response[index], retryAfter: delays[index], storeRetryAfter: retailerWait(plan.missing, received) };
+          const missing = plan.missing.filter(store => !response[index].checkedStores?.[store]);
+          const data = { ...response[index], retryAfter: shopifyWait(missing, received), storeRetryAfter: retailerWait(missing, received) };
           await record(plan.target, data);
           return data;
         }));
@@ -324,13 +335,12 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
       });
     }
     return await Promise.all(plans.map(async (plan, index) => {
-      const received = await requests.get(plan.requestKey);
+      await requests.get(plan.requestKey);
       validateLookup(ticket, signal);
       const finished = Date.now();
       const snapshot = peek(plan.key, finished) ?? emptyOffers();
       const missing = plan.missing.filter(store => !snapshot.checkedStores?.[store]);
-      const retryAfter = missing.length && (paused || received?.retryAfter) && retryAt > finished
-        ? Math.ceil((retryAt - finished) / 1_000) : undefined;
+      const retryAfter = shopifyWait(missing, finished);
       return offersForStores({ ...snapshot, retryAfter, storeRetryAfter: retailerWait(missing, finished) },
         lookups[index].stores ?? buyingStores);
     }));

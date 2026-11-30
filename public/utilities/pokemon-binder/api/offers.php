@@ -34,8 +34,11 @@ try {
             binder_offer_response(['error' => 'Send the batch as JSON.'], 415);
             return;
         }
-        $body = file_get_contents('php://input', false, null, 0, 8193);
-        if ($body === false || strlen($body) > 8192) {
+        // Older clients repeat their selected retailer names for each of up to ten printings.
+        $retailerBytes = strlen(json_encode(array_column(BINDER_OFFER_STORES, 'name'), JSON_THROW_ON_ERROR));
+        $batchLimit = max(8192, BINDER_OFFER_BATCH_SIZE * ($retailerBytes + 512));
+        $body = file_get_contents('php://input', false, null, 0, $batchLimit + 1);
+        if ($body === false || strlen($body) > $batchLimit) {
             binder_offer_response(['error' => 'Store offer batch is too large.'], 413);
             return;
         }

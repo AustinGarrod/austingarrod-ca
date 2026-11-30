@@ -85,8 +85,8 @@ try {
   try {
     const page = await emptyContext.newPage();
     const offers = [];
-    let catalogReads = 0, marketReads = 0;
-    await emptyContext.route("**/*", route => {
+    let catalogReads = 0, marketReads = 0, deferStore = false;
+    await emptyContext.route("**/*", async route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
       if (url.pathname === "/api/v1/auth.php") return route.fulfill({ json: { enabled: true, migrationEnabled: false, user: null, csrfToken: "fixture" } });
@@ -101,6 +101,13 @@ try {
       if (url.pathname.endsWith("/offers.php")) {
         const target = Object.fromEntries(url.searchParams);
         offers.push({ method: route.request().method(), ...target });
+        if (deferStore) {
+          const checkedAt = await page.evaluate(() => new Date().toISOString());
+          const names = target.stores?.split(",") ?? stores.filter(store => store !== "Deck Out Gaming");
+          return route.fulfill({ json: { offers: [], unavailableStores: [],
+            checkedStores: Object.fromEntries(names.map(store => [store, checkedAt])),
+            ...(!target.stores ? { storeRetryAfter: { "Deck Out Gaming": 2 } } : {}) } });
+        }
         return route.fulfill({ json: retailerFixture(target.number, target.variant, Date.now(), 250) });
       }
       return route.continue();
@@ -151,6 +158,19 @@ try {
     await refresh.click();
     await expect(refresh).toBeEnabled();
     assert.equal(offers.length, 1, "A repeat catalog lookup should reuse fresh retailer checks.");
+    await page.clock.install();
+    await page.clock.fastForward(600_001);
+    await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+    await expect(inlineDetails.locator("#card-retail-offers li")).toHaveCount(0);
+    deferStore = true;
+    await refresh.click();
+    await expect(inlineDetails.locator("#card-retail-status")).toContainText("Waiting to check Deck Out Gaming");
+    await page.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, value: true }));
+    await page.clock.fastForward(2_001);
+    const beforeResume = offers.length;
+    await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event("visibilitychange")); });
+    await expect(inlineDetails.locator("#card-retail-status")).toContainText(`${stores.length} of ${stores.length} stores checked`);
+    assert.deepEqual(offers.slice(beforeResume).map(item => item.stores), ["Deck Out Gaming"]);
     await inlineDetails.locator("#card-pricing-back").click();
 
     await setup.press("Enter");
@@ -430,7 +450,7 @@ try {
     await expect(rows.first()).not.toContainText("$0.15");
     assert.deepEqual(lookups.slice(lookupCount), [{ set: "sv03.5", number: "002", variant: "normal" }]);
     const compare = rows.first().getByText("Compare stores", { exact: false });
-    await expect(compare).toContainText("8 of 9 checked · 1 couldn’t be checked");
+    await expect(compare).toContainText(`${stores.length - 1} of ${stores.length} checked · 1 couldn’t be checked`);
     await expect(rows.first().locator(".dex-buying-best")).toContainText("Skyfox Games");
     await expect(rows.first().locator(".dex-buying-best")).toContainText("Best condition");
     await expect(rows.first().locator(".dex-buying-offers")).toBeHidden();
@@ -694,6 +714,13 @@ try {
       const choice = page.locator('[name="retailer-mode"][value="selected"]');
       const save = page.locator("#retailer-settings-save");
       await choice.check();
+      const retailerSearch = page.getByRole("searchbox", { name: "Find a store" });
+      await retailerSearch.fill("deck out");
+      await expect(page.locator('[name="retailer"]:visible')).toHaveCount(1);
+      await expect(page.locator('[name="retailer"][value="Deck Out Gaming"]')).toBeChecked();
+      await retailerSearch.fill("no such shop here");
+      await expect(page.locator("#retailer-settings-empty")).toBeVisible();
+      await retailerSearch.fill("");
       const shops = await page.locator('[name="retailer"]').all();
       for (const shop of shops) if (await shop.getAttribute("value") !== "Deck Out Gaming") await shop.uncheck();
       await save.click();

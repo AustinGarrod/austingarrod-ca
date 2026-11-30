@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__.'/_common.php';
 require_once __DIR__.'/_validators.php';
 require_once __DIR__.'/_binder-shares.php';
+require_once __DIR__.'/_binder-stock-selection.php';
 require_once dirname(__DIR__, 2).'/utilities/pokemon-binder/api/_market.php';
 
 const ADMIN_USER_PAGE_SIZE = 20;
@@ -147,6 +148,7 @@ function accounts_admin_account(PDO $db, string $user): array
         'lastSessionAt' => $session['lastSeen'] === null ? null : gmdate('c', (int)$session['lastSeen']),
         'activeSessions' => (int)$session['active'],
         'stockAlerts' => accounts_admin_stock_alerts($db, $user),
+        'stockAlertSelection' => accounts_admin_stock_selection($db, $user),
         'binderShares' => accounts_admin_binder_shares($db, $user),
         'retailerPreferences' => $preferences === false ? null : json_decode($preferences, false, 16, JSON_THROW_ON_ERROR),
         'saves' => array_map(fn (array $row) => accounts_admin_save_metadata($row, false) + ['clients' => (int)$row['clients']], $rows),
@@ -182,18 +184,38 @@ function accounts_admin_binder_shares(PDO $db, string $user): ?array
     ], $rows);
 }
 
-function accounts_admin_stock_alerts(PDO $db, string $user): array
+function accounts_admin_stock_selection(PDO $db, string $user): ?array
 {
     try {
-        $rows = accounts_query($db, 'SELECT store, minimum, enabled, last_checked_at, last_sent_at
-            FROM accounts_binder_stock_alerts WHERE user_id=? ORDER BY enabled DESC, store', [$user])->fetchAll();
+        $selection = binder_stock_selection($db, $user);
+    } catch (PDOException $error) {
+        if (($error->errorInfo[0] ?? '') === '42S02' && (int)($error->errorInfo[1] ?? 0) === 1146) return null;
+        throw $error;
+    }
+    $cards = [];
+    if ($selection['slots']) {
+        $document = accounts_document($db, $user, 'pokedex-binder', 'master-sets');
+        $cards = binder_stock_choices(dirname(__DIR__, 2), $document, $selection['slots'], true);
+    }
+    return ['mode' => $selection['mode'], 'saved' => $selection['revision'] !== '', 'cards' => $cards];
+}
+
+function accounts_admin_stock_alerts(PDO $db, string $user): array
+{
+    $columns = 'store, minimum, enabled, last_checked_at, last_sent_at';
+    $from = ' FROM accounts_binder_stock_alerts WHERE user_id=? ORDER BY enabled DESC, store';
+    try {
+        $rows = accounts_query($db, 'SELECT '.$columns.', cooldown_hours'.$from, [$user])->fetchAll();
     } catch (PDOException $error) {
         // A host may deploy the utility before applying its optional alerts schema.
         if (($error->errorInfo[0] ?? '') === '42S02' && (int)($error->errorInfo[1] ?? 0) === 1146) return [];
-        throw $error;
+        if (($error->errorInfo[0] ?? '') !== '42S22' || (int)($error->errorInfo[1] ?? 0) !== 1054) throw $error;
+        // Subscriptions created before the cooldown migration used a fixed 24-hour wait.
+        $rows = accounts_query($db, 'SELECT '.$columns.', 24 AS cooldown_hours'.$from, [$user])->fetchAll();
     }
     return array_map(static fn (array $row) => [
         'store' => $row['store'], 'minimum' => (int)$row['minimum'], 'enabled' => (bool)$row['enabled'],
+        'cooldownHours' => (int)$row['cooldown_hours'],
         'lastCheckedAt' => $row['last_checked_at'] === null ? null : gmdate('c', (int)$row['last_checked_at']),
         'lastSendAttemptAt' => $row['last_sent_at'] === null ? null : gmdate('c', (int)$row['last_sent_at']),
     ], $rows);

@@ -23,3 +23,11 @@ CREATE TABLE IF NOT EXISTS accounts_binder_stock_observations (
  PRIMARY KEY (store, printing),
  INDEX (next_check_at)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS accounts_binder_stock_selection (
+ user_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+ mode VARCHAR(8) CHARACTER SET ascii NOT NULL,
+ slots_json MEDIUMTEXT NOT NULL,
+ revision CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ FOREIGN KEY (user_id) REFERENCES accounts_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;

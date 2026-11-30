@@ -14,13 +14,13 @@ const php = process.env.PHP_BINARY || 'php';
 const phpDir = execFileSync(php, ['-r', 'echo dirname(PHP_BINARY);'], { encoding: 'utf8' }).trim();
 const flags = process.platform === 'win32' ? ['-d', `extension_dir=${join(phpDir, 'ext')}`] : [];
 const loaded = execFileSync(php, ['-r', 'echo implode(",",get_loaded_extensions());'], { encoding: 'utf8' }).split(',');
-for (const extension of ['pdo_mysql', 'openssl', 'curl', 'mbstring']) if (!loaded.includes(extension)) flags.push('-d', `extension=${extension}`);
+for (const extension of ['pdo_mysql', 'pdo_sqlite', 'openssl', 'curl', 'mbstring']) if (!loaded.includes(extension)) flags.push('-d', `extension=${extension}`);
 assert.ok(process.env.ACCOUNTS_TEST_DSN, 'Set ACCOUNTS_TEST_DSN to an isolated localhost MySQL admin DSN.');
 const database = `accounts_test_${Date.now()}_${randomBytes(4).toString('hex')}`;
 mkdirSync(join(root, 'tmp'), { recursive: true });
 const temporary = mkdtempSync(join(root, 'tmp/accounts-api-'));
 const configFile = join(temporary, 'private-config.php');
-const env = { ...process.env, ACCOUNTS_CONFIG: configFile, ACCOUNTS_TEST_DATABASE: database, REPORTING_DSN: '',
+const env = { ...process.env, POKEMON_BINDER_RETAILER_ARCHIVE: join(temporary, 'retailer-history.sqlite'), ACCOUNTS_CONFIG: configFile, ACCOUNTS_TEST_DATABASE: database, REPORTING_DSN: '',
   POKEMON_BINDER_MARKET_CACHE: join(temporary, 'cardmarket.sqlite'), POKEMON_BINDER_TCGPLAYER_CACHE: join(temporary, 'tcgplayer.sqlite') };
 if (!env.OPENSSL_CONF && process.platform === 'win32' && existsSync('C:/Program Files/Git/usr/ssl/openssl.cnf')) env.OPENSSL_CONF = 'C:/Program Files/Git/usr/ssl/openssl.cnf';
 const databaseCommand = (action, fixture = {}) => execFileSync(php, [...flags, join(root, 'tests/accounts/database.php'), action], { env: { ...env, ...fixture }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -185,6 +185,7 @@ async function testBinderStockAlerts(other) {
   assert.equal(initial.status, 200);
   assert.equal(initial.data.hasSyncedBinders, false);
   assert.deepEqual(initial.data.alerts, []);
+  assert.deepEqual(initial.data.cardSelection, { mode: 'all', slots: [] });
   const settings = { revision: initial.data.revision, alerts: [{ store: '401 Games', minimum: 2 }] };
   assert.equal((await request(subscriber, 'sync', action, settings, {}, { 'X-CSRF-Token': 'wrong' })).status, 403);
   assert.equal((await request(other, 'sync', action, undefined, {}, { 'X-Account-ID': userId })).status, 409);
@@ -227,6 +228,7 @@ async function testBinderStockAlerts(other) {
   assert.match(plainPart, /Content-Type: text\/plain/i);
   for (const part of [plainPart, htmlPart]) {
     assert.match(part, /From 2 of your set binders\./);
+    assert.match(part, /Checked [A-Z][a-z]{2} \d{1,2}, \d{4} \d{2}:\d{2} UTC/);
     assert.match(part, /001\/165/);
     assert.match(part, /\/products\/fixture\?variant=123/);
     assert.match(part, /\/pokemon-binder\/buy-cards\/\?alerts=1/);
@@ -263,11 +265,51 @@ async function testBinderStockAlerts(other) {
   assert.equal(await run('sold-out'), 'checked');
   assert.equal(await run('two-cards'), 'checked', 'Re-enabling a store must preserve the previous send time.');
   assert.equal(messages.length, before + 3);
-  const cafe = await request(subscriber, 'sync', action, { revision: resumed.data.revision, alerts: [{ store: 'Swirl Café & Games', minimum: 3 }] });
+  const choices = async () => (await request(subscriber, 'sync', 'binder-stock-cards')).data.cards;
+  assert.deepEqual((await choices()).map(card => card.key), ['sv03.5/001:*', 'sv03.5/002:*']);
+  assert.deepEqual((await request(other, 'sync', 'binder-stock-cards')).data.cards, []);
+  const ivysaur = { mode: 'selected', slots: ['sv03.5/002:*'] };
+  let alertRevision = resumed.data.revision;
+  const saveSelection = async (cardSelection, alerts = settings.alerts) => {
+    const result = await request(subscriber, 'sync', action, { revision: alertRevision, alerts, cardSelection });
+    if (result.status === 200) alertRevision = result.data.revision;
+    return result;
+  };
+  for (const slots of [['sv03.5/003:*'], ['sv03.5/002:*', 'sv03.5/002:*'], ['sv03.5/002:normal'], ['unknown']]) {
+    assert.equal((await saveSelection({ mode: 'selected', slots })).status, 422, 'Only known missing slots can be added.');
+  }
+  assert.equal((await saveSelection(ivysaur, [])).status, 200);
+  assert.notEqual(alertRevision, resumed.data.revision);
+  assert.equal((await request(subscriber, 'sync', action, { revision: resumed.data.revision, alerts: [] })).status, 409);
+  const preserved = await saveSelection(undefined);
+  assert.deepEqual(preserved.data.cardSelection, ivysaur, 'Legacy saves preserve a selection made while stores were off.');
+  assert.equal(await run('selected-sold-out', 24), 'checked');
+  assert.equal(await run('selected-card', 24), 'checked', 'An unselected match cannot satisfy a store minimum.');
+  const minimumOne = [{ store: '401 Games', minimum: 1 }];
+  assert.equal((await saveSelection(ivysaur, minimumOne)).status, 200);
+  assert.equal(await run('selected-card', 24), 'sent');
+  assert.match(messages.at(-1), /Ivysaur/);
+  assert.doesNotMatch(messages.at(-1), /Bulbasaur/);
+  const selectedMailCount = messages.length;
+  assert.equal(await run('selection-change', 24), 'settings-changed');
+  assert.equal(await run('no-cards'), 'checked');
+  assert.equal(messages.length, selectedMailCount);
+  alertRevision = (await request(subscriber, 'sync', action)).data.revision;
+  assert.equal((await saveSelection(ivysaur)).status, 200);
+  const masterDoc = (await request(subscriber, 'sync', 'read', undefined, { app, document: 'master-sets', clientId: randomUUID() })).data.document;
+  const orderedCollection = { ...collection, binders: collection.binders.map(binder => ({ ...binder, ordered: [...binder.ordered, '002:*'] })) };
+  const orderedWrite = { ...write(orderedCollection, masterDoc.revision, randomUUID()), document: 'master-sets' };
+  assert.equal((await request(subscriber, 'sync', 'write', orderedWrite)).status, 200);
+  assert.deepEqual((await choices()).find(card => card.key === ivysaur.slots[0]), {
+    key: 'sv03.5/002:*', name: 'Ivysaur', setName: '151', setId: 'sv03.5', number: '002', finish: 'Any finish', missing: false,
+  });
+  assert.equal(await run('no-cards', 24), 'checked', 'Ordered selections stay saved and cannot trigger a lookup.');
+  assert.equal((await saveSelection({ mode: 'all', slots: ['sv03.5/001:*', ...ivysaur.slots] })).status, 200);
+  const cafe = await request(subscriber, 'sync', action, { revision: alertRevision, alerts: [{ store: 'Swirl Café & Games', minimum: 3 }] });
   assert.equal(cafe.status, 200);
   assert.equal(cafe.data.alerts[0].store, 'Swirl Café & Games');
   assert.equal(cafe.data.alerts[0].cooldownHours, 24, 'Another store starts with its own default cooldown.');
-  console.log('Binder stock alerts: scoped settings, default and custom cooldowns, exact lookups, restocks, duplicate suppression and SMTP passed.');
+  console.log('Binder stock alerts: selected and all missing cards, scoped settings, cooldowns, exact lookups, restocks, duplicate suppression and SMTP passed.');
   return userId;
 }
 
@@ -280,6 +322,16 @@ try {
   });
   databaseCommand('create'); created = true;
   saveConfig(); [origin, parallel] = await Promise.all([startServer(), startServer()]); config.allowedOrigin = origin; saveConfig();
+  {
+    const names = Object.keys(JSON.parse(readFileSync(join(root, 'public/utilities/pokemon-binder/retailers.json'), 'utf8')));
+    const repeated = Array(10).fill({ set: 'sv03.5', number: '001', variant: 'reverse', stores: names });
+    const post = body => fetch(origin + '/utilities/pokemon-binder/api/offers.php', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+    });
+    // Duplicate printings stop before network access. A maximum legacy store list must reach that validator.
+    assert.equal((await post(JSON.stringify({ targets: repeated }))).status, 400);
+    assert.equal((await post(' '.repeat(1_000_000))).status, 413);
+  }
   execFileSync(php, [...flags, join(root, 'server/accounts/migrate.php'), configFile], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   execFileSync(php, [...flags, join(root, 'tests/accounts/validators.test.php')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   execFileSync(php, [...flags, join(root, 'tests/accounts/preview.test.php')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -550,6 +602,7 @@ try {
     const account = await admin(b, 'account', { userId });
     assert.equal(account.data.account.id, userId);
     assert.deepEqual(account.data.stockAlerts, []);
+    assert.deepEqual(account.data.stockAlertSelection, { mode: 'all', saved: false, cards: [] });
     assert.deepEqual(account.data.binderShares, []);
     assert.deepEqual(account.data.retailerPreferences, { schemaVersion: 1, mode: 'selected', stores: [] });
     const saved = account.data.saves.find(save => save.app === 'radius-map');
@@ -582,7 +635,14 @@ try {
       { store: '401 Games', enabled: false, minimum: 2 },
     ]);
     assert.ok(alertAccount.stockAlerts[1].lastSendAttemptAt);
-    assert.deepEqual(Object.keys(alertAccount.stockAlerts[1]).sort(), ['enabled', 'lastCheckedAt', 'lastSendAttemptAt', 'minimum', 'store']);
+    assert.deepEqual(Object.keys(alertAccount.stockAlerts[1]).sort(), ['cooldownHours', 'enabled', 'lastCheckedAt', 'lastSendAttemptAt', 'minimum', 'store']);
+    assert.deepEqual(alertAccount.stockAlerts.map(alert => alert.cooldownHours), [24, 6]);
+    assert.deepEqual(alertAccount.stockAlertSelection, {
+      mode: 'all', saved: true, cards: [
+        { key: 'sv03.5/001:*', name: 'Bulbasaur', setName: '151', setId: 'sv03.5', number: '001', finish: 'Any finish', missing: true },
+        { key: 'sv03.5/002:*', name: 'Ivysaur', setName: '151', setId: 'sv03.5', number: '002', finish: 'Any finish', missing: false },
+      ],
+    });
     assert.equal(alertAccount.retailerPreferences, null, 'No document is distinct from an explicitly empty selection');
     const adminShare = await admin(b, 'account', { userId: sharedAccount.userId });
     assert.equal(adminShare.status, 200);
@@ -592,12 +652,59 @@ try {
     ]);
     assert.doesNotMatch(JSON.stringify(adminShare.data), /pbs_[a-f0-9]{64}|"token"/);
     assert.ok(!readFileSync(auditPath, 'utf8').includes(sharedAccount.token));
+    assert.doesNotMatch(readFileSync(auditPath, 'utf8'), /Ivysaur|Bulbasaur|sv03\.5\/00[12]/);
     const events = readFileSync(auditPath, 'utf8').trim().split('\n').map(line => JSON.parse(line));
     assert.deepEqual(events.slice(0, 5).map(event => event.action), ['overview', 'users', 'users', 'users', 'account']);
     assert.ok(events.slice(5, -4).every(event => event.action === 'recovery'));
     assert.deepEqual(events.slice(-4).map(event => event.action), ['save', 'snapshot', 'account', 'account']);
     assert.ok(events.every(event => event.operator === operatorId && !JSON.stringify(event).includes('@')));
     assert.equal(events.at(-3).record, copy.data.snapshot.id);
+    assert.equal((await admin(browser(), 'retailer-directory')).status, 401);
+    assert.equal((await admin(a, 'retailer-directory')).status, 403);
+    const retail = await admin(b, 'retailer-directory');
+    assert.equal(retail.status, 200, JSON.stringify(retail.data.error));
+    assert.equal(retail.data.retailers['Utopia Collectibles'].provider, 'woocommerce');
+    assert.equal(retail.data.retailers['Utopia Collectibles'].history, 'metadata');
+    assert.ok(retail.data.retailers['401 Games']);
+    assert.ok(retail.data.discovery.candidates.some(lead => lead.status === 'deferred' && lead.reason));
+    assert.ok(retail.data.discovery.candidates.filter(lead => lead.status === 'qualified')
+      .every(lead => lead.sample.set && lead.sample.number && lead.sample.variant && lead.sample.url.startsWith('https://')));
+    execFileSync(php, [...flags, join(root, 'tests/accounts/retailer-history-fixture.php')], { env });
+    assert.equal((await admin(a, 'retailer-history')).status, 403);
+    assert.equal((await admin(a, 'retailer-archive-health')).status, 403);
+    assert.equal((await admin(browser(), 'retailer-observation', { id: 1 })).status, 401);
+    assert.equal((await admin(b, 'retailer-history', {}, { 'X-CSRF-Token': '' })).status, 403);
+    const archive = await admin(b, 'retailer-history');
+    const health = await admin(b, 'retailer-archive-health');
+    assert.deepEqual(health.data.lastFailure, archive.data.summary.lastFailure);
+    assert.deepEqual(Object.keys(health.data.lastFailure).sort(), ['at', 'category', 'host']);
+    assert.equal(health.data.lastFailure.host, 'booyahs.ca');
+    assert.equal(health.data.lastFailure.category, 'database');
+    assert.equal(archive.status, 200, JSON.stringify(archive.data));
+    assert.equal(archive.data.summary.observations, 29);
+    assert.equal(archive.data.summary.payloads, 1);
+    assert.equal(archive.data.rows.length, 25);
+    assert.equal(archive.data.rows[0].outcome, 'rate_limited');
+    const older = await admin(b, 'retailer-history', { before: archive.data.next });
+    assert.equal(older.data.rows.length, 4);
+    assert.ok(older.data.rows.every(row => row.id < archive.data.next));
+    assert.equal((await admin(b, 'retailer-history', { from: '2026-02-30' })).status, 422);
+    const filtered = await admin(b, 'retailer-history', { host: 'booyahs.ca', from: '2026-07-16', to: '2026-07-16', outcome: 'ok' });
+    assert.equal(filtered.data.rows.length, 1);
+    const metadata = await admin(b, 'retailer-observation', { id: filtered.data.rows[0].id });
+    assert.equal(metadata.data.payloadJson, null);
+    assert.equal(metadata.data.historyPolicy, 'metadata');
+    const limited = await admin(b, 'retailer-observation', { id: archive.data.rows[0].id });
+    assert.equal(limited.data.retryAfter, '60');
+    assert.equal(Date.parse(limited.data.retryAt) - Date.parse(limited.data.observedAt), 60_000);
+    const observation = await admin(b, 'retailer-observation', { id: older.data.rows[0].id });
+    assert.equal(JSON.parse(observation.data.payloadJson).products[0].variants[0].available, false);
+    assert.equal(JSON.parse(observation.data.payloadJson).products[0].vendorExtension.customFlag, true);
+    assert.equal((await admin(b, 'retailer-observation', { id: 1000000000 })).status, 404);
+    const lastArchiveEvent = JSON.parse(readFileSync(auditPath, 'utf8').trim().split('\n').at(-1));
+    assert.equal(lastArchiveEvent.action, 'retailer-observation');
+    assert.equal(lastArchiveEvent.record, String(older.data.rows[0].id));
+    assert.equal(lastArchiveEvent.account, null);
     writeFileSync(allowlist, '{"operators":[]}');
     assert.equal((await admin(b, 'overview')).status, 503, 'Removing the private allowlist takes effect on the next request');
   }

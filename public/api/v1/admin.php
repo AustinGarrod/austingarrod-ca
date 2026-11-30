@@ -10,6 +10,7 @@ if (PHP_VERSION_ID < 80400) {
 }
 
 require_once __DIR__.'/_admin.php';
+require_once __DIR__.'/_admin-retailer-history.php';
 accounts_headers();
 try {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
@@ -45,8 +46,25 @@ try {
     $record = null;
 
     switch ($action) {
+        case 'retailer-directory':
+            $bundle = __DIR__.'/_retailer-qualification.php';
+            $ledger = is_file($bundle) ? require $bundle
+                : file_get_contents(dirname($webroot).'/server/pokedex-binder/retailer-qualification.json');
+            $result = ['retailers' => json_decode(file_get_contents($webroot.'/utilities/pokemon-binder/retailers.json'), true, 16, JSON_THROW_ON_ERROR),
+                'discovery' => json_decode($ledger, true, 16, JSON_THROW_ON_ERROR)];
+            break;
         case 'overview':
             $result = accounts_admin_overview($db) + ['pricing' => accounts_admin_pricing($webroot)];
+            break;
+        case 'retailer-history':
+            $result = accounts_admin_history($webroot, $body);
+            break;
+        case 'retailer-archive-health':
+            $result = ['lastFailure' => binder_history_last_failure($webroot)];
+            break;
+        case 'retailer-observation':
+            $result = accounts_admin_observation($webroot, $body);
+            $record = (string)$result['id'];
             break;
         case 'users':
             $result = accounts_admin_users($db, $body);

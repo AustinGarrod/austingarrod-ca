@@ -14,7 +14,7 @@ const { active } = Astro.props;
 <section id="buy-cards-workspace" class="dex-buying-dashboard rr-block" data-analytics-private aria-labelledby="binder-view-title" hidden={!active}>
   <header id="buy-cards-heading" class="dex-buying-heading">
     <slot name="heading" />
-    <p>Store prices are in CAD before shipping, taxes, and duties. For cross-border listings, select Canada on the retailer’s site if it opens in another currency. Authenticated store checks send your IP address to Shopify.</p>
+    <p>Store prices are in CAD before shipping, taxes, and duties. For cross-border listings, select Canada on the retailer’s site if it opens in another currency. Authenticated Shopify lookups send your IP address to Shopify.</p>
     <p class="dex-help" id="buy-cards-store-status" role="status"><span id="buy-cards-store-status-text">Loading retailer choices…</span> <a href={binderViewPaths.settings} data-binder-view="settings">Retailer settings</a></p>
   </header>
   <BinderCatalogSearch inline />

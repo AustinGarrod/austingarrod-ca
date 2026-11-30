@@ -21,6 +21,10 @@ const { active } = Astro.props;
           <label class="dex-settings-choice"><input type="radio" name="retailer-mode" value="selected" /> Choose stores</label>
           <fieldset id="retailer-settings-stores" class="dex-settings-stores" hidden disabled>
             <legend class="sr-only">Stores to check</legend>
+            <label class="dex-retailer-search">Find a store
+              <input id="retailer-settings-search" type="search" autocomplete="off" />
+            </label>
+            <p id="retailer-settings-empty" class="dex-help" hidden>No matching stores.</p>
             {buyingStores.map(store => <label class="dex-settings-choice">
               <input type="checkbox" name="retailer" value={store} />
               <span>{store}{isCrossBorder(store) && <small>Cross-border</small>}</span>

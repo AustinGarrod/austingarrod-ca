@@ -1,7 +1,9 @@
 /** Same-origin account client shared by Astro and the independently built companion. */
 export interface AccountUser { id: string; email: string }
 export interface BinderStockAlert { store: string; minimum: number; cooldownHours: number; lastCheckedAt: string | null }
-export interface BinderStockAlerts { alerts: BinderStockAlert[]; revision: string; hasSyncedBinders: boolean }
+export interface BinderStockSelection { mode: "all" | "selected"; slots: string[] }
+export interface BinderStockCard { key: string; setId: string; setName: string; number: string; name: string; finish: string; missing: boolean }
+export interface BinderStockAlerts { alerts: BinderStockAlert[]; revision: string; hasSyncedBinders: boolean; cardSelection?: BinderStockSelection }
 export const binderStockDefaultCooldownHours = 24;
 export const binderStockMaxCooldownHours = 65_535;
 const binderBuyCardsPath = "/utilities/pokemon-binder/buy-cards/";
@@ -287,8 +289,13 @@ export function createAccountClient(accountId: string) {
     getBinderStockAlerts(): Promise<BinderStockAlerts> {
       return request("sync", "binder-stock-alerts", { accountId });
     },
-    saveBinderStockAlerts(revision: string, alerts: Pick<BinderStockAlert, "store" | "minimum" | "cooldownHours">[]): Promise<BinderStockAlerts> {
-      return request("sync", "binder-stock-alerts", { accountId, body: { revision, alerts } });
+    async getBinderStockCards(): Promise<BinderStockCard[]> {
+      const result = await request<{ cards: BinderStockCard[] }>("sync", "binder-stock-cards", { accountId });
+      return result.cards;
+    },
+    saveBinderStockAlerts(revision: string, alerts: Pick<BinderStockAlert, "store" | "minimum" | "cooldownHours">[],
+      cardSelection?: BinderStockSelection): Promise<BinderStockAlerts> {
+      return request("sync", "binder-stock-alerts", { accountId, body: { revision, alerts, cardSelection } });
     },
     getBinderShare(binder: string): Promise<BinderShareStatus> {
       return request("sync", "binder-share", { accountId, query: { binder } });

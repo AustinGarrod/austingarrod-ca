@@ -135,6 +135,13 @@
 }
 
 .dex-stock-alerts .dex-stock-alert-store input { width: 17px; }
+.dex-stock-alerts input[type="radio"] { height: 17px; margin: 0; accent-color: var(--secondary); }
+.dex-stock-alerts [hidden] { display: none !important; }
+#stock-alerts-picker { padding: 8px 0; }
+#stock-alerts-card-list { margin-block: 8px; border-bottom: 1px solid var(--line); }
+#stock-alerts-card-list, .dex-alert-store-list { max-block-size: min(50vh, 28rem); overflow-y: auto; }
+#stock-alerts-card-list label { border-top: 1px solid var(--line); padding-block: 4px; }
+#stock-alerts-picker input[type="search"], #stock-alerts-store-search { width: 100%; }
 .dex-stock-alerts .dex-stock-alert-options input { width: 100%; min-width: 0; }
 .dex-stock-alert-row:has(input[type="checkbox"]:not(:checked)) .dex-stock-alert-options { display: none; }
 .dex-stock-alert-row:has(input[type="checkbox"]:not(:checked)) { padding-block: 0; }

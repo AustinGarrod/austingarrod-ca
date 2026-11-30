@@ -25,6 +25,11 @@ try {
       { store: "Deck Out Gaming", minimum: 3, cooldownHours: 48, lastCheckedAt: null },
     ];
     let failRead = false;
+    let cardSelection = { mode: "all", slots: [] };
+    const cards = Array.from({ length: 30 }, (_, index) => {
+      const number = String(index + 1).padStart(3, "0");
+      return { key: `sv03.5/${number}:*`, setId: "sv03.5", setName: "151", name: "Fixture card " + number, number, finish: "Any finish", missing: true };
+    });
     let conflict = false;
     let version = release.version;
     let waitForSave;
@@ -41,6 +46,10 @@ try {
         return route.fulfill({ json: { enabled: true, migrationEnabled: false, user, csrfToken: "fixture" } });
       }
       if (url.pathname === "/api/v1/sync.php") {
+        if (url.searchParams.get("action") === "binder-stock-cards") {
+          assert.equal(request.headers()["x-account-id"], user.id);
+          return route.fulfill({ json: { cards } });
+        }
         if (url.searchParams.get("action") !== "binder-stock-alerts") return route.fulfill({ json: { document: null } });
         assert.equal(request.headers()["x-account-id"], user.id);
         if (request.method() === "POST") {
@@ -52,10 +61,11 @@ try {
           revision = revision === "a".repeat(64) ? "b".repeat(64) : "a".repeat(64);
           if (conflict) return route.fulfill({ status: 409, json: { error: { code: "alerts_changed" } } });
           alerts = body.alerts.map(alert => ({ ...alert, lastCheckedAt: null }));
+          cardSelection = body.cardSelection;
         } else if (failRead) {
           return route.fulfill({ status: 503, json: { error: { code: "service_unavailable" } } });
         }
-        return route.fulfill({ json: { revision, alerts, hasSyncedBinders: true } });
+        return route.fulfill({ json: { revision, alerts, cardSelection, hasSyncedBinders: true } });
       }
       if (url.pathname.endsWith("/market.php")) return route.fulfill({ json: { asOf: null, prices: [] } });
       return route.continue();
@@ -101,7 +111,15 @@ try {
     await expect(thirdMinimum).toBeDisabled();
     await expect(thirdMinimum).toBeHidden();
     await expect(panel.getByText("Waiting for the first check")).toBeVisible();
-    await expect(panel.getByText("Cross-border")).toBeVisible();
+    await expect(panel.getByText("Cross-border").first()).toBeVisible();
+    await panel.getByRole("searchbox", { name: "Find alert stores" }).fill("skyfox");
+    await expect(first).toBeHidden();
+    await expect(third).toBeVisible();
+    await panel.getByRole("checkbox", { name: "Show enabled stores only" }).check();
+    await expect(panel.getByText("No alert stores match these filters.")).toBeVisible();
+    await panel.getByRole("searchbox", { name: "Find alert stores" }).fill("");
+    await expect(first).toBeVisible();
+    await panel.getByRole("checkbox", { name: "Show enabled stores only" }).uncheck();
     await expect(page.locator(".dex-buying-row").first()).toBeVisible();
     await page.screenshot({ path: `${screenshots}/${width}-settings.png` });
     if (width === 390) await panel.screenshot({ path: `${screenshots}/${width}-panel.png` });
@@ -121,6 +139,17 @@ try {
     const update = page.getByRole("button", { name: "Update now", exact: true });
     const updateMessage = page.locator("[data-utility-update-message]");
     let finishSave;
+    await panel.getByRole("radio", { name: "Selected cards" }).check();
+    const cardSearch = panel.getByRole("searchbox", { name: "Find cards" });
+    await expect(panel.getByText("No cards selected.", { exact: false })).toBeVisible();
+    await panel.getByRole("button", { name: "Select all results", exact: true }).click();
+    await expect(panel.getByText("30 cards selected.")).toBeVisible();
+    await panel.getByRole("button", { name: "Next cards" }).click();
+    await expect(panel.getByRole("checkbox", { name: "Fixture card 030", exact: false })).toBeChecked();
+    await panel.getByRole("button", { name: "Deselect all results", exact: true }).click();
+    await cardSearch.fill("#30");
+    await panel.getByRole("checkbox", { name: "Fixture card 030", exact: false }).check();
+    await expect(panel.getByText("1 card selected.")).toBeVisible();
     if (width === 1440) {
       await firstCooldown.fill("8");
       version = nextVersion;
@@ -163,6 +192,10 @@ try {
       { store: "Skyfox Games", minimum: 7, cooldownHours: 6 },
     ]);
     await page.reload();
+    await expect(panel.getByRole("radio", { name: "Selected cards" })).toBeChecked();
+    await panel.getByRole("checkbox", { name: "Show selected cards only" }).check();
+    await expect(panel.getByRole("checkbox", { name: "Fixture card 030", exact: false })).toBeChecked();
+    assert.deepEqual(cardSelection, { mode: "selected", slots: ["sv03.5/030:*"] });
     await expect(thirdMinimum).toHaveValue("7");
     await expect(thirdCooldown).toHaveValue("6");
     await expect(secondCooldown).toHaveValue("48");

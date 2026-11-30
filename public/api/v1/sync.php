@@ -42,6 +42,10 @@ try {
     if ($action === 'binder-stock-alerts') {
         require_once __DIR__.'/_binder-stock-alerts.php';
         $result = $mutation ? binder_stock_save($db, $id, $session, $body) : binder_stock_settings($db, $id);
+    } elseif ($action === 'binder-stock-cards' && !$mutation) {
+        require_once __DIR__.'/_binder-stock-selection.php';
+        $result = ['cards' => binder_stock_choices($webroot, accounts_document($db, $id, 'pokedex-binder', 'master-sets'),
+            binder_stock_selection($db, $id)['slots'])];
     } elseif ($action === 'binder-share') {
         $result = binder_share_manage($db, $id, $session, $mutation ? $body : null);
     } elseif ($action === 'read' && $method === 'GET') {

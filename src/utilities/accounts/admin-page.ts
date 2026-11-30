@@ -1,5 +1,8 @@
+import { attachRetailerHistory } from "./admin-retailer-history";
 import { APIError, refreshSession, requestUtilityAdmin, subscribeSession, type AccountSession } from "../../../packages/accounts/client";
-import { item } from "./admin-save-table";
+import { createRetailerDirectory } from "./admin-retailer-directory";
+import { item, saveTable } from "./admin-save-table";
+import type { BinderStockCard } from "../../../packages/accounts/client";
 import { retailerFields, savedDataView, type BinderShare, type SavedVersion } from "./admin-save-view";
 
 interface Account {
@@ -21,6 +24,7 @@ interface Overview {
 interface StockAlert {
   store: string;
   minimum: number;
+  cooldownHours: number;
   enabled: boolean;
   lastCheckedAt: string | null;
   lastSendAttemptAt: string | null;
@@ -31,6 +35,7 @@ interface AccountDetails {
   lastSessionAt: string | null;
   activeSessions: number;
   stockAlerts: StockAlert[];
+  stockAlertSelection: { mode: "all" | "selected"; saved: boolean; cards: BinderStockCard[] } | null;
   binderShares: BinderShare[] | null;
   retailerPreferences: { mode: "all" | "selected"; stores: string[] } | null;
   saves: Array<SavedVersion & { clients: number }>;
@@ -67,6 +72,7 @@ const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const time = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 let viewer: AccountSession | null = null;
+const retailerDirectory = createRetailerDirectory(() => viewer?.user?.id, handleAccess);
 let overviewGeneration = 0;
 let directoryGeneration = 0;
 let detailGeneration = 0;
@@ -139,12 +145,17 @@ function clearDetail(): void {
   element("binder-settings").hidden = true;
   for (const id of ["retailers", "shares", "sharing-status"]) element(id).replaceChildren();
   element("stock-alert-list").replaceChildren();
+  element("stock-selection").replaceChildren();
   element("stock-alerts").hidden = true;
   recovery.replaceChildren();
 }
 
+const resetHistory = attachRetailerHistory(() => viewer?.user?.id, handleAccess, messageFor);
+
 function showGate(message: string, action?: "sign-in" | "retry" | "switch"): void {
   viewer = null;
+  resetHistory();
+  retailerDirectory.reset();
   ++overviewGeneration;
   ++directoryGeneration;
   clearDetail();
@@ -203,6 +214,7 @@ async function loadOverview(session: AccountSession, initial = false): Promise<v
     }
     gate.hidden = true;
     dashboard.hidden = selectedAccount !== null;
+    if (!initial) retailerDirectory.refresh();
     await loadDirectory();
   } catch (error) {
     if (generation !== overviewGeneration || handleAccess(error)) return;
@@ -324,17 +336,43 @@ function renderDocuments(account: Account, saves: AccountDetails["saves"]): void
   if (!saves.length) documents.append(item("p", "This account has no synced utility saves."));
 }
 
-function renderStockAlerts(alerts: StockAlert[]): void {
-  const rows = alerts.map(alert => {
+function renderStockAlerts({ stockAlertSelection: selection, stockAlerts }: AccountDetails): void {
+  const scope = element("stock-selection");
+  scope.replaceChildren(item("h3", "Cards to watch"));
+  if (selection) {
+    const picked = selection.cards;
+    const mode = selection.mode === "all" ? "All missing cards" : "Selected cards";
+    scope.append(item("p", selection.saved ? mode : `Account default · ${mode}`));
+    if (picked.length) {
+      const eligible = picked.filter(card => card.missing).length;
+      const summary = `${number.format(eligible)} eligible · ${number.format(picked.length - eligible)} dormant`;
+      scope.append(item("p", selection.mode === "all" ? `Saved picks for Selected cards mode · ${summary}` : summary));
+      scope.append(saveTable({
+        title: "Saved card selections", columns: ["Card", "Set", "Number", "Finish", "Binder status", "Saved slot key"],
+        search: "Find selected cards", filter: { label: "Binder status", choices: ["Eligible", "Dormant"] },
+        rows: picked.map(card => {
+          const status = card.missing ? "Eligible" : "Dormant";
+          return { cells: [card.name, card.setName, card.number, card.finish, status, card.key], group: status };
+        }), empty: "No saved card selections.",
+      }));
+    } else if (selection.mode === "selected") {
+      scope.append(item("p", "No cards selected. Emails are paused."));
+    }
+  } else {
+    scope.append(item("p", "Card selection settings are unavailable."));
+  }
+  const rows = stockAlerts.map(alert => {
     const row = item("li");
     const metadata = item("p", "", "admin-record-meta");
-    metadata.append(`${alert.enabled ? "Enabled" : "Off"} · Minimum ${alert.minimum} ${alert.minimum === 1 ? "card" : "cards"} · Last checked `,
+    const wait = `${alert.cooldownHours} ${alert.cooldownHours === 1 ? "hour" : "hours"} between emails`;
+    metadata.append(`${alert.enabled ? "Enabled" : "Off"} · Minimum ${alert.minimum} ${alert.minimum === 1 ? "card" : "cards"} · ${wait} · Last checked `,
       dateLabel(alert.lastCheckedAt, time), " · Last send attempt ", dateLabel(alert.lastSendAttemptAt, time));
     row.append(item("strong", alert.store), metadata);
     return row;
   });
   element("stock-alert-list").replaceChildren(...rows);
-  element("stock-alerts").hidden = !rows.length;
+  element("stock-empty").hidden = rows.length > 0;
+  element("stock-alerts").hidden = false;
 }
 
 function renderBinderSettings(result: AccountDetails): void {
@@ -416,7 +454,7 @@ async function openAccount(account: Account, focus = true): Promise<void> {
     recoveryCount = result.recoveryCount;
     renderDocuments(result.account, result.saves);
     renderBinderSettings(result);
-    renderStockAlerts(result.stockAlerts);
+    renderStockAlerts(result);
     setMessage("detail-status", "");
     element("detail-content").hidden = false;
     moreCopies.hidden = true;

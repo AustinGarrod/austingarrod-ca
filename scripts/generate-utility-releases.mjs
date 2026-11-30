@@ -83,3 +83,8 @@ async function createRelease({ slug, pages, extras, directories }) {
 }
 
 for (const release of releases) await createRelease(release);
+
+// Ship the operator's qualification ledger with the PHP release. Direct PHP requests emit no data.
+const ledger = JSON.parse(await readFile(new URL("../server/pokedex-binder/retailer-qualification.json", import.meta.url), "utf8"));
+await writeFile(resolve(dist, "api/v1/_retailer-qualification.php"),
+  "<?php\nreturn <<<'RETAILER_DIRECTORY'\n" + JSON.stringify(ledger) + "\nRETAILER_DIRECTORY;\n");

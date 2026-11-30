@@ -10,7 +10,8 @@ const smallCatalog = new Map(await Promise.all([["sv03.5", 9], ["sv01", 1], ["ba
   const cards = JSON.parse(await readFile(file, "utf8")).slice(0, count);
   return [set, cards.map(card => ({ ...card, variants: card.variants.filter(item => !item.specialty) }))];
 })));
-const rateLimited = { offers: [], unavailableStores: [], checkedStores: {}, retryAfter: 4 };
+const isShopify = store => (retailers[store].provider ?? "shopify") === "shopify";
+const independentStores = stores.filter(store => !isShopify(store));
 const key = ({ set, number, variant }) => [set, number, variant].join("/");
 const initialPrice = 250;
 
@@ -22,7 +23,7 @@ export async function testFullBuyCards(browser, origin) {
   const start = Date.now();
   await page.clock.install({ time: new Date(start) });
   const lookups = [], requests = [];
-  let observed = start, cents = initialPrice, throttle = "none", limitedStore = false;
+  let observed = start, cents = initialPrice, throttle = "none", limitedStore = false, independentLimit = false;
   try {
     await context.route("**/*", async route => {
       const url = new URL(route.request().url());
@@ -38,22 +39,26 @@ export async function testFullBuyCards(browser, origin) {
         const targets = isBatch ? route.request().postDataJSON().targets : [Object.fromEntries(url.searchParams)];
         assert.ok(targets.length > 0 && targets.length <= 10);
         assert.equal(new Set(targets.map(key)).size, targets.length, "A single batch must not repeat a printing.");
-        const throttled = throttle !== "none";
-        if (throttle === "once") throttle = "none";
-        requests.push({ isBatch, size: targets.length, throttled });
+        const requestedFor = lookup => Array.isArray(lookup.stores) ? lookup.stores : lookup.stores?.split(",") ?? stores;
+        const sharedLimit = throttle !== "none" && targets.some(lookup => requestedFor(lookup).some(isShopify));
+        if (sharedLimit && throttle === "once") throttle = "none";
+        requests.push({ isBatch, size: targets.length, throttled: sharedLimit });
         const results = targets.map(lookup => {
-          const requested = Array.isArray(lookup.stores) ? lookup.stores : lookup.stores?.split(",") ?? stores;
-          lookups.push({ ...lookup, stores: requested.join(","), throttled });
-          if (throttled) return rateLimited;
+          const requested = requestedFor(lookup);
+          const throttled = sharedLimit && requested.some(isShopify);
           const deferred = limitedStore && requested.includes(stores[0]);
-          const checked = deferred ? requested.filter(store => store !== stores[0]) : requested;
+          const delays = Object.fromEntries(requested.filter(store => independentLimit && !isShopify(store)).map(store => [store, 2]));
+          if (deferred) delays[stores[0]] = 75;
+          const checked = requested.filter(store => !(throttled && isShopify(store)) && !delays[store]);
+          lookups.push({ ...lookup, stores: requested.join(","), checked, throttled });
           const checkedAt = new Date(observed).toISOString();
           return {
             offers: checked.includes(stores[0]) ? [{ store: stores[0], priceCents: cents, currency: "CAD", condition: "Near Mint", conditionRank: 0,
               checkedAt, url: "https://store.401games.ca/products/example-printing?variant=1" }] : [],
             checkedStores: Object.fromEntries(checked.map(store => [store, checkedAt])),
             unavailableStores: [],
-            ...(deferred ? { storeRetryAfter: { [stores[0]]: 75 } } : {}),
+            ...(throttled ? { retryAfter: 4 } : {}),
+            ...(Object.keys(delays).length ? { storeRetryAfter: delays } : {}),
           };
         });
         return route.fulfill({ json: isBatch ? { results } : results[0] });
@@ -151,11 +156,22 @@ export async function testFullBuyCards(browser, origin) {
       }).observe(status, { childList: true });
       return messages;
     });
+    // The shortened collection has seven missing numbers, with thirteen eligible printings.
+    const expected = smallCatalog.get("sv03.5").filter(card => !["003", "006"].includes(card.number))
+      .flatMap(card => card.variants.map(printing => key({ set: "sv03.5", number: card.number, variant: printing.id }))).sort();
     throttle = "always";
+    independentLimit = true;
     await checkAll.dispatchEvent("click");
-    await expect(countdownStatus).toHaveText("Store checks will resume in 4 seconds.");
+    await expect(countdownStatus).toHaveText(independentStores[0] + " checks will resume in 2 seconds.");
+    independentLimit = false;
+    await page.clock.runFor(2_000);
+    await expect(countdownStatus).toHaveText("Shopify checks will resume in 2 seconds.");
+    const beforeStop = lookups.slice();
+    assert.ok(beforeStop.some(lookup => lookup.stores === independentStores.join(",")),
+      "Later printings must continue at independent stores while Shopify is paused.");
+    assert.deepEqual(beforeStop.filter(lookup => independentStores.every(store => lookup.checked.includes(store))).map(key).sort(), expected);
     await page.clock.runFor(1_000);
-    await expect(countdownStatus).toHaveText("Store checks will resume in 3 seconds.");
+    await expect(countdownStatus).toHaveText("Shopify checks will resume in 1 second.");
     await expect(stop).toBeVisible();
     await stop.dispatchEvent("click");
     await expect(progress).toContainText(/stopped/i);
@@ -165,24 +181,21 @@ export async function testFullBuyCards(browser, origin) {
     await page.clock.runFor(4_000);
     assert.equal(lookups.length, afterStop, "Cancel must stop the paused work when its retry time arrives.");
 
-    // The shortened collection has seven missing numbers, including one on the second page.
-    const expected = smallCatalog.get("sv03.5").filter(card => !["003", "006"].includes(card.number))
-      .flatMap(card => card.variants.map(printing => key({ set: "sv03.5", number: card.number, variant: printing.id }))).sort();
     throttle = "once";
     const scopedStart = lookups.length;
     const requestStart = requests.length;
     await checkAll.dispatchEvent("click");
-    await expect(countdownStatus).toHaveText("Store checks will resume in 4 seconds.");
+    await expect(countdownStatus).toHaveText("Shopify checks will resume in 4 seconds.");
     const throttledPrinting = lookups.slice(scopedStart).find(lookup => lookup.throttled);
     assert.ok(throttledPrinting);
     for (const countdown of ["3 seconds", "2 seconds", "1 second"]) {
       await page.clock.runFor(1_000);
-      await expect(countdownStatus).toHaveText("Store checks will resume in " + countdown + ".");
+      await expect(countdownStatus).toHaveText("Shopify checks will resume in " + countdown + ".");
     }
     await page.clock.runFor(999);
     const triedAgain = lookups.slice(scopedStart).some(lookup => !lookup.throttled && key(lookup) === key(throttledPrinting));
     assert.equal(triedAgain, false, "The browser must wait for the full server delay.");
-    await expect(countdownStatus).toHaveText("Store checks will resume in 1 second.");
+    await expect(countdownStatus).toHaveText("Shopify checks will resume in 1 second.");
     await page.clock.runFor(1);
     await expect(progress).toContainText("Checked " + expected.length + " of " + expected.length + " printings");
     await expect(countdownStatus).toBeEmpty();
@@ -198,10 +211,20 @@ export async function testFullBuyCards(browser, origin) {
       "A full binder should send up to ten printings in one request.");
     assert.equal(requests.slice(requestStart).filter(request => request.throttled).length, 1,
       "The test should exercise resuming one throttled batch.");
-    const completed = scoped.filter(lookup => !lookup.throttled).map(key);
-    assert.ok(deferred.every(lookup => completed.includes(key(lookup))), "Every printing in the paused batch should be retried.");
-    assert.deepEqual(completed.sort(), expected,
-      "The selected binder should check all supported missing printings, regardless of filters and page.");
+    assert.ok(deferred.every(lookup => scoped.some(retry => key(retry) === key(lookup) && retry.checked.some(isShopify))),
+      "Every printing waiting for Shopify should resume at Shopify.");
+    const completed = new Map();
+    for (const lookup of [...beforeStop, ...scoped]) {
+      const confirmed = completed.get(key(lookup)) ?? new Set();
+      for (const store of lookup.checked) {
+        assert.ok(!confirmed.has(store), "A fresh completed store must not be fetched again for the same printing.");
+        confirmed.add(store);
+      }
+      completed.set(key(lookup), confirmed);
+    }
+    assert.deepEqual([...completed.keys()].sort(), expected);
+    for (const confirmed of completed.values()) assert.deepEqual([...confirmed].sort(), [...stores].sort(),
+      "A completed printing must include all enabled retailers across the partial responses.");
 
     const other = smallCatalog.get("sv01").flatMap(card => card.variants.map(printing =>
       key({ set: "sv01", number: card.number, variant: printing.id }))).sort();

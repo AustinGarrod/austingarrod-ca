@@ -1,4 +1,4 @@
-import { canCheckPrinting, combinedAvailability, isCrossBorder, matchesByStore, offersForStores, printingKey,
+import { canCheckPrinting, combinedAvailability, isCrossBorder, matchesByStore, offerRetryDelay, offersForStores, printingKey,
   type Availability, type BuyingStore, type StoreMatch } from "../lib/buying-offers";
 import { createBuyOfferCache, offerBatchSize } from "../lib/buying-offer-cache";
 import { catalogArtwork } from "../lib/catalog-search";
@@ -74,12 +74,12 @@ function listingLink(offer: RetailOffer, key: string) {
     aria-label="View ${escape(offer.store)} listing for ${cad(offer.priceCents)} CAD (opens in new tab)">${cad(offer.priceCents)} CAD</a>`;
 }
 
-function storeCell({ store, availability, offer }: StoreMatch, checking: boolean, rowId: string) {
+function storeCell({ store, availability, offer, incomplete }: StoreMatch, checking: boolean, rowId: string) {
   const state = { unchecked: "Needs a check", none: "No matching offer", unavailable: "Couldn’t check", stock: "In stock" };
   const pending = checking && availability === "unchecked";
-  const description = pending ? "Checking…" : state[availability];
+  const description = pending ? "Checking…" : incomplete ? "Only some listings checked" : state[availability];
   const price = offer
-    ? `${listingLink(offer, JSON.stringify([rowId, store]))}<small>${escape(offer.condition)} · In stock</small>`
+    ? `${listingLink(offer, JSON.stringify([rowId, store]))}<small>${escape(offer.condition)} · In stock</small>${incomplete ? "<small>Only some listings checked</small>" : ""}`
     : escape(description);
   const checked = offer ? `<small>Checked ${escape(time.format(new Date(offer.checkedAt)))}</small>` : "";
   return `<div data-availability="${pending ? "checking" : availability}"><dt>${escape(store)}${isCrossBorder(store) ? "<small>Cross-border</small>" : ""}</dt><dd>${price}${checked}</dd></div>`;
@@ -138,7 +138,7 @@ export function createBuyCards(options: Options) {
   let visited = false;
   let job: CheckJob | undefined;
   let binderTargets = new Map<string, PricingTarget>();
-  let rateLimitedUntil = 0, refreshPaused = false;
+  let refreshPaused = false;
   let expiration: ReturnType<typeof setTimeout> | undefined;
   let inspectedRow: string | undefined;
   let restoreCatalogFocus: (() => void) | undefined;
@@ -288,8 +288,8 @@ export function createBuyCards(options: Options) {
 
   function refreshVisible() {
     const now = Date.now();
-    if (canRefresh() && now >= rateLimitedUntil) {
-      const due = new Map([...visibleTargets()].filter(([key]) => quotes.refreshAt(key, now) <= now));
+    if (canRefresh()) {
+      const due = new Map([...visibleTargets()].filter(([key]) => quotes.refreshAt(key, now, options.enabledStores() ?? []) <= now));
       if (due.size) {
         void check(due, "refresh");
         return;
@@ -303,7 +303,7 @@ export function createBuyCards(options: Options) {
     let earliest = quoteExpiry;
     if (canRefresh()) {
       for (const key of visibleTargets().keys()) {
-        earliest = Math.min(earliest, Math.max(rateLimitedUntil, quotes.refreshAt(key, now)));
+        earliest = Math.min(earliest, quotes.refreshAt(key, now, options.enabledStores() ?? []));
       }
     }
     if (Number.isFinite(earliest)) expiration = setTimeout(refreshVisible, Math.max(1, earliest - now));
@@ -390,7 +390,7 @@ export function createBuyCards(options: Options) {
   }
 
   function showProgress(message: string, seconds = 0, retailer?: BuyingStore) {
-    const timer = seconds > 0 ? `${retailer ?? "Store"} checks will resume in ${formatWait(seconds)}. ` : "";
+    const timer = seconds > 0 ? `${retailer ?? "Shopify"} checks will resume in ${formatWait(seconds)}. ` : "";
     if (countdown.textContent !== timer) countdown.textContent = timer;
     if (progress.textContent !== message) progress.textContent = message;
   }
@@ -409,7 +409,7 @@ export function createBuyCards(options: Options) {
     if (kind !== "refresh") refreshPaused = false;
 
     const work = [...targets].map(([key, target]): CheckWork => ({ key, target, stores: enabled }));
-    const deferred: (CheckWork & { resumeAt: number })[] = [];
+    const deferred: (CheckWork & { resumeAt: number; retailer?: BuyingStore })[] = [];
     const lookup: CheckJob = {
       kind, controller: new AbortController(), keys: new Set(targets.keys()),
       total: work.length, completed: 0, unavailable: 0,
@@ -419,7 +419,7 @@ export function createBuyCards(options: Options) {
     job = lookup;
     let cursor = 0;
 
-    function report(wait = rateLimitedUntil - Date.now(), retailer?: BuyingStore) {
+    function report(wait = 0, retailer?: BuyingStore) {
       if (kind === "refresh") return;
       const seconds = Math.ceil(wait / 1_000);
       const count = `${lookup.completed} of ${lookup.total} ${lookup.total === 1 ? "printing" : "printings"}`;
@@ -451,7 +451,7 @@ export function createBuyCards(options: Options) {
       cursor += batch.length;
       if (!batch.length && !deferred.length) break;
       const now = Date.now();
-      if (!batch.length && rateLimitedUntil <= now) {
+      if (!batch.length) {
         for (let index = 0; index < deferred.length && batch.length < offerBatchSize;) {
           if (deferred[index].resumeAt > now) index++;
           else batch.push(deferred.splice(index, 1)[0]);
@@ -459,10 +459,8 @@ export function createBuyCards(options: Options) {
       }
       if (!batch.length) {
         const next = Math.min(...deferred.map(candidate => candidate.resumeAt));
-        const firstStore = deferred[0].stores?.[0];
-        const retailer = next >= rateLimitedUntil && deferred.every(candidate =>
-          candidate.stores?.length === 1 && candidate.stores[0] === firstStore) ? firstStore : undefined;
-        await waitUntil(Math.max(rateLimitedUntil, next), retailer);
+        const first = deferred.find(candidate => candidate.resumeAt === next)!;
+        await waitUntil(next, first.retailer);
         continue;
       }
       report(0);
@@ -472,17 +470,14 @@ export function createBuyCards(options: Options) {
       batch.forEach((item, index) => {
         const result = results[index];
         const unavailable = item.unavailable || !result || result.unavailableStores.length > 0;
-        if (result?.retryAfter) {
-          rateLimitedUntil = Math.max(rateLimitedUntil, finished + result.retryAfter * 1_000);
-          deferred.push({ ...item, resumeAt: rateLimitedUntil, unavailable });
-          return;
-        }
-        const delays = result?.storeRetryAfter ?? {};
-        const waiting = item.stores.filter(shop => delays[shop] > 0);
-        if (waiting.length) {
-          const seconds = Math.min(...waiting.map(shop => delays[shop]));
-          deferred.push({ ...item, stores: waiting, resumeAt: finished + seconds * 1_000, unavailable });
-          return;
+        if (result) {
+          const waiting = item.stores.filter(shop => offerRetryDelay(result, shop) > 0);
+          if (waiting.length) {
+            const seconds = Math.min(...waiting.map(shop => offerRetryDelay(result, shop)));
+            const retailer = waiting.find(shop => result.storeRetryAfter?.[shop] === seconds && offerRetryDelay(result, shop) === seconds);
+            deferred.push({ ...item, stores: waiting, resumeAt: finished + seconds * 1_000, retailer, unavailable });
+            return;
+          }
         }
         if (unavailable) lookup.unavailable++;
         lookup.keys.delete(item.key);
@@ -703,8 +698,9 @@ export function createBuyCards(options: Options) {
       const data = await quotes.read(target);
       return data && offersForStores(data, stores);
     },
-    checkOffers(target: PricingTarget, lookup: { force?: boolean; signal?: AbortSignal } = {}) {
-      return quotes.check(target, { ...lookup, stores: options.enabledStores() ?? [] });
+    checkOffers(target: PricingTarget, lookup: { force?: boolean; signal?: AbortSignal; stores?: readonly BuyingStore[] } = {}) {
+      const enabled = options.enabledStores() ?? [];
+      return quotes.check(target, { ...lookup, stores: lookup.stores?.filter(store => enabled.includes(store)) ?? enabled });
     },
     retailersChanged() {
       cancelChecks();

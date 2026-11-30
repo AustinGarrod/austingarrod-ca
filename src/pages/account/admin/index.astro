@@ -1,6 +1,7 @@
 ---
 import { ArrowLeft, ArrowRight, BookOpen, Download, MapPin, RefreshCw, ShieldCheck, Swords } from "@lucide/astro";
 import BaseLayout from "@layouts/BaseLayout.astro";
+import AdminRetailerHistory from "../../../components/AdminRetailerHistory.astro";
 import { accountHref } from "../../../../packages/accounts/client";
 import "@styles/utility-admin.css";
 
@@ -98,6 +99,15 @@ const signIn = accountHref("/account/admin/");
           <div><dt>Cardmarket · legacy</dt><dd id="admin-pricing-cardmarket"></dd></div>
         </dl>
       </section>
+      <AdminRetailerHistory />
+      <section class="admin-panel">
+        <details id="admin-retailer-directory">
+          <summary id="admin-retailer-directory-title">Pokémon retailer directory</summary>
+          <p id="admin-retailer-directory-status" role="status"></p>
+          <button id="admin-retailer-directory-retry" class="button secondary" type="button" hidden>Retry directory</button>
+          <div id="admin-retailer-directory-content"></div>
+        </details>
+      </section>
     </div>
 
     <div class="admin-view" id="admin-detail" hidden>
@@ -135,6 +145,9 @@ const signIn = accountHref("/account/admin/");
         </section>
         <section class="admin-panel" id="admin-stock-alerts" aria-labelledby="admin-stock-alerts-heading" hidden>
           <div class="admin-section-heading"><h2 id="admin-stock-alerts-heading">Binder stock alerts</h2></div>
+          <div id="admin-stock-selection"></div>
+          <h3>Store subscriptions</h3>
+          <p id="admin-stock-empty">No alert stores configured.</p>
           <ul class="admin-records admin-alerts" id="admin-stock-alert-list"></ul>
         </section>
         <section class="admin-panel" aria-labelledby="admin-recovery-heading">

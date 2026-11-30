@@ -6,7 +6,7 @@ require_once __DIR__.'/_master-sets.php';
 const ACCOUNTS_SYSTEMS = ['achievement', 'craft', 'material', 'quest', 'village', 'enemy', 'divinity'];
 // Collection migration manifests exclude optional settings documents.
 const ACCOUNTS_DOCUMENT_LIMITS = [
-    'pokedex-binder' => ['binder' => 65536, 'master-sets' => 4194304, 'preferences' => 2048],
+    'pokedex-binder' => ['binder' => 65536, 'master-sets' => 4194304, 'preferences' => 16384],
     'idle-slayer-companion' => ['progress' => 4194304, 'intentions' => 65536, 'checkpoints' => 4194304, 'comparison' => 4096],
     'radius-map' => ['measurements' => 4194304],
 ];
