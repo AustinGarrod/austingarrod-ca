@@ -36,7 +36,7 @@ Authenticated checks follow Shopify's per-retailer `Retry-After` responses with 
 
 Buy Cards checks missing printings in the selected binder scope against the account's recommended, all, or custom list. Price details can expand a single printing to all stores. Recently checked printings on the visible Buy Cards page refresh after expiry while the tab is visible.
 
-Browser batches use sequential groups of up to three by default. The batch endpoint also accepts `application/x-ndjson` and flushes one result per printing. Set `PUBLIC_BINDER_OFFER_STREAMING=true` at build time after confirming a result arrives through the public HTTPS connection while later printings are still running. The browser uses ordinary JSON if the endpoint returns it.
+Browser batches request `application/x-ndjson` and show each printing as it arrives. After a hosting change, verify through public HTTPS that an early result arrives while later printings are still running. If the host buffers responses, build with `PUBLIC_BINDER_OFFER_STREAMING=false` to use sequential JSON batches of up to three. Browsers also use JSON when the endpoint returns it.
 
 ## Private retailer history
 

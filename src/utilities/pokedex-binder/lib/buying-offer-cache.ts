@@ -30,8 +30,7 @@ const emptyOffers = (): RetailOffers => ({ offers: [], unavailableStores: [] });
 const storeName = "checks";
 const interestStore = "checkedPrintings";
 const interestLifetime = 60 * 60_000;
-// HostPapa currently buffers NDJSON. Enable only after HTTPS readback delivers results incrementally.
-const progressiveBatches = import.meta.env.PUBLIC_BINDER_OFFER_STREAMING === "true";
+const progressiveBatches = import.meta.env.PUBLIC_BINDER_OFFER_STREAMING !== "false";
 
 function storeChecks(results: RetailOffers, now: number): StoreCheck[] {
   const offers = freshOffers(results.offers, now, results.expiresAt);
