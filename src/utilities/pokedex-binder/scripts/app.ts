@@ -9,7 +9,7 @@ import { type BinderSnapshot } from "../lib/sync";
 import { combineMigrationSources, createUnifiedBinderController, type BinderAccountState, type MigrationPreview } from "../lib/accounts";
 import { accountHref, binderSettingsPath, peekSession, signOut } from "../../../../packages/accounts/client";
 import { mountAccountReminder } from "../../../../packages/accounts/reminder";
-import { createRetailerPreferences, enabledRetailers } from "../lib/retailer-preferences";
+import { createRetailerPreferences, enabledRetailers, retailerMode, type RetailerMode } from "../lib/retailer-preferences";
 import type { BuyingStore } from "../lib/buying-offers";
 import { retailerSettingsForm } from "./retailer-settings";
 import { filterChecklist, setLabel, type ChecklistSort } from "../lib/checklist";
@@ -160,13 +160,16 @@ async function initialize() {
     sync: (id, binder) => binder === "national" ? controller.syncedBinderRevision(id) : master.syncedBinderRevision(id, binder),
   });
   let allowedStores: readonly BuyingStore[] | undefined;
+  let lookupMode: RetailerMode | undefined;
   let preferencesReady = false;
   const preferences = createRetailerPreferences(settings => {
     updateRetailerForm(settings);
     const next = settings.value ? enabledRetailers(settings.value) : undefined;
-    if (JSON.stringify(next) === JSON.stringify(allowedStores)) return;
+    const mode = settings.value && retailerMode(settings.value);
+    if (mode === lookupMode && JSON.stringify(next) === JSON.stringify(allowedStores)) return;
     allowedStores = next;
-    dashboard.retailersChanged();
+    lookupMode = mode;
+    dashboard.retailersChanged(mode);
     pricing.retailersChanged();
   });
   const updateRetailerForm = retailerSettingsForm(preferences.save, preferences.sync);

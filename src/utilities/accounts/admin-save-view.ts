@@ -5,7 +5,7 @@ import type { Catalog, Profile } from "../../../apps/idle-slayer-companion/src/d
 import { binderCards, binderSetIds, setCardKey } from "../pokedex-binder/lib/binder-catalog";
 import { binderSectionLayout, extraSectionId, setSlots, type MasterState, type SetBinder, type SetCard, type SetSummary } from "../pokedex-binder/lib/master";
 import { cardStatus, cardStatusLabel, nationalEnabled, normalizeSearch, record, validateState, type BinderSettings, type Species } from "../pokedex-binder/lib/model";
-import { buyingStores } from "../pokedex-binder/lib/buying-offers";
+import { buyingStores, recommendedStores } from "../pokedex-binder/lib/buying-offers";
 import { readMeasurementsDocument } from "../radius-map/lib/account-measurements";
 import { facts, item, savePanel, saveTable, type SaveRow } from "./admin-save-table";
 
@@ -188,11 +188,13 @@ async function master(state: MasterState, context: ViewerContext): Promise<HTMLE
   return [list, drilldown];
 }
 
-export function retailerFields(mode: "all" | "selected", stores: string[]) {
+export function retailerFields(mode: "all" | "selected" | "recommended", stores: string[], isDefault = false) {
   const known = stores.filter(store => buyingStores.some(name => name === store));
   const retired = stores.filter(store => !known.includes(store));
-  return facts([["Lookup mode", mode === "all" ? "All retailers" : "Selected retailers"],
-    ["Retailers used for lookups", mode === "all" ? "All supported retailers" : known.join(", ") || "None selected"],
+  const label = { all: "All retailers", selected: "Selected retailers", recommended: "Recommended retailers" }[mode];
+  const effective = mode === "recommended" ? recommendedStores : mode === "all" ? buyingStores : known;
+  return facts([["Lookup mode", isDefault ? "Account default · " + label : label],
+    ["Retailers used for lookups", effective.join(", ") || "None selected"],
     ...(retired.length ? [["Retired retailers in this save", retired.join(", ")] as const] : [])]);
 }
 
@@ -279,7 +281,7 @@ export async function savedDataView(save: SavedVersion, json: string, context: V
     if (save.document === "master-sets" && Array.isArray(value.binders)) return master(value as unknown as MasterState, context);
     if (save.document === "preferences" && (value.mode === "all" || value.mode === "selected") &&
       Array.isArray(value.stores) && value.stores.every(store => typeof store === "string")) {
-      return [savePanel("Retailer lookup settings", retailerFields(value.mode, value.stores))];
+      return [savePanel("Retailer lookup settings", retailerFields(value.preset === "recommended" ? value.preset : value.mode, value.stores))];
     }
   }
   if (save.app === "radius-map" && save.document === "measurements" && value.version === 1) {

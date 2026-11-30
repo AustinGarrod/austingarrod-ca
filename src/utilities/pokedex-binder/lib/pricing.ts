@@ -146,10 +146,44 @@ export function pricingRequest<T>(endpoint: "market" | "offers", query: Record<s
 }
 
 export async function batchRetailOffers(targets: readonly { set: string; number: string; variant: string; stores?: readonly string[] }[],
-  signal: AbortSignal) {
-  const { results } = await requestPrices<{ results: RetailOffers[] }>("offers.php", signal, JSON.stringify({ targets }));
-  if (!Array.isArray(results) || results.length !== targets.length) throw new Error("Pricing returned an incomplete batch.");
-  return results;
+  signal: AbortSignal, stream: boolean, deliver: (index: number, result: RetailOffers) => Promise<void>): Promise<"json" | "stream"> {
+  const response = await fetch(api + "offers.php", {
+    method: "POST", credentials: "omit", signal, body: JSON.stringify({ targets }),
+    headers: { Accept: stream ? "application/x-ndjson, application/json" : "application/json", "Content-Type": "application/json" },
+  });
+  if (!response.ok) throw new Error("Pricing is temporarily unavailable.");
+  if (!response.headers.get("Content-Type")?.startsWith("application/x-ndjson")) {
+    const { results } = await response.json() as { results: RetailOffers[] };
+    if (!Array.isArray(results) || results.length !== targets.length) throw new Error("Pricing returned an incomplete batch.");
+    for (const [index, result] of results.entries()) await deliver(index, result);
+    return "json";
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("Pricing returned an unreadable stream.");
+  const decoder = new TextDecoder(), received = new Set<number>();
+  let remainder = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error("Pricing stream ended before completion.");
+      remainder += decoder.decode(value, { stream: true });
+      const lines = remainder.split("\n");
+      remainder = lines.pop()!;
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (event.type === "done" && received.size === targets.length) return "stream";
+        if (event.type !== "result" || !Number.isInteger(event.index) || event.index < 0 || event.index >= targets.length
+          || received.has(event.index) || !Array.isArray(event.result?.offers) || !Array.isArray(event.result?.unavailableStores)) {
+          throw new Error("Pricing returned an invalid stream event.");
+        }
+        received.add(event.index);
+        await deliver(event.index, event.result);
+      }
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
 }
 
 const requests = new Map<string, { deadline: number; prices: Promise<MarketSet> }>();

@@ -37,7 +37,7 @@ interface AccountDetails {
   stockAlerts: StockAlert[];
   stockAlertSelection: { mode: "all" | "selected"; saved: boolean; cards: BinderStockCard[] } | null;
   binderShares: BinderShare[] | null;
-  retailerPreferences: { mode: "all" | "selected"; stores: string[] } | null;
+  retailerPreferences: { mode: "all" | "selected"; stores: string[]; preset?: "recommended" } | null;
   saves: Array<SavedVersion & { clients: number }>;
   recoveryCount: number;
 }
@@ -384,8 +384,8 @@ function renderBinderSettings(result: AccountDetails): void {
   const preferences = result.retailerPreferences;
   const retailer = element("retailers");
   retailer.replaceChildren(item("h3", "Retailer lookup settings"));
-  retailer.append(preferences ? retailerFields(preferences.mode, preferences.stores)
-    : item("p", "Account default · All supported retailers"));
+  retailer.append(preferences ? retailerFields(preferences.preset ?? preferences.mode, preferences.stores)
+    : retailerFields("recommended", [], true));
   const shares = element("shares");
   for (const share of binderShares ?? []) {
     const row = item("li");

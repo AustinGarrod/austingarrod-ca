@@ -124,9 +124,11 @@ function accounts_validate(string $app, string $document, mixed $version, mixed 
     }
 
     if ($app === 'pokedex-binder' && $document === 'preferences') {
-        if (!accounts_fields($state, ['schemaVersion', 'mode', 'stores']) || $state->schemaVersion !== 1
+        if (!accounts_fields($state, ['schemaVersion', 'mode', 'stores'], ['preset']) || $state->schemaVersion !== 1
             || !in_array($state->mode, ['all', 'selected'], true) || !is_array($state->stores)
-            || ($state->mode === 'all' && $state->stores !== [])) {
+            || ($state->mode === 'all' && $state->stores !== [])
+            || (property_exists($state, 'preset') && ($state->preset !== 'recommended'
+                || $state->mode !== 'selected' || !$state->stores))) {
             accounts_invalid();
         }
         $registry = json_decode(file_get_contents($webroot.'/utilities/pokemon-binder/retailers.json'), true, 16, JSON_THROW_ON_ERROR);

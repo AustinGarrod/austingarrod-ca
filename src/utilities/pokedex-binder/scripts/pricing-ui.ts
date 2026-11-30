@@ -1,5 +1,5 @@
 import type { SetCard, SetSummary } from "../lib/master";
-import { isCrossBorder, matchesByStore, offerRetryDelay, type BuyingStore } from "../lib/buying-offers";
+import { buyingStores, isCrossBorder, matchesByStore, offerRetryDelay, type BuyingStore } from "../lib/buying-offers";
 import { catalogArtwork } from "../lib/catalog-search";
 import {
   cad, calendarDate, freshOffers, marketPrices, offerLifetime, pricingRequest, type PriceHistory,
@@ -10,8 +10,8 @@ import { createPriceChart } from "./price-chart";
 
 interface Options {
   collection(): { sets: readonly SetSummary[]; cards(setId: string): Promise<SetCard[]> };
-  readOffers(target: PricingTarget): Promise<RetailOffers | undefined>;
-  checkOffers(target: PricingTarget, options?: { force?: boolean; signal?: AbortSignal; stores?: readonly BuyingStore[] }): Promise<RetailOffers>;
+  readOffers(target: PricingTarget, expanded?: boolean): Promise<RetailOffers | undefined>;
+  checkOffers(target: PricingTarget, options?: { force?: boolean; signal?: AbortSignal; stores?: readonly BuyingStore[]; expanded?: boolean }): Promise<RetailOffers>;
   enabledStores(): readonly BuyingStore[] | undefined;
   onBuyingClose(): void;
 }
@@ -35,6 +35,7 @@ export function createPricingUI(options: Options) {
     node<HTMLInputElement>("card-market-point"), node<HTMLOutputElement>("card-market-point-value"));
   const retailerList = node("card-retail-offers"), retailerStatus = node("card-retail-status");
   const refreshOffers = button("card-retail-refresh");
+  const expandOffers = button("card-retail-expand");
   const retailerSettings = node("card-retail-settings");
   let target: PricingTarget | undefined, candidates: SetCard["variants"] = [];
   let cardVersion = 0, historyVersion = 0, retailVersion = 0;
@@ -42,6 +43,7 @@ export function createPricingUI(options: Options) {
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let redrawOffers: (() => void) | undefined;
   let resumeRetry: (() => void) | undefined;
+  let expanded = false;
   function resumeOffers() {
     if (document.hidden) return;
     redrawOffers?.();
@@ -65,6 +67,7 @@ export function createPricingUI(options: Options) {
     resumeRetry = undefined;
     retailRequest?.abort();
     retailRequest = undefined;
+    retailerStatus.classList.remove("dex-checking");
   }
 
   function endPrinting() {
@@ -72,6 +75,7 @@ export function createPricingUI(options: Options) {
     cardVersion++;
     historyRequest?.abort();
     cancelOffers();
+    expanded = false;
     target = undefined;
     candidates = [];
   }
@@ -133,21 +137,26 @@ export function createPricingUI(options: Options) {
   }
 
   async function loadOffers(refresh = false, retryStores?: readonly BuyingStore[]) {
+    redrawOffers?.();
     cancelOffers();
     const enabled = options.enabledStores();
     retailerSettings.hidden = !!enabled?.length;
     refreshOffers.disabled = true;
+    const extra = enabled?.length ? buyingStores.length - enabled.length : 0;
+    expandOffers.hidden = expanded || !extra;
+    expandOffers.disabled = true;
+    expandOffers.textContent = `Search ${extra} more ${extra === 1 ? "store" : "stores"}`;
     if (!enabled?.length) {
       retailerList.replaceChildren();
       retailerStatus.textContent = enabled ? "Retailer checks are off." : "Retailer choices are loading or unavailable.";
       return;
     }
-    const stores = enabled;
+    const stores = expanded ? buyingStores : enabled;
     const controller = new AbortController();
     retailRequest = controller;
     const version = cardVersion, ticket = retailVersion;
     const current = () => active(version) && ticket === retailVersion;
-    retailerList.replaceChildren();
+    retailerStatus.classList.add("dex-checking");
     retailerStatus.textContent = "Checking stores…";
     try {
       const printing = target!;
@@ -185,15 +194,16 @@ export function createPricingUI(options: Options) {
         const next = Math.min(...expirations);
         if (Number.isFinite(next)) timer = setTimeout(() => show(data, checking), Math.max(20, next - now));
       }
-      const previous = await options.readOffers(printing);
+      const previous = await options.readOffers(printing, expanded);
       if (!current()) return;
       const needsCheck = refresh || !previous || stores.some(store =>
         !previous.checkedStores?.[store] && !previous.unavailableStores.includes(store));
       if (previous) show(previous, needsCheck);
+      else retailerList.replaceChildren();
       if (needsCheck) {
-        const result = await options.checkOffers(printing, { force: true, signal: controller.signal, stores: retryStores });
+        const result = await options.checkOffers(printing, { force: true, signal: controller.signal, stores: retryStores, expanded });
         if (!current()) return;
-        const combined = retryStores ? await options.readOffers(printing) : undefined;
+        const combined = retryStores ? await options.readOffers(printing, expanded) : undefined;
         if (!current()) return;
         show(combined ? { ...combined, retryAfter: result.retryAfter, storeRetryAfter: result.storeRetryAfter } : result, false);
         const waiting = (retryStores ?? stores).filter(store => offerRetryDelay(result, store) > 0);
@@ -210,7 +220,10 @@ export function createPricingUI(options: Options) {
       if (current()) retailerStatus.textContent = "Store offers are temporarily unavailable. Try refreshing.";
     } finally {
       if (retailRequest === controller) retailRequest = undefined;
-      if (current()) refreshOffers.disabled = false;
+      if (current()) {
+        retailerStatus.classList.remove("dex-checking");
+        refreshOffers.disabled = expandOffers.disabled = false;
+      }
     }
   }
 
@@ -218,6 +231,8 @@ export function createPricingUI(options: Options) {
     const version = ++cardVersion;
     historyRequest?.abort();
     cancelOffers();
+    expanded = false;
+    retailerList.replaceChildren();
     node("card-pricing-finish").textContent = target?.finish ?? "";
     node("card-pricing-exact").hidden = !exact();
     if (!exact()) return;
@@ -323,6 +338,13 @@ export function createPricingUI(options: Options) {
   });
   range.addEventListener("change", () => { if (historyPanel.open && exact()) void loadHistory(); });
   refreshOffers.addEventListener("click", () => { if (exact()) void loadOffers(true); });
+  expandOffers.addEventListener("click", () => {
+    if (!exact() || expanded || !options.enabledStores()?.length) return;
+    expanded = true;
+    retailerStatus.tabIndex = -1;
+    retailerStatus.focus({ preventScroll: true });
+    void loadOffers(true);
+  });
   prices.addEventListener("close", () => {
     if (!prices.open && presentation === "dialog") endPrinting();
   });
@@ -336,7 +358,14 @@ export function createPricingUI(options: Options) {
     openPrinting: (printing: PricingTarget) => presentPrinting(printing, "dialog"),
     openBuyingPrinting: (printing: PricingTarget) => presentPrinting(printing, "inline"),
     closeBuyingPrinting,
-    retailersChanged() { if (exact() && active(cardVersion)) void loadOffers(); },
+    retailersChanged() {
+      expanded = false;
+      if (exact() && active(cardVersion)) {
+        cancelOffers();
+        retailerList.replaceChildren();
+        void loadOffers();
+      }
+    },
     scopeChanged() {
       if (presentation === "inline") closeBuyingPrinting();
       else endPrinting();

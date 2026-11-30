@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { chromium, expect } from "@playwright/test";
 import retailers from "../public/utilities/pokemon-binder/retailers.json" with { type: "json" };
 import { testFullBuyCards } from "./test-pokedex-buying-bulk.mjs";
+import { testBuyingProgress } from "./test-pokedex-buying-progress.mjs";
 import { binderAction, newSetBinder, openSettings, returnToBinders } from "./test-pokedex-helpers.mjs";
 
 const origin = process.env.POKEDEX_PRICING_ORIGIN || "http://127.0.0.1:4321";
@@ -22,6 +23,7 @@ const historyPoints = cents => cents ? [
   { date: "2026-11-19", cents: cents - 1 }, { date: "2026-11-21", cents: cents + 7 }, { date, cents },
 ] : [];
 const stores = Object.keys(retailers);
+const recommended = stores.filter(store => retailers[store].recommended);
 const screenshotDir = process.env.POKEDEX_PRICING_SCREENSHOTS;
 if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
 const account = { id: "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", email: "buying@example.test" };
@@ -101,14 +103,18 @@ try {
       if (url.pathname.endsWith("/offers.php")) {
         const target = Object.fromEntries(url.searchParams);
         offers.push({ method: route.request().method(), ...target });
+        const requested = target.stores?.split(",") ?? stores;
         if (deferStore) {
           const checkedAt = await page.evaluate(() => new Date().toISOString());
-          const names = target.stores?.split(",") ?? stores.filter(store => store !== "Deck Out Gaming");
+          const deferred = requested.length > 1 && requested.includes("Deck Out Gaming");
+          const names = deferred ? requested.filter(store => store !== "Deck Out Gaming") : requested;
           return route.fulfill({ json: { offers: [], unavailableStores: [],
             checkedStores: Object.fromEntries(names.map(store => [store, checkedAt])),
-            ...(!target.stores ? { storeRetryAfter: { "Deck Out Gaming": 2 } } : {}) } });
+            ...(deferred ? { storeRetryAfter: { "Deck Out Gaming": 2 } } : {}) } });
         }
-        return route.fulfill({ json: retailerFixture(target.number, target.variant, Date.now(), 250) });
+        const fixture = retailerFixture(target.number, target.variant, Date.now(), 250);
+        return route.fulfill({ json: { ...fixture, offers: fixture.offers.filter(offer => requested.includes(offer.store)),
+          checkedStores: Object.fromEntries(Object.entries(fixture.checkedStores).filter(([store]) => requested.includes(store))) } });
       }
       return route.continue();
     });
@@ -120,6 +126,7 @@ try {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://austingarrod.ca" + buyingPath);
     await expect(page.locator("#buy-cards-open")).toHaveAttribute("href", buyingPath);
     await expect(page.locator("#buy-cards-open")).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#buy-cards-store-status")).toContainText("8 recommended stores");
     const setup = buying.getByRole("link", { name: "Go to Binders" });
     await expect(setup).toBeVisible();
     await expect(buying.locator("#buy-cards-check")).toBeDisabled();
@@ -146,7 +153,7 @@ try {
     await expect(inlineDetails.getByRole("heading", { name: "Venusaur ex" })).toBeFocused();
     await expect(inlineDetails.locator("#card-market-current")).toHaveText("$9.99 CAD");
     await expect(inlineDetails.locator("#card-retail-offers")).toContainText("$24.97 CAD");
-    assert.deepEqual(offers, [{ method: "GET", set: "sv03.5", number: "003", variant: "holo" }]);
+    assert.deepEqual(offers, [{ method: "GET", set: "sv03.5", number: "003", variant: "holo", stores: recommended.join(",") }]);
     await expect(page.locator("dialog[open]")).toHaveCount(0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
     await inlineDetails.locator("#card-pricing-back").click();
@@ -158,6 +165,13 @@ try {
     await refresh.click();
     await expect(refresh).toBeEnabled();
     assert.equal(offers.length, 1, "A repeat catalog lookup should reuse fresh retailer checks.");
+    await inlineDetails.getByRole("button", { name: "Search 94 more stores" }).click();
+    await expect(inlineDetails.locator("#card-retail-status")).toContainText(`${stores.length} of ${stores.length} stores checked`);
+    assert.deepEqual(offers[1].stores.split(","), stores.filter(store => !recommended.includes(store)));
+    await inlineDetails.locator("#card-pricing-back").click();
+    await printing.click();
+    await expect(inlineDetails.getByRole("button", { name: "Search 94 more stores" })).toBeEnabled();
+    await expect(inlineDetails.locator("#card-retail-status")).toContainText("8 of 8 stores checked");
     await page.clock.install();
     await page.clock.fastForward(600_001);
     await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
@@ -169,7 +183,7 @@ try {
     await page.clock.fastForward(2_001);
     const beforeResume = offers.length;
     await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event("visibilitychange")); });
-    await expect(inlineDetails.locator("#card-retail-status")).toContainText(`${stores.length} of ${stores.length} stores checked`);
+    await expect(inlineDetails.locator("#card-retail-status")).toContainText("8 of 8 stores checked");
     assert.deepEqual(offers.slice(beforeResume).map(item => item.stores), ["Deck Out Gaming"]);
     await inlineDetails.locator("#card-pricing-back").click();
 
@@ -289,6 +303,10 @@ try {
     });
     await page.goto(binderUrl);
     await expect(page.locator("#binder-onboarding")).toBeVisible();
+    await openSettings(page);
+    await page.locator('[name="retailer-mode"][value="all"]').check();
+    await page.locator("#retailer-settings-save").click();
+    await returnToBinders(page);
     await binderAction(page, "#catalog-search-open");
     await page.locator("#catalog-search-query").fill("Bulbasaur 001/165");
     await page.locator("#catalog-search-set").selectOption("sv03.5");
@@ -646,6 +664,8 @@ try {
 
       await bindersTab.click();
       user = account;
+      documents.set("preferences", { app: "pokedex-binder", document: "preferences", schemaVersion: 1,
+        revision: 1, acknowledgedSequence: 0, state: { schemaVersion: 1, mode: "all", stores: [] } });
       await notifySessionChange(page);
       await openSettings(page);
       await page.locator("#binder-account-review").click();
@@ -783,4 +803,5 @@ try {
     console.log(`Passed ${width}px card search, pricing, and purchasing dashboard navigation, filters, lookups, and expiry.`);
   }
   await testFullBuyCards(browser, origin);
+  await testBuyingProgress(browser, origin);
 } finally { await browser.close(); }

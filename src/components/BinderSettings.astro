@@ -1,7 +1,7 @@
 ---
 import { Download } from "@lucide/astro";
 import { accountHref, binderSettingsPath, binderStockAlertsPath } from "../../packages/accounts/client";
-import { buyingStores, isCrossBorder } from "../utilities/pokedex-binder/lib/buying-offers";
+import { buyingStores, isCrossBorder, recommendedStores } from "../utilities/pokedex-binder/lib/buying-offers";
 import "../styles/pokedex-settings.css";
 
 interface Props { active: boolean }
@@ -17,7 +17,8 @@ const { active } = Astro.props;
       <form id="retailer-settings-form">
         <fieldset id="retailer-settings-controls" disabled>
           <legend class="sr-only">Store selection</legend>
-          <label class="dex-settings-choice"><input type="radio" name="retailer-mode" value="all" checked /> All supported stores</label>
+          <label class="dex-settings-choice"><input type="radio" name="retailer-mode" value="recommended" checked /> Recommended stores ({recommendedStores.length})</label>
+          <label class="dex-settings-choice"><input type="radio" name="retailer-mode" value="all" /> All stores ({buyingStores.length})</label>
           <label class="dex-settings-choice"><input type="radio" name="retailer-mode" value="selected" /> Choose stores</label>
           <fieldset id="retailer-settings-stores" class="dex-settings-stores" hidden disabled>
             <legend class="sr-only">Stores to check</legend>
@@ -27,7 +28,7 @@ const { active } = Astro.props;
             <p id="retailer-settings-empty" class="dex-help" hidden>No matching stores.</p>
             {buyingStores.map(store => <label class="dex-settings-choice">
               <input type="checkbox" name="retailer" value={store} />
-              <span>{store}{isCrossBorder(store) && <small>Cross-border</small>}</span>
+              <span>{store}{recommendedStores.includes(store) && <small>Recommended</small>}{isCrossBorder(store) && <small>Cross-border</small>}</span>
             </label>)}
           </fieldset>
         </fieldset>

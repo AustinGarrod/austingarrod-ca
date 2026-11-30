@@ -7,6 +7,7 @@ interface Store {
   country: string;
   provider?: string;
   history?: string;
+  recommended?: boolean;
 }
 interface Lead {
   name: string;
@@ -60,7 +61,7 @@ function renderDirectory(container: HTMLElement, data: Directory) {
     heading.tabIndex = -1;
     const entries: Array<[string, string]> = [["Country", store?.country ?? lead!.country]];
     if (store) entries.push(["Storefront", store.host], ["Accepted hosts", store.hosts.join(", ")],
-      ["Platform", provider(store)], ["Archive policy", retention(store)]);
+      ["Platform", provider(store)], ["Archive policy", retention(store)], ["Default lookup", store.recommended ? "Recommended" : "Available"]);
     if (lead) entries.push(["Qualification", labels[lead.status]], ["Checked on", discovery.checkedOn], ["Outcome", lead.reason]);
     if (lead?.snapcasterName) entries.push(["Snapcaster entry", lead.snapcasterName]);
     if (lead?.sample) entries.push(["Sample printing", `${lead.sample.set} #${lead.sample.number} · ${lead.sample.variant}`],
@@ -77,13 +78,13 @@ function renderDirectory(container: HTMLElement, data: Directory) {
     details.replaceChildren();
     const live = choice.value === "live";
     const rows = live
-      ? Object.entries(retailers).map(([name, store]) => ({ cells: [name, store.host, store.country, retention(store)],
+      ? Object.entries(retailers).map(([name, store]) => ({ cells: [name, store.host, store.country, retention(store), store.recommended ? "Recommended" : "Available"],
           group: provider(store), action: { label: "Inspect " + name,
             open: () => inspect(name, store, byLead.get(hostKey(store.host))) } }))
       : discovery.candidates.map(lead => ({ cells: [lead.name, lead.host, lead.country, lead.reason], group: labels[lead.status],
           action: { label: "Inspect " + lead.name, open: () => inspect(lead.name, byHost.get(hostKey(lead.host)), lead) } }));
     table.replaceChildren(saveTable({ title: live ? "Live retailers" : "Store discovery", search: "Search retailers",
-      columns: ["Retailer", "Host", "Country", live ? "Archive policy" : "Outcome"], rows,
+      columns: ["Retailer", "Host", "Country", ...(live ? ["Archive policy", "Default lookup"] : ["Outcome"])], rows,
       filter: { label: live ? "Platform" : "Qualification", choices: [...new Set(rows.map(row => row.group))].sort() },
       empty: "No stores are listed." }));
   }

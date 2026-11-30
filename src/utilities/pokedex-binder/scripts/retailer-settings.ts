@@ -1,4 +1,4 @@
-import { enabledRetailers, retailerChoices, type RetailerPreferences, type RetailerSettings } from "../lib/retailer-preferences";
+import { enabledRetailers, retailerChoices, retailerMode, type RetailerMode, type RetailerPreferences, type RetailerSettings } from "../lib/retailer-preferences";
 import { normalizeSearch } from "../lib/model";
 
 export function retailerSettingsForm(saveChoices: (value: RetailerPreferences) => Promise<void>, syncChoices: () => Promise<void>) {
@@ -17,13 +17,12 @@ export function retailerSettingsForm(saveChoices: (value: RetailerPreferences) =
   let state: RetailerSettings = { scope: undefined, status: "loading" };
   let edited = false, busy = false;
 
-  function draft() {
-    return retailerChoices(modes[1].checked ? "selected" : "all", shops.filter(shop => shop.checked).map(shop => shop.value));
-  }
+  const choice = () => (modes.find(mode => mode.checked)?.value ?? "recommended") as RetailerMode;
+  const draft = () => retailerChoices(choice(), shops.filter(shop => shop.checked).map(shop => shop.value));
 
   function refreshControls() {
     fields.disabled = busy || !state.value;
-    stores.hidden = stores.disabled = !modes[1].checked;
+    stores.hidden = stores.disabled = choice() !== "selected";
     save.disabled = fields.disabled;
     save.textContent = state.draft ? "Save my choices" : "Save retailer choices";
     copy.hidden = !state.guest;
@@ -73,7 +72,7 @@ export function retailerSettingsForm(saveChoices: (value: RetailerPreferences) =
     if (next.scope !== state.scope || JSON.stringify(value) === JSON.stringify(draft())) edited = false;
     state = next;
     if (!edited && value) {
-      for (const mode of modes) mode.checked = mode.value === value.mode;
+      for (const mode of modes) mode.checked = mode.value === retailerMode(value);
       const enabled = enabledRetailers(value);
       for (const shop of shops) shop.checked = enabled.some(store => store === shop.value);
     }

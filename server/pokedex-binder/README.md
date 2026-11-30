@@ -34,7 +34,9 @@ Set up a Catalog API identity in Shopify Dev Dashboard under **Agents**. Provisi
 
 Authenticated checks follow Shopify's per-retailer `Retry-After` responses with a shared cooldown across PHP workers. Buy Cards keeps checking available retailers, retains fresh quotes, and retries only the deferred stores. Unauthenticated fallback has a shared rolling limit of 24 uncached printings per minute. The response uses `retryAfter` for that shared wait and `storeRetryAfter` for retailer-specific waits. An optional `stores` query limits a retry to named supported stores.
 
-Buy Cards can check all supported missing printings in the selected binder scope. Recently checked printings on the visible Buy Cards page refresh after expiry while the tab is visible.
+Buy Cards checks missing printings in the selected binder scope against the account's recommended, all, or custom list. Price details can expand a single printing to all stores. Recently checked printings on the visible Buy Cards page refresh after expiry while the tab is visible.
+
+Browser batches use sequential groups of up to three by default. The batch endpoint also accepts `application/x-ndjson` and flushes one result per printing. Set `PUBLIC_BINDER_OFFER_STREAMING=true` at build time after confirming a result arrives through the public HTTPS connection while later printings are still running. The browser uses ordinary JSON if the endpoint returns it.
 
 ## Private retailer history
 

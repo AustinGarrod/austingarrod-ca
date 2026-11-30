@@ -164,8 +164,10 @@ async function testBinderSharing(other) {
   const active = await manage(owner, { ...publishNational, version: 4, documentRevision: 4 });
   assert.equal(active.status, 200);
   assert.match(active.data.token, /^pbs_[a-f0-9]{64}$/);
-  for (const [index, stores] of [['401 Games'], []].entries()) {
-    const alertPreferences = { schemaVersion: 1, mode: 'selected', stores };
+  const recommended = Object.entries(JSON.parse(readFileSync(join(root, 'public/utilities/pokemon-binder/retailers.json'), 'utf8')))
+    .filter(([, store]) => store.recommended).map(([name]) => name);
+  for (const [index, selection] of [{ stores: recommended, preset: 'recommended' }, { stores: ['401 Games'] }, { stores: [] }].entries()) {
+    const alertPreferences = { schemaVersion: 1, mode: 'selected', ...selection };
     assert.equal((await request(owner, 'sync', 'write', {
       ...write(alertPreferences, index, client, index + 1), document: 'preferences',
     })).status, 200);
@@ -419,6 +421,10 @@ try {
   const preferences = { ...write(retailerSetting, 0, randomUUID()), document: 'preferences' };
   for (const stores of [['unknown.example'], ['401 Games', '401 Games']]) {
     assert.equal((await request(a, 'sync', 'write', { ...preferences, state: { ...retailerSetting, stores } })).status, 422);
+  }
+  for (const selection of [{ ...retailerSetting, preset: 'unknown' }, { mode: 'all', stores: [], preset: 'recommended' },
+    { mode: 'selected', stores: [], preset: 'recommended' }]) {
+    assert.equal((await request(a, 'sync', 'write', { ...preferences, state: { schemaVersion: 1, ...selection } })).status, 422);
   }
   assert.equal((await request(a, 'sync', 'migration-stage', { migrationId: randomUUID(), app,
     document: 'preferences', variant: 'selected', schemaVersion: 1, state: retailerSetting, baseRevision: 0 })).status, 422);

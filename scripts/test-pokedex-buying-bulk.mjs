@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
 import retailers from "../public/utilities/pokemon-binder/retailers.json" with { type: "json" };
-import { newSetBinder } from "./test-pokedex-helpers.mjs";
+import { newSetBinder, openSettings, returnToBinders } from "./test-pokedex-helpers.mjs";
 
 const stores = Object.keys(retailers);
 const smallCatalog = new Map(await Promise.all([["sv03.5", 9], ["sv01", 1], ["base1", 12]].map(async ([set, count]) => {
@@ -42,7 +42,8 @@ export async function testFullBuyCards(browser, origin) {
         const requestedFor = lookup => Array.isArray(lookup.stores) ? lookup.stores : lookup.stores?.split(",") ?? stores;
         const sharedLimit = throttle !== "none" && targets.some(lookup => requestedFor(lookup).some(isShopify));
         if (sharedLimit && throttle === "once") throttle = "none";
-        requests.push({ isBatch, size: targets.length, throttled: sharedLimit });
+        const streamed = isBatch && route.request().headers().accept?.includes("application/x-ndjson");
+        requests.push({ isBatch, size: targets.length, throttled: sharedLimit, streamed });
         const results = targets.map(lookup => {
           const requested = requestedFor(lookup);
           const throttled = sharedLimit && requested.some(isShopify);
@@ -61,6 +62,11 @@ export async function testFullBuyCards(browser, origin) {
             ...(Object.keys(delays).length ? { storeRetryAfter: delays } : {}),
           };
         });
+        if (streamed) {
+          const frames = results.map((result, index) => ({ type: "result", index, result }));
+          return route.fulfill({ contentType: "application/x-ndjson",
+            body: [...frames, { type: "done" }].map(frame => JSON.stringify(frame) + "\n").join("") });
+        }
         return route.fulfill({ json: isBatch ? { results } : results[0] });
       }
       if (url.pathname.endsWith("/watches.php") || url.pathname.endsWith("/retail-feed.php")) {
@@ -75,7 +81,7 @@ export async function testFullBuyCards(browser, origin) {
     const buyTab = page.locator("#buy-cards-open"), bindersTab = page.locator("#binders-open");
     const checkAll = buying.locator("#buy-cards-check-all"), stop = buying.locator("#buy-cards-cancel");
     const progress = buying.locator("#buy-cards-progress"), scope = buying.locator("#buy-cards-scope");
-    const countdownStatus = buying.getByRole("timer");
+    const countdownStatus = buying.getByRole("timer", { includeHidden: true });
     const search = buying.locator("#buy-cards-filter"), availability = buying.locator("#buy-cards-availability");
     const finish = buying.locator("#buy-cards-finish");
     const cardFilter = buying.locator("#buy-cards-card-status");
@@ -83,6 +89,10 @@ export async function testFullBuyCards(browser, origin) {
     const editStatus = buying.locator("#buy-cards-edit-status");
 
     await page.goto(origin + "/utilities/pokemon-binder/");
+    await openSettings(page);
+    await page.locator('[name="retailer-mode"][value="all"]').check();
+    await page.locator("#retailer-settings-save").click();
+    await returnToBinders(page);
     for (const [set, name] of [["sv03.5", "Main 151"], ["sv03.5", "Spare 151"], ["sv01", "Other expansion"]]) {
       await newSetBinder(page);
       await page.locator("#master-set").fill(set);
@@ -207,8 +217,10 @@ export async function testFullBuyCards(browser, origin) {
     await expect(checkAll).toBeEnabled();
     const scoped = lookups.slice(scopedStart);
     const deferred = scoped.filter(lookup => lookup.throttled);
-    assert.ok(requests.slice(requestStart).some(request => request.isBatch && request.size === 10),
-      "A full binder should send up to ten printings in one request.");
+    const batches = requests.slice(requestStart).filter(request => request.isBatch);
+    const limit = batches[0]?.streamed ? 10 : 3;
+    assert.ok(batches.every(request => request.size <= limit) && batches.some(request => request.size === limit),
+      `Bulk lookups must use bounded groups of up to ${limit} printings.`);
     assert.equal(requests.slice(requestStart).filter(request => request.throttled).length, 1,
       "The test should exercise resuming one throttled batch.");
     assert.ok(deferred.every(lookup => scoped.some(retry => key(retry) === key(lookup) && retry.checked.some(isShopify))),

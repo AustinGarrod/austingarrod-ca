@@ -3,6 +3,10 @@ import retailers from "../../../../public/utilities/pokemon-binder/retailers.jso
 
 export type BuyingStore = keyof typeof retailers;
 export const buyingStores: readonly BuyingStore[] = Object.keys(retailers) as BuyingStore[];
+export const recommendedStores: readonly BuyingStore[] = buyingStores.filter(store => {
+  const retailer = retailers[store];
+  return "recommended" in retailer && retailer.recommended === true;
+});
 
 export function isShopifyStore(store: BuyingStore): boolean {
   const retailer = retailers[store];

@@ -30,7 +30,8 @@ const emptyOffers = (): RetailOffers => ({ offers: [], unavailableStores: [] });
 const storeName = "checks";
 const interestStore = "checkedPrintings";
 const interestLifetime = 60 * 60_000;
-export const offerBatchSize = 10;
+// HostPapa currently buffers NDJSON. Enable only after HTTPS readback delivers results incrementally.
+const progressiveBatches = import.meta.env.PUBLIC_BINDER_OFFER_STREAMING === "true";
 
 function storeChecks(results: RetailOffers, now: number): StoreCheck[] {
   const offers = freshOffers(results.offers, now, results.expiresAt);
@@ -140,10 +141,12 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
   const snapshots = new Map<string, Snapshot>();
   const deadlines = new Set<number>();
   const refreshes = new Map<string, RefreshInterest>();
-  const pending = new Map<string, { controller: AbortController; signal: AbortSignal; result: Promise<RetailOffers> }>();
+  const pending = new Map<string, { controller: AbortController; signal: AbortSignal; result: Promise<void> }>();
   const storeRetryAt = new Map<BuyingStore, number>();
   let hydration: Promise<void> | undefined;
   let generation = 0, retryAt = 0;
+  let streaming = progressiveBatches && typeof ReadableStream !== "undefined";
+  const batchSize = () => streaming ? 10 : 3;
 
   function snapshot(key: string) {
     let value = snapshots.get(key);
@@ -256,22 +259,19 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
     if (ticket !== generation) throw new DOMException("The binder account changed.", "AbortError");
   }
 
-  async function fetchOffers(plans: LookupPlan[], signal: AbortSignal): Promise<RetailOffers[]> {
+  async function fetchOffers(plans: LookupPlan[], signal: AbortSignal, deliver: (index: number, result: RetailOffers) => Promise<void>) {
     const query = ({ target }: LookupPlan) => ({ set: target.setId, number: target.number, variant: target.variant });
-    try {
-      if (plans.length === 1) {
-        const plan = plans[0];
-        const params: Record<string, string> = query(plan);
-        if (plan.ready.length !== buyingStores.length) params.stores = plan.ready.join(",");
-        return [await pricingRequest<RetailOffers>("offers", params, AbortSignal.any([signal, AbortSignal.timeout(20_000)]))];
-      }
-      return await batchRetailOffers(plans.map(plan => ({
-        ...query(plan), ...(plan.ready.length !== buyingStores.length ? { stores: plan.ready } : {}),
-      })), AbortSignal.any([signal, AbortSignal.timeout(65_000)]));
-    } catch {
-      signal.throwIfAborted();
-      return plans.map(plan => ({ offers: [], unavailableStores: plan.ready }));
+    if (plans.length === 1) {
+      const plan = plans[0];
+      const params: Record<string, string> = query(plan);
+      if (plan.ready.length !== buyingStores.length) params.stores = plan.ready.join(",");
+      await deliver(0, await pricingRequest<RetailOffers>("offers", params, AbortSignal.any([signal, AbortSignal.timeout(20_000)])));
+      return;
     }
+    const format = await batchRetailOffers(plans.map(plan => ({
+      ...query(plan), ...(plan.ready.length !== buyingStores.length ? { stores: plan.ready } : {}),
+    })), AbortSignal.any([signal, AbortSignal.timeout(65_000)]), streaming, deliver);
+    if (format === "json") streaming = false;
   }
 
   function saveRetryTime(data: RetailOffers, stores: readonly BuyingStore[], received: number) {
@@ -286,7 +286,8 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
     }
   }
 
-  async function checkMany(lookups: readonly OfferLookup[], signal?: AbortSignal): Promise<RetailOffers[]> {
+  async function checkMany(lookups: readonly OfferLookup[], signal?: AbortSignal,
+    onResult?: (index: number, result: RetailOffers) => void): Promise<RetailOffers[]> {
     const ticket = generation;
     await hydrate();
     validateLookup(ticket, signal);
@@ -300,8 +301,9 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
       const ready = missing.filter(store => !waiting?.[store] && (retryAt <= now || !isShopifyStore(store)));
       return { target, key, missing, ready, requestKey: JSON.stringify([key, ready]) };
     });
-    const requests = new Map<string, Promise<RetailOffers>>();
+    const requests = new Map<string, Promise<void>>();
     const outgoing = new Map<string, LookupPlan>();
+    let completion: Promise<void> | undefined;
     for (const plan of plans) {
       if (!plan.ready.length) continue;
       const existing = pending.get(plan.requestKey);
@@ -312,16 +314,24 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
       const controller = new AbortController();
       const network = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
       const sent = [...outgoing.values()];
-      const task = fetchOffers(sent, network).then(async response => {
+      const arrivals = sent.map(() => Promise.withResolvers<void>());
+      const delivered = new Set<number>();
+      async function deliver(index: number, data: RetailOffers) {
         validateLookup(ticket, network);
-        const received = Date.now();
-        sent.forEach((plan, index) => saveRetryTime(response[index], plan.ready, received));
-        return await Promise.all(sent.map(async (plan, index) => {
-          const missing = plan.missing.filter(store => !response[index].checkedStores?.[store]);
-          const data = { ...response[index], retryAfter: shopifyWait(missing, received), storeRetryAfter: retailerWait(missing, received) };
-          await record(plan.target, data);
-          return data;
-        }));
+        const plan = sent[index], received = Date.now();
+        saveRetryTime(data, plan.ready, received);
+        const missing = plan.missing.filter(store => !data.checkedStores?.[store]);
+        await record(plan.target, { ...data, retryAfter: shopifyWait(missing, received), storeRetryAfter: retailerWait(missing, received) });
+        validateLookup(ticket, network);
+        delivered.add(index);
+        arrivals[index].resolve();
+      }
+      completion = fetchOffers(sent, network, deliver).catch(async () => {
+        for (const [index, plan] of sent.entries()) {
+          if (delivered.has(index)) continue;
+          try { await deliver(index, { offers: [], unavailableStores: plan.ready }); }
+          catch (error) { arrivals[index].reject(error); }
+        }
       }).finally(() => {
         for (const plan of sent) {
           if (pending.get(plan.requestKey)?.controller === controller) pending.delete(plan.requestKey);
@@ -329,21 +339,25 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
         changed();
       });
       sent.forEach((plan, index) => {
-        const result = task.then(results => results[index]);
+        const result = arrivals[index].promise;
         pending.set(plan.requestKey, { controller, signal: network, result });
         requests.set(plan.requestKey, result);
       });
     }
-    return await Promise.all(plans.map(async (plan, index) => {
+    const results = await Promise.all(plans.map(async (plan, index) => {
       await requests.get(plan.requestKey);
       validateLookup(ticket, signal);
       const finished = Date.now();
       const snapshot = peek(plan.key, finished) ?? emptyOffers();
       const missing = plan.missing.filter(store => !snapshot.checkedStores?.[store]);
       const retryAfter = shopifyWait(missing, finished);
-      return offersForStores({ ...snapshot, retryAfter, storeRetryAfter: retailerWait(missing, finished) },
+      const result = offersForStores({ ...snapshot, retryAfter, storeRetryAfter: retailerWait(missing, finished) },
         lookups[index].stores ?? buyingStores);
+      onResult?.(index, result);
+      return result;
     }));
+    await completion;
+    return results;
   }
 
   async function check(target: PricingTarget, { force = false, signal, stores = buyingStores }: LookupOptions = {}): Promise<RetailOffers> {
@@ -389,5 +403,5 @@ export function createBuyOfferCache(scope: () => string, changed: () => void) {
     refreshes.clear();
   }
 
-  return { hydrate, peek, read, check, checkMany, expire, refreshAt, reset };
+  return { hydrate, peek, read, check, checkMany, batchSize, expire, refreshAt, reset };
 }

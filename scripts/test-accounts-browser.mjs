@@ -346,6 +346,20 @@ try {
   await scenario('Pokémon retailer settings sync across devices and retain an offline conflict draft', async () => {
     await openSettings(page);
     await openSettings(phone);
+    const mode = (target, value) => target.locator(`[name="retailer-mode"][value="${value}"]`);
+    const savedPreferences = async () => (await remote(desktop, 'pokedex-binder', 'preferences'))?.state;
+    await expect(mode(page, 'recommended')).toBeChecked();
+    await mode(page, 'all').check();
+    await page.locator('#retailer-settings-save').click();
+    await expect.poll(savedPreferences).toEqual({ schemaVersion: 1, mode: 'all', stores: [] });
+    await phone.locator('#binder-account-sync').click();
+    await expect(mode(phone, 'all')).toBeChecked();
+    await mode(phone, 'recommended').check();
+    await phone.locator('#retailer-settings-save').click();
+    await expect.poll(async () => (await savedPreferences())?.preset).toEqual('recommended');
+    await expect.poll(async () => (await savedPreferences())?.stores.length).toEqual(8);
+    await page.locator('#binder-account-sync').click();
+    await expect(mode(page, 'recommended')).toBeChecked();
     async function chooseStore(target, selected) {
       await target.locator('[name="retailer-mode"][value="selected"]').check();
       for (const shop of await target.locator('[name="retailer"]').all()) {
@@ -861,6 +875,7 @@ try {
     await retailers.getByRole('button', { name: 'Inspect Utopia Collectibles' }).click();
     await expect(retailers.getByRole('link', { name: 'Sample listing' })).toHaveAttribute('href', /weedle-common-base-set-2/);
     await expect(retailers.locator('dd').filter({ hasText: 'Lookup metadata' })).toBeVisible();
+    await expect(retailers.locator('dd').filter({ hasText: /^Recommended$/ })).toBeVisible();
     await retailers.getByRole('combobox', { name: 'View', exact: true }).selectOption('discovery');
     await retailers.getByRole('combobox', { name: 'Qualification', exact: true }).selectOption('Deferred');
     await retailers.getByRole('button', { name: /^Inspect / }).first().click();
@@ -1061,7 +1076,7 @@ try {
         await currentPage.goto(origin + '/utilities/pokemon-binder/settings/');
         await currentPage.locator('#binder-account-sign-out').click();
         await expect(currentPage.locator('#binder-account-link')).toHaveText('Sign in with email or Google');
-        await expect(currentPage.locator('[name="retailer-mode"][value="all"]')).toBeChecked();
+        await expect(currentPage.locator('[name="retailer-mode"][value="recommended"]')).toBeChecked();
         await currentPage.goto(origin + '/account/');
       }
       await expect(currentPage.locator('#account-signed-out')).toBeVisible();

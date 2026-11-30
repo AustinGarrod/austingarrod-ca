@@ -22,10 +22,13 @@ function binder_offer_stream_line(array $event): void
 function binder_offer_stream(array $targets): void
 {
     ini_set('zlib.output_compression', '0');
-    while (ob_get_level() > 0 && ob_end_flush()) {}
+    while (((ob_get_status()['flags'] ?? 0) & PHP_OUTPUT_HANDLER_REMOVABLE) !== 0) {
+        ob_end_flush();
+    }
     header('Content-Type: application/x-ndjson; charset=utf-8');
     header('X-Content-Type-Options: nosniff');
     header('Cache-Control: no-store, no-transform');
+    header('X-Accel-Buffering: no');
     header('Vary: Accept');
     try {
         binder_offer_lookups($targets, emit: static function (int $index, array $result): void {

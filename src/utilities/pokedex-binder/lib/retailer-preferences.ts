@@ -1,24 +1,33 @@
 import { APIError, createAccountClient, type DocumentWrite, type RemoteDocument } from "../../../../packages/accounts/client";
-import { buyingStores, type BuyingStore } from "./buying-offers";
+import { buyingStores, recommendedStores, type BuyingStore } from "./buying-offers";
 import { BinderRecovery } from "./recovery";
 
 export interface RetailerPreferences {
   schemaVersion: 1;
   mode: "all" | "selected";
   stores: BuyingStore[];
+  preset?: "recommended";
 }
+export type RetailerMode = RetailerPreferences["mode"] | "recommended";
 
 const app = "pokedex-binder", documentName = "preferences";
-const defaults: RetailerPreferences = { schemaVersion: 1, mode: "all", stores: [] };
 const same = (a: RetailerPreferences, b: RetailerPreferences) =>
-  a.mode === b.mode && a.stores.length === b.stores.length && a.stores.every((store, index) => store === b.stores[index]);
+  a.mode === b.mode && a.preset === b.preset
+  && (a.preset === "recommended" || a.stores.length === b.stores.length && a.stores.every((store, index) => store === b.stores[index]));
 
-export function retailerChoices(mode: RetailerPreferences["mode"], stores: readonly string[]): RetailerPreferences {
+export function retailerMode(value: RetailerPreferences): RetailerMode {
+  return value.preset === "recommended" ? "recommended" : value.mode;
+}
+
+export function retailerChoices(mode: RetailerMode, stores: readonly string[] = []): RetailerPreferences {
+  if (mode === "recommended") return { schemaVersion: 1, mode: "selected", stores: [...recommendedStores], preset: mode };
   return { schemaVersion: 1, mode, stores: mode === "all" ? [] : buyingStores.filter(store => stores.includes(store)) };
 }
 
+const defaults = retailerChoices("recommended");
+
 export function enabledRetailers(value: RetailerPreferences): readonly BuyingStore[] {
-  return value.mode === "all" ? buyingStores : value.stores;
+  return value.preset === "recommended" ? recommendedStores : value.mode === "all" ? buyingStores : value.stores;
 }
 
 interface SavedPreferences {
@@ -44,16 +53,26 @@ function fresh(guest: boolean): SavedPreferences {
   return { state: defaults, baseline: defaults, clientId: crypto.randomUUID(), revision: 0, sequence: 0, ready: guest };
 }
 
+function withCurrentDefault(record: SavedPreferences, guest: boolean): SavedPreferences {
+  // Older clients cached the implicit All choice after reading an absent account document.
+  if (!guest && record.revision === 0 && !record.flight && !record.conflict
+    && record.baseline.mode === "all" && same(record.state, record.baseline)) {
+    return { ...record, state: defaults, baseline: defaults };
+  }
+  return record;
+}
+
 function readRemote(remote: RemoteDocument<RetailerPreferences> | null): RetailerPreferences {
   if (!remote) return defaults;
   const state = remote.state;
   if (remote.app !== app || remote.document !== documentName || remote.schemaVersion !== 1 || state?.schemaVersion !== 1
     || !["all", "selected"].includes(state.mode) || !Array.isArray(state.stores)
-    || !state.stores.every(store => typeof store === "string")) {
+    || !state.stores.every(store => typeof store === "string")
+    || (state.preset !== undefined && (state.preset !== "recommended" || state.mode !== "selected" || !state.stores.length))) {
     throw new Error("Saved retailer choices could not be read.");
   }
   // Retired shops are removed from the effective list without widening a custom selection.
-  return retailerChoices(state.mode, state.stores);
+  return retailerChoices(retailerMode(state), state.stores);
 }
 
 export function createRetailerPreferences(onChange: (settings: RetailerSettings) => void) {
@@ -79,11 +98,11 @@ export function createRetailerPreferences(onChange: (settings: RetailerSettings)
     try {
       const record = await storage.get<SavedPreferences>(key(owner));
       if (ticket !== generation) return;
-      saved = record ?? fresh(owner === "guest");
+      saved = withCurrentDefault(record ?? fresh(owner === "guest"), owner === "guest");
       if (owner !== "guest") {
         const device = await storage.get<SavedPreferences>(key("guest"));
         if (ticket !== generation) return;
-        guest = device?.state.mode === "selected" ? device.state : undefined;
+        guest = device && device.state.preset !== "recommended" ? device.state : undefined;
       }
       failed = false;
     } catch {
@@ -103,7 +122,7 @@ export function createRetailerPreferences(onChange: (settings: RetailerSettings)
       await navigator.locks.request("pokedex-preferences:" + owner, async () => {
         if (!active()) return;
         const request = await storage.update<SavedPreferences>(key(owner), current => {
-          const record = current ?? fresh(false);
+          const record = withCurrentDefault(current ?? fresh(false), false);
           if (!record.flight && !record.conflict && !same(record.state, record.baseline)) {
             record.flight = {
               app, document: documentName, schemaVersion: 1, state: record.state,
@@ -156,7 +175,7 @@ export function createRetailerPreferences(onChange: (settings: RetailerSettings)
     if (!owner || !saved?.ready) return;
     try {
       const result = await storage.update<SavedPreferences>(key(owner), current => {
-        const record = current ?? fresh(owner === "guest");
+        const record = withCurrentDefault(current ?? fresh(owner === "guest"), owner === "guest");
         record.state = value;
         if (owner === "guest") record.baseline = value;
         delete record.conflict;

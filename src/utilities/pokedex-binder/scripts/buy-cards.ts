@@ -1,6 +1,6 @@
-import { canCheckPrinting, combinedAvailability, isCrossBorder, matchesByStore, offerRetryDelay, offersForStores, printingKey,
+import { buyingStores, canCheckPrinting, combinedAvailability, isCrossBorder, matchesByStore, offerRetryDelay, offersForStores, printingKey,
   type Availability, type BuyingStore, type StoreMatch } from "../lib/buying-offers";
-import { createBuyOfferCache, offerBatchSize } from "../lib/buying-offer-cache";
+import { createBuyOfferCache } from "../lib/buying-offer-cache";
 import { catalogArtwork } from "../lib/catalog-search";
 import { binderCards, binderSetIds } from "../lib/binder-catalog";
 import type { MasterState, SetCard, SetSummary } from "../lib/master";
@@ -8,6 +8,7 @@ import { cardStatusLabel, type CardStatus } from "../lib/model";
 import { buyingSlots, cad, calendarDate, groupBuyingEntries, marketPrices, matchesBuyingEntry,
   type BuyingEntry, type BuyingSlot, type MarketPrice, type PricingTarget, type RetailOffer, type RetailOffers } from "../lib/pricing";
 import { escape } from "./binder-pages";
+import type { RetailerMode } from "../lib/retailer-preferences";
 
 interface Options {
   collection(): { sets: readonly SetSummary[]; cards(setId: string): Promise<SetCard[]> };
@@ -44,6 +45,8 @@ interface CheckJob {
   kind: CheckKind;
   controller: AbortController;
   keys: Set<string>;
+  active: Set<string>;
+  waiting: Set<string>;
   total: number;
   completed: number;
   unavailable: number;
@@ -99,13 +102,13 @@ function formatWait(seconds: number) {
 export function createBuyCards(options: Options) {
   const workspace = node("workspace"), list = node("list"), status = node("status"), editStatus = node("edit-status");
   const empty = node("empty"), progress = node("check-status"), countdown = node("countdown");
+  const progressPanel = node("progress"), progressTrack = node("progress-track"), meter = node<HTMLProgressElement>("progress-bar");
   const missing = node("missing"), detail = document.getElementById("buy-card-pricing")!;
   const binderFilters = node("binder-filters"), binderActions = node("binder-actions");
   const search = node<HTMLInputElement>("filter"), maxPrice = node<HTMLInputElement>("max-price");
   const scope = select("scope"), cardFilter = select("card-status"), finish = select("finish");
   const availability = select("availability"), store = select("store");
   const condition = select("condition"), sort = select("sort"), next = button("next"), prev = button("prev");
-  const storeNotice = node("store-status");
   const checkPage = button("check"), checkAll = button("check-all"), cancel = button("cancel"), clear = button("clear");
   const filters = [search, cardFilter, finish, availability, store, maxPrice, condition, sort];
   const filterDefault = (field: HTMLElement) => field === sort ? "binder" : field === cardFilter ? "missing" : "";
@@ -206,7 +209,10 @@ export function createBuyCards(options: Options) {
   function rowMarkup(row: Row) {
     const { target, choices, entry, price, stores } = row;
     const id = escape(row.id);
-    const checking = targetsFor(target, choices).some(printing => job?.keys.has(printingKey(printing)));
+    const keys = targetsFor(target, choices).map(printingKey);
+    const checking = keys.some(key => job?.active.has(key));
+    const pending = keys.some(key => job?.keys.has(key));
+    const stage = checking ? "Checking" : keys.some(key => job?.waiting.has(key)) ? "Waiting to retry" : pending ? "Queued" : "";
     const set = sets.get(target.setId);
     const image = set && catalogArtwork(set, target.number);
     const title = escape(target.name + " #" + target.number + " " + target.finish);
@@ -229,7 +235,7 @@ export function createBuyCards(options: Options) {
     const someUnchecked = stores.some(item => item.availability === "unchecked");
     const failed = stores.filter(item => item.availability === "unavailable");
     const retryLabel = failed.length === 1 && stores.length === enabled?.length ? `Retry ${failed[0].store}` : "Retry stores";
-    const recheck = canCheck && !checking && !unchecked && (someUnchecked || failed.length)
+    const recheck = canCheck && !pending && !unchecked && (someUnchecked || failed.length)
       ? checkButton(someUnchecked ? "Check remaining stores" : retryLabel) : "";
     const checkedCount = stores.filter(item => item.checkedAt || item.offer).length;
     const stocked = stores.flatMap(item => item.offer ? [item.offer] : []);
@@ -248,7 +254,7 @@ export function createBuyCards(options: Options) {
     </details>`;
     const storeResults = !enabled?.length ? "" : !canCheck && unchecked
       ? `<p class="dex-buying-store-line">${target.variant === "*" ? "Choose a finish to check stores." : "Store lookup is unavailable for this finish."}</p>`
-      : unchecked && checking ? `<p class="dex-buying-store-line" role="status">Checking stores…</p>`
+      : unchecked && stage ? ""
       : unchecked ? `<p class="dex-buying-store-line">Stores: Needs a check · ${checkButton("Check stores", true)}</p>`
       : `${best ? `<div class="dex-buying-best"><div><small>${byPrice ? "Lowest price" : "Best condition"}</small><strong>${escape(best.store)}</strong>
         <small>${escape(best.condition)} · In stock${isCrossBorder(best.store) ? " · Cross-border" : ""}</small></div>
@@ -270,7 +276,7 @@ export function createBuyCards(options: Options) {
         <p class="dex-buying-market"><span>Market estimate</span> ${market}</p>
         <div class="dex-buying-slot-status">${statusControls}</div></div>
       </div>
-      <div>${storeResults}
+      <div>${stage ? `<p class="dex-buying-row-stage${checking ? " dex-checking" : ""}">${stage}</p>` : ""}${storeResults}
         <div class="dex-actions">${picker}${recheck}
           <button type="button" data-buy-card="${id}" aria-controls="buy-card-pricing" aria-expanded="${row.id === inspectedRow}" aria-label="Price details for ${title}">Price details</button>
         </div>
@@ -393,6 +399,14 @@ export function createBuyCards(options: Options) {
     const timer = seconds > 0 ? `${retailer ?? "Shopify"} checks will resume in ${formatWait(seconds)}. ` : "";
     if (countdown.textContent !== timer) countdown.textContent = timer;
     if (progress.textContent !== message) progress.textContent = message;
+    const manual = job && job.kind !== "refresh" ? job : undefined;
+    progressPanel.hidden = !message && !manual;
+    progressTrack.hidden = !manual;
+    progressTrack.classList.toggle("is-active", !seconds && !!manual?.active.size);
+    if (manual) {
+      meter.max = manual.total;
+      meter.value = manual.completed;
+    }
   }
 
   function cancelChecks() {
@@ -412,6 +426,7 @@ export function createBuyCards(options: Options) {
     const deferred: (CheckWork & { resumeAt: number; retailer?: BuyingStore })[] = [];
     const lookup: CheckJob = {
       kind, controller: new AbortController(), keys: new Set(targets.keys()),
+      active: new Set(), waiting: new Set(),
       total: work.length, completed: 0, unavailable: 0,
     };
     const signal = lookup.controller.signal;
@@ -423,7 +438,7 @@ export function createBuyCards(options: Options) {
       if (kind === "refresh") return;
       const seconds = Math.ceil(wait / 1_000);
       const count = `${lookup.completed} of ${lookup.total} ${lookup.total === 1 ? "printing" : "printings"}`;
-      showProgress(seconds > 0 ? `${count} checked.` : `Checking store prices · ${count}`, seconds, retailer);
+      showProgress(`${lookup.active.size ? "Checking stores · " : ""}${count} checked.`, seconds, retailer);
     }
 
     async function waitUntil(resumeAt: number, retailer?: BuyingStore) {
@@ -447,12 +462,13 @@ export function createBuyCards(options: Options) {
     if (focusStop) cancel.focus({ preventScroll: true });
 
     while (job === lookup) {
-      const batch = work.slice(cursor, cursor + offerBatchSize);
+      const batchSize = quotes.batchSize();
+      const batch = work.slice(cursor, cursor + batchSize);
       cursor += batch.length;
       if (!batch.length && !deferred.length) break;
       const now = Date.now();
       if (!batch.length) {
-        for (let index = 0; index < deferred.length && batch.length < offerBatchSize;) {
+        for (let index = 0; index < deferred.length && batch.length < batchSize;) {
           if (deferred[index].resumeAt > now) index++;
           else batch.push(deferred.splice(index, 1)[0]);
         }
@@ -463,26 +479,36 @@ export function createBuyCards(options: Options) {
         await waitUntil(next, first.retailer);
         continue;
       }
-      report(0);
-      const results = await quotes.checkMany(batch, signal).catch(() => []);
-      if (job !== lookup) return;
-      const finished = Date.now();
-      batch.forEach((item, index) => {
-        const result = results[index];
+      for (const { key } of batch) {
+        lookup.waiting.delete(key);
+        lookup.active.add(key);
+      }
+      report();
+      draw();
+      let render = 0;
+      function receive(index: number, result?: RetailOffers) {
+        const item = batch[index];
+        if (job !== lookup || !lookup.active.delete(item.key)) return;
         const unavailable = item.unavailable || !result || result.unavailableStores.length > 0;
-        if (result) {
-          const waiting = item.stores.filter(shop => offerRetryDelay(result, shop) > 0);
-          if (waiting.length) {
-            const seconds = Math.min(...waiting.map(shop => offerRetryDelay(result, shop)));
-            const retailer = waiting.find(shop => result.storeRetryAfter?.[shop] === seconds && offerRetryDelay(result, shop) === seconds);
-            deferred.push({ ...item, stores: waiting, resumeAt: finished + seconds * 1_000, retailer, unavailable });
-            return;
-          }
+        const waiting = result ? item.stores.filter(shop => offerRetryDelay(result, shop) > 0) : [];
+        if (result && waiting.length) {
+          const seconds = Math.min(...waiting.map(shop => offerRetryDelay(result, shop)));
+          const retailer = waiting.find(shop => result.storeRetryAfter?.[shop] === seconds && offerRetryDelay(result, shop) === seconds);
+          deferred.push({ ...item, stores: waiting, resumeAt: Date.now() + seconds * 1_000, retailer, unavailable });
+          lookup.waiting.add(item.key);
+        } else {
+          if (unavailable) lookup.unavailable++;
+          lookup.keys.delete(item.key);
+          lookup.completed++;
         }
-        if (unavailable) lookup.unavailable++;
-        lookup.keys.delete(item.key);
-        lookup.completed++;
-      });
+        if (!render) render = requestAnimationFrame(() => {
+          render = 0;
+          if (job === lookup) { report(); draw(); }
+        });
+      }
+      await quotes.checkMany(batch, signal, receive).catch(() => batch.forEach((_, index) => receive(index)));
+      if (render) cancelAnimationFrame(render);
+      if (job !== lookup) return;
       report();
       draw();
     }
@@ -692,21 +718,24 @@ export function createBuyCards(options: Options) {
   });
 
   return {
-    async readOffers(target: PricingTarget) {
-      const stores = options.enabledStores();
+    async readOffers(target: PricingTarget, expanded = false) {
+      const stores = expanded ? buyingStores : options.enabledStores();
       if (!stores?.length) return;
       const data = await quotes.read(target);
       return data && offersForStores(data, stores);
     },
-    checkOffers(target: PricingTarget, lookup: { force?: boolean; signal?: AbortSignal; stores?: readonly BuyingStore[] } = {}) {
-      const enabled = options.enabledStores() ?? [];
+    checkOffers(target: PricingTarget, lookup: { force?: boolean; signal?: AbortSignal; stores?: readonly BuyingStore[]; expanded?: boolean } = {}) {
+      const enabled = lookup.expanded ? buyingStores : options.enabledStores() ?? [];
       return quotes.check(target, { ...lookup, stores: lookup.stores?.filter(store => enabled.includes(store)) ?? enabled });
     },
-    retailersChanged() {
+    retailersChanged(mode?: RetailerMode) {
       cancelChecks();
       const enabled = options.enabledStores();
-      storeNotice.hidden = enabled !== undefined && enabled.length > 0;
-      node("store-status-text").textContent = enabled ? "Retailer checks are off." : "Retailer choices are loading or unavailable.";
+      node("store-status-text").textContent = !enabled ? "Retailer choices are loading or unavailable."
+        : !enabled.length ? "Retailer checks are off."
+        : mode === "recommended" ? `${enabled.length} recommended stores`
+        : mode === "all" ? `All ${enabled.length} stores`
+        : `${enabled.length} selected ${enabled.length === 1 ? "store" : "stores"}`;
       setFilterOptions(store, "All enabled stores", (enabled ?? []).map(shop =>
         new Option(shop + (isCrossBorder(shop) ? " (cross-border)" : ""), shop)));
       draw();
