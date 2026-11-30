@@ -338,6 +338,27 @@ export async function testFullBuyCards(browser, origin) {
     const retries = lookups.slice(storeStart + firstPass.length);
     assert.deepEqual(retries.map(key).sort(), basePrintings);
     assert.ok(retries.every(lookup => lookup.stores === stores[0]), "Retry only the retailer that reported a cooldown.");
+    await bindersTab.dispatchEvent("click");
+    await page.clock.fastForward(3_601_000);
+    observed = await page.evaluate(() => Date.now());
+    await buyTab.dispatchEvent("click");
+    await expect(rows.first()).toBeVisible();
+    const pricingStatus = buying.locator("#buy-card-pricing #card-retail-status");
+    const detailStart = lookups.length;
+    throttle = "always";
+    independentLimit = true;
+    await rows.first().locator("[data-buy-card]").dispatchEvent("click");
+    await expect(pricingStatus).toContainText("Shopify checks are busy.");
+    await expect(pricingStatus).toContainText("Waiting to check " + independentStores[0]);
+    independentLimit = false;
+    await page.clock.runFor(2_000);
+    await expect(pricingStatus).toContainText(independentStores.length + " of " + stores.length + " stores checked");
+    assert.equal(lookups.at(-1).stores, independentStores.join(","), "The dialog must retry independently due stores first.");
+    throttle = "none";
+    await page.clock.runFor(2_000);
+    await expect(pricingStatus).toContainText(stores.length + " of " + stores.length + " stores checked");
+    assert.equal(lookups.at(-1).stores, stores.filter(isShopify).join(","), "The dialog must keep previous independent results.");
+    assert.equal(lookups.length - detailStart, 3);
     await page.clock.resume();
 
     assert.deepEqual(errors, []);
