@@ -477,6 +477,13 @@ describe.skipIf(Number(phpVersion.stdout || 0) < 80400)("Shopify card offers", (
     expect(requests[2][1]).toEqual(["gid://shopify/ProductVariant/12345", "gid://shopify/ProductVariant/23456", "gid://shopify/ProductVariant/34567"]);
   });
 
+  it("delivers each printing before starting the next search", () => {
+    const { cold, streamed } = offerBatchScenario("complete");
+    expect(streamed).toEqual(cold.map((result: unknown, index: number) => ({
+      index, result, requestsAtDelivery: index + 1,
+    })));
+  });
+
   it("searches only the affected printing after a partial lookup misses a known condition", () => {
     const { refreshed, requests } = offerBatchScenario("partial");
     expect(refreshed[0]).toMatchObject({ offers: [{ priceCents: 300, condition: "Near Mint" }] });
@@ -548,7 +555,11 @@ function offerBatchScenario(mode: "complete" | "partial" | "throttled") {
         unset($product);
         return [$host => ['status' => 200, 'products' => array_reverse($products)]];
       };
-      $cold = binder_offer_lookups($items, fetch: $fetch, authenticate: $authenticate);
+      $streamed = [];
+      $cold = binder_offer_lookups($items, fetch: $fetch, authenticate: $authenticate,
+          emit: static function (int $index, array $result) use (&$streamed, &$requests): void {
+              $streamed[] = ['index' => $index, 'result' => $result, 'requestsAtDelivery' => count($requests)];
+          });
       $cached = binder_offer_lookups($items, fetch: $fetch, authenticate: $authenticate);
       foreach ($items as $item) {
         $key = binder_offer_cache_key(binder_offer_printing_key($item['target']), $host);
@@ -557,7 +568,7 @@ function offerBatchScenario(mode: "complete" | "partial" | "throttled") {
         fclose($slot);
       }
       $refreshed = binder_offer_lookups($items, fetch: $fetch, authenticate: $authenticate);
-      return compact('cold', 'cached', 'refreshed', 'requests', 'authCalls');
+      return compact('cold', 'cached', 'refreshed', 'requests', 'authCalls', 'streamed');
     })($input)`, {
       targets: [target, secondTarget].map(item => ({ ...item, stores: ["401 Games"] })),
       products: [offeredPrint, secondPrint],

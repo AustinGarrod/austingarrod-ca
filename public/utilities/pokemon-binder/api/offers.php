@@ -13,6 +13,30 @@ function binder_offer_response(array $payload, int $status = 200): void
     echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 }
 
+function binder_offer_stream_line(array $event): void
+{
+    echo json_encode($event, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n";
+    flush();
+}
+
+function binder_offer_stream(array $targets): void
+{
+    ini_set('zlib.output_compression', '0');
+    while (ob_get_level() > 0 && ob_end_flush()) {}
+    header('Content-Type: application/x-ndjson; charset=utf-8');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: no-store, no-transform');
+    header('Vary: Accept');
+    try {
+        binder_offer_lookups($targets, emit: static function (int $index, array $result): void {
+            binder_offer_stream_line(['type' => 'result', 'index' => $index, 'result' => $result]);
+        });
+        binder_offer_stream_line(['type' => 'done']);
+    } catch (Throwable) {
+        binder_offer_stream_line(['type' => 'error']);
+    }
+}
+
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if ($method !== 'GET' && $method !== 'POST') {
     header('Allow: GET, POST');
@@ -47,6 +71,12 @@ try {
             binder_offer_response(['error' => 'Choose up to ten distinct card printings and known retailers.'], 400);
             return;
         }
+        $accept = array_map('trim', explode(',', $_SERVER['HTTP_ACCEPT'] ?? ''));
+        if (in_array('application/x-ndjson', $accept, true)) {
+            binder_offer_stream($targets);
+            return;
+        }
+        header('Vary: Accept');
         binder_offer_response(['results' => binder_offer_lookups($targets)]);
         return;
     }
