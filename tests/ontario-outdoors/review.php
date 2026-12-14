@@ -258,6 +258,25 @@ try {
     }
     $report=outdoors_report($db,$root,$now-1);
     insist($report['attemptedToday']===$count && $report['failed']===count($broken), 'Failed sites starved daily checks');
+    // Importing a reviewed edition seeds a burst of almost identical check
+    // times. Even with a few slow transfers per batch, no URL may age out.
+    outdoors_query($db,'UPDATE sources SET attempted=?, checked=?, problem=NULL',[$now,$now]);
+    insist(!outdoors_due($db,$now+6*3600,60), 'Fresh launch data was recrawled too soon');
+    $calls = [];
+    for ($step=1; $step<=96; $step++) {
+        $time=$now+$step*1800;
+        $batch=array_slice(outdoors_due($db,$time,60),0,50);
+        outdoors_transaction($db,function() use ($db,$batch,$time,&$calls) {
+            foreach ($batch as $record) {
+                $url=$record['url'];
+                $calls[$url]=($calls[$url] ?? 0)+1;
+                outdoors_query($db,'UPDATE sources SET checked=?, attempted=? WHERE url=?',[$time,$time,$url]);
+            }
+        });
+        $oldest=(int)$db->query('SELECT MIN(checked) FROM sources')->fetchColumn();
+        insist($time-$oldest < 86400, 'Clustered checks missed the daily deadline');
+    }
+    insist(count($calls)===$report['urls'] && min($calls)>=2 && max($calls)<=3, 'Uneven daily rotation');
     echo "Source checks, comparison, scoped edits, freshness, operator audit, daily rotation and rollback passed.\n";
 } finally {
     unset($db);

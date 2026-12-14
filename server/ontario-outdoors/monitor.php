@@ -286,13 +286,28 @@ function outdoors_record(PDO $db, array $row, ?array $page, ?string $error, int 
 
 function outdoors_due(PDO $db, int $time, int $count): array
 {
+    $count = max(1, min(100, $count));
+    $target = $time - 23 * 3600;
+    $cutoff = $target;
+    // A freshly installed edition can have an entire day's checks clustered
+    // in one hour. Work back from the 23-hour target in half-hour slots.
+    // Count shared URLs once. Leave room in each batch for retries and slow sites.
+    $capacity = max(1, intdiv(4 * $count, 5));
+    $timeline = $db->query('SELECT MAX(checked) AS stamp FROM sources
+        WHERE checked IS NOT NULL AND problem IS NULL GROUP BY url ORDER BY stamp')->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($timeline as $index => $checked) {
+        if ($checked <= $target + 1800 * intdiv($index, $capacity)) {
+            $cutoff = max($cutoff, $checked);
+        }
+    }
     // First calls of the day take priority over retries. Broken sites must not
     // starve the rest of the directory or generate an hourly request forever.
-    $query = 'SELECT * FROM sources WHERE (checked IS NULL OR checked<=?) AND (attempted IS NULL OR attempted<=?)
+    $query = 'SELECT * FROM sources WHERE (checked IS NULL OR checked<=? OR problem IS NOT NULL)
+        AND (attempted IS NULL OR attempted<=?)
         AND id=(SELECT s.id FROM sources s WHERE s.url=sources.url ORDER BY priority,id LIMIT 1)
-        ORDER BY CASE WHEN attempted IS NULL OR attempted <= ? THEN 0 ELSE 1 END,
-            priority, attempted IS NOT NULL, attempted, id LIMIT '.max(1, min(100, $count));
-    return outdoors_query($db, $query, [$time - 82800, $time - 21600, $time - 82800])->fetchAll();
+        ORDER BY CASE WHEN attempted IS NULL OR attempted <= ? THEN 0 WHEN problem IS NULL THEN 1 ELSE 2 END,
+            priority, attempted IS NOT NULL, attempted, id LIMIT '.$count;
+    return outdoors_query($db, $query, [$cutoff, $time - 21600, $target])->fetchAll();
 }
 
 /** Contact-only records can remain incomplete. Every published rule needs fresh evidence. */
