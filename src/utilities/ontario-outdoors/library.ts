@@ -1,8 +1,16 @@
-import { createAccountLibrary, type LibraryChoice, type LibraryView } from "../../../packages/accounts/library";
+import {
+  createAccountLibrary,
+  type LibraryChoice,
+  type LibraryView,
+} from "../../../packages/accounts/library";
 
-export type Activity = "fishing" | "hunting";
+import { isSeason, type SeasonFilter } from "./seasons";
+
+export const activities = ["fishing", "hunting", "trapping"] as const;
+export type Activity = (typeof activities)[number];
 export interface Filters {
   activity: Activity;
+  seasonType: SeasonFilter;
   licence: "sport" | "conservation";
   residency: "ontario" | "canada" | "visitor";
   species: string;
@@ -15,6 +23,7 @@ export interface Filters {
 
 export const defaults: Filters = {
   activity: "fishing",
+  seasonType: "",
   licence: "sport",
   residency: "ontario",
   species: "",
@@ -38,7 +47,7 @@ export type OutdoorView = LibraryView<Library>;
 const patterns = {
   zones: /^(?:fmz:(?:[1-9]|1[0-9]|20)|wmu:[1-9][0-9]?[A-E]?[1-3]?)$/,
   waters: /^[0-9]{2}-[0-9]{4}-[0-9]{5}$/,
-  species: /^(?:fishing|hunting):[a-z][a-z0-9-]{0,78}$/,
+  species: /^(?:fishing|hunting|trapping):[a-z][a-z0-9-]{0,78}$/,
 };
 const keys = Object.keys(defaults) as (keyof Filters)[];
 const exact = (value: unknown, fields: string[]) =>
@@ -55,8 +64,16 @@ export function readLibrary(value: unknown): Library {
     f = v.filters;
   if (
     v.version !== 1 ||
-    !exact(f, keys) ||
-    !["fishing", "hunting"].includes(f.activity) ||
+    (!exact(f, keys) &&
+      !exact(
+        f,
+        keys.filter((k) => k !== "seasonType"),
+      )) ||
+    !activities.includes(f.activity) ||
+    (Object.hasOwn(f, "seasonType") &&
+      (!isSeason(f.seasonType) ||
+        f.seasonType === "trapping" ||
+        (f.activity !== "hunting" && f.seasonType !== ""))) ||
     !["sport", "conservation"].includes(f.licence) ||
     !["ontario", "canada", "visitor"].includes(f.residency) ||
     typeof f.onlyActive !== "boolean" ||
@@ -85,6 +102,7 @@ export function readLibrary(value: unknown): Library {
     species: v.species.slice().sort(),
     filters: {
       activity: f.activity,
+      seasonType: f.seasonType ?? "",
       licence: f.licence,
       residency: f.residency,
       species: f.species,
@@ -126,7 +144,7 @@ export function mergeLibraries(
   }
   // Keep a species and its activity together, even when another device changed the activity.
   const groups = [
-    ["activity", "species"],
+    ["activity", "species", "seasonType"],
     ["residency"],
     ["licence"],
     ["onlyActive"],

@@ -1,13 +1,13 @@
 ---
 import "@styles/ontario-outdoors.css";
 import BaseLayout from "@layouts/BaseLayout.astro";
-import UtilityHeader from "@components/UtilityHeader.astro";
+import OutdoorsShore from "@components/OutdoorsShore.astro";
 import UtilityUpdateNotice from "@components/UtilityUpdateNotice.astro";
 import { utilities } from "@data/profile";
 import { createUtilityApplicationSchema } from "@data/seo";
 import {
   ArrowRight, ArrowUpRight, Bookmark, BookmarkCheck, CalendarDays, ChevronDown, ChevronLeft,
-  Compass, Crosshair, Download, Fish, Layers, ListFilter, Map, Maximize, Minus, Plus, Search, Trees, X,
+  BookOpen, PawPrint, RotateCcw, Crosshair, Download, Fish, Layers, ListFilter, Map, Maximize, Minus, Plus, Search, Trees, X,
 } from "@lucide/astro";
 
 const tool = utilities.find(u => u.slug === "ontario-outdoors");
@@ -15,10 +15,10 @@ if (!tool) throw new Error("Ontario Outdoors is missing from the utility directo
 const href = "/account/?returnTo=%2Futilities%2Fontario-outdoors%2F";
 const base = "/utilities/ontario-outdoors/";
 ---
-<BaseLayout shell="utility" title="Ontario Outdoors — Fishing zones and wildlife units"
+<BaseLayout shell="utility" title="Ontario Outdoors — Fishing, hunting and trapping seasons"
   description={tool.summary} breadcrumbLabel={tool.title} structuredData={createUtilityApplicationSchema(tool)}
   bodyClass="outdoors-page" skipTarget="outdoors-panel" manifestPath={base+"manifest.webmanifest"}
-  privatePage noIndex={tool.status === "Preview"} themeColor="#f8f9ff">
+  privatePage noIndex={tool.status === "Preview"} themeColor="#e9f4ef">
   <Fragment slot="head">
     <meta name="application-name" content={tool.title}/>
     <meta name="apple-mobile-web-app-capable" content="yes"/>
@@ -29,26 +29,100 @@ const base = "/utilities/ontario-outdoors/";
     <script is:inline defer src={base+"vendor/pmtiles-4.5.0/pmtiles.js"}></script>
     <script is:inline defer src={base+"vendor/maplibre-5.7.3/maplibre-gl-csp.js"}></script>
   </Fragment>
-  <UtilityHeader toolName={tool.title}>
-    <a id="outdoors-account" href={href}>Sign in</a>
-  </UtilityHeader>
   <UtilityUpdateNotice releasePath={base+"utility-release.json"}/>
-  <div class="outdoors rr-block" data-analytics-private id="outdoors">
-    <section class="od-map" aria-label="Ontario reference map">
-      <div id="od-canvas" aria-label="Interactive Ontario map. Search or choose a zone for the same information."></div>
-      <div class="od-searchbar">
-        <div id="od-search-wrap">
-          <form id="od-search-form" role="search" autocomplete="off">
-            <Search size={20} aria-hidden="true"/>
-            <input id="od-search" type="search" aria-label="Search by water, park, town, zone, species or coordinates"
-              placeholder="Water, place, zone or coordinates" maxlength="140" autocomplete="off" spellcheck="false"
-              aria-controls="od-suggestions" enterkeyhint="search"/>
-            <button type="button" id="od-clear-search" class="od-icon" aria-label="Clear search" hidden><X size={18}/></button>
-          </form>
-          <div id="od-suggestions" aria-label="Search suggestions" hidden></div>
+  <div class="outdoors rr-block" data-analytics-private id="outdoors" data-view="explore">
+    <header class="od-masthead">
+      <div class="od-wrap od-head-grid">
+        <div class="od-identity">
+          <a href="/utilities/" aria-label="Back to utilities"><ChevronLeft size={17}/>Utilities</a>
+          <h1 id="od-heading"><Trees aria-hidden="true" size={24}/>Ontario Outdoors</h1>
+          {tool.status === "Preview" && <span class="od-tag">Preview</span>}
         </div>
-        <button class="od-icon" id="od-locate" aria-label="Find my location" title="Find my location"><Crosshair size={21}/></button>
+        <nav class="od-tabs" aria-label="Field guide">
+          <button data-tab="explore" aria-pressed="true"><BookOpen size={18}/>Guide</button>
+          <button data-tab="map" aria-pressed="false"><Map size={18}/>Map</button>
+          <button data-tab="saved" aria-pressed="false"><Bookmark size={18}/>Saved</button>
+          <button data-tab="offline" aria-pressed="false"><Download size={18}/>Offline</button>
+        </nav>
+        <a id="outdoors-account" class="od-account" href={href}>Sign in</a>
       </div>
+    </header>
+    <div id="od-announce" aria-live="polite" class="sr-only"></div>
+    <div id="od-feedback" role="status" hidden></div>
+    <section class="od-panel" id="outdoors-panel" tabindex="-1" aria-labelledby="od-heading">
+      <div id="od-loading" class="od-wrap" role="status">Opening the field guide…</div>
+      <noscript>Enable JavaScript to search the guide. Read the <a href="https://www.ontario.ca/document/ontario-fishing-regulations-summary">fishing</a>, <a href="https://www.ontario.ca/document/ontario-hunting-regulations-summary">hunting</a> and <a href="https://www.ontario.ca/page/ontario-trapping-regulations-summary">trapping</a> guides online.</noscript>
+      <section id="od-explore" aria-label="Look up a season" hidden>
+        <div class="od-banner">
+          <div class="od-wrap od-banner-inner">
+            <OutdoorsShore/>
+            <div class="od-intro">
+              <h2>What’s in season?</h2>
+              <p>Find a place or compare seasons across Ontario.</p>
+            </div>
+            <div class="od-searchbar">
+              <div id="od-search-wrap">
+                <form id="od-search-form" role="search" autocomplete="off">
+                  <Search size={20} aria-hidden="true"/>
+                  <input id="od-search" type="search" aria-label="Search by water, park, town, zone, species, season type or coordinates"
+                    placeholder="Search by place, zone or species" maxlength="140" autocomplete="off" spellcheck="false"
+                    aria-controls="od-suggestions" enterkeyhint="search"/>
+                  <button type="button" id="od-clear-search" class="od-icon" aria-label="Clear search" hidden><X size={18}/></button>
+                </form>
+                <div id="od-suggestions" aria-label="Search suggestions" hidden></div>
+              </div>
+              <button class="od-icon" id="od-locate" aria-label="Find my location" title="Find my location"><Crosshair size={19}/><span>Use my location</span></button>
+            </div>
+            <button id="od-map-edit" class="od-button" aria-label="Edit map filters" aria-expanded="false" aria-controls="od-controls"><ListFilter size={18}/><span>Filters</span></button>
+          </div>
+        </div>
+        <div class="od-fields" id="od-controls">
+          <div class="od-wrap">
+            <div class="od-activity">
+              <div class="od-switch" role="group" aria-label="Activity">
+                <button id="od-fishing" aria-pressed="true"><Fish size={19}/>Fishing</button>
+                <button id="od-hunting" aria-pressed="false"><Trees size={19}/>Hunting</button>
+                <button id="od-trapping" aria-pressed="false"><PawPrint size={19}/>Trapping</button>
+              </div>
+              <button id="od-reset" class="od-link" hidden><RotateCcw size={15}/>Reset</button>
+            </div>
+            <div class="od-finder">
+              <label for="od-zone"><span id="od-zone-label">Fishing zone</span><select id="od-zone"></select></label>
+              <div class="od-species">
+                <label for="od-species">Species<span class="od-select-body"><select id="od-species"></select><span id="od-species-text" aria-hidden="true"></span><ChevronDown size={15} aria-hidden="true"/></span></label>
+                <div id="od-species-save" hidden></div>
+              </div>
+              <label id="od-season-label" for="od-season" hidden>Season type<span class="od-select-body"><select id="od-season"></select><span id="od-season-text" aria-hidden="true"></span><ChevronDown size={15} aria-hidden="true"/></span></label>
+              <div class="od-when">
+                <div><label for="od-date">Date</label><button id="od-today" type="button" class="od-link">Today</button></div>
+                <input id="od-date" type="date" required/>
+              </div>
+              <details id="od-options">
+                <summary><ListFilter size={16}/><span id="od-options-label">Filters</span><ChevronDown size={15}/></summary>
+                <div class="od-filters">
+                  <label id="od-licence-label" for="od-licence">Fishing licence
+                    <select id="od-licence"><option value="sport">Sport</option><option value="conservation">Conservation</option></select>
+                  </label>
+                  <label id="od-residency-label" for="od-residency">Residency
+                    <select id="od-residency"><option value="ontario">Ontario</option><option value="canada">Elsewhere in Canada</option><option value="visitor">Outside Canada</option></select>
+                  </label>
+                  <label class="od-check"><input id="od-active" type="checkbox"/>In season on this date</label>
+                  <p class="od-fine">Dates alone don’t establish permission. Check local rules and licence conditions.</p>
+                  <button class="od-button od-primary od-wide" id="od-done">Done</button>
+                </div>
+              </details>
+            </div>
+            <button class="od-button od-primary od-wide" id="od-apply-map">Show map</button>
+          </div>
+        </div>
+        <div class="od-wrap" id="od-results" tabindex="-1"></div>
+      </section>
+      <section id="od-saved" class="od-wrap od-subpage" aria-label="Saved places and species" hidden></section>
+      <section id="od-offline" class="od-wrap od-subpage" aria-label="Offline downloads" hidden></section>
+      <section id="od-about" class="od-wrap od-subpage" aria-label="Field guide information" hidden></section>
+    </section>
+    <section class="od-map" id="od-map" aria-label="Ontario reference map" hidden>
+      <div id="od-canvas" aria-label="Interactive Ontario map. Search or choose a zone for the same information."></div>
       <div class="od-controls">
         <button class="od-icon" id="od-in" aria-label="Zoom in" title="Zoom in"><Plus size={19}/></button>
         <button class="od-icon" id="od-out" aria-label="Zoom out" title="Zoom out"><Minus size={19}/></button>
@@ -75,61 +149,10 @@ const base = "/utilities/ontario-outdoors/";
       </div>
       <div class="od-credit"><span id="od-overview-credit">Natural Earth · Ontario</span><a id="od-base-credit" href="https://www.openstreetmap.org/copyright" hidden target="_blank" rel="noreferrer noopener">© OpenStreetMap contributors</a><button id="od-credits">Map sources</button></div>
     </section>
-    <section class="od-panel" id="outdoors-panel" tabindex="-1" aria-labelledby="od-heading">
-      <nav class="od-tabs" aria-label="Field guide">
-        <button data-tab="explore" aria-pressed="true"><Compass size={16}/>Explore</button>
-        <button data-tab="saved" aria-pressed="false"><Bookmark size={16}/>Saved</button>
-        <button data-tab="offline" aria-pressed="false"><Download size={16}/>Offline</button>
-        <button class="od-expand" id="od-expand" aria-label="Expand guide" aria-expanded="false"><ChevronDown size={19}/></button>
-      </nav>
-      <div class="od-scroll" id="od-scroll">
-        <div class="od-title">
-          <h1 id="od-heading">Ontario Outdoors</h1>
-          {tool.status === "Preview" && <span class="od-tag">Preview</span>}
-        </div>
-        <div id="od-announce" aria-live="polite" class="sr-only"></div>
-        <div id="od-feedback" role="status" hidden></div>
-        <div id="od-loading" role="status">Opening the field guide…</div>
-        <noscript>Enable JavaScript to search the offline guide. Read the <a href="https://www.ontario.ca/document/ontario-fishing-regulations-summary">fishing</a> and <a href="https://www.ontario.ca/document/ontario-hunting-regulations-summary">hunting</a> guides online.</noscript>
-        <section id="od-explore" aria-label="Explore the rules" hidden>
-          <div class="od-fields">
-            <div class="od-switch" role="group" aria-label="Activity">
-              <button id="od-fishing" aria-pressed="true"><Fish size={18}/>Fishing</button>
-              <button id="od-hunting" aria-pressed="false"><Trees size={18}/>Hunting</button>
-            </div>
-            <div class="od-pair">
-              <label for="od-zone"><span id="od-zone-label">Fishing zone</span>
-                <select id="od-zone"></select>
-              </label>
-              <label for="od-date"><span>Date <button id="od-today" type="button" class="od-link">Today</button></span>
-                <input id="od-date" type="date" required/>
-              </label>
-            </div>
-            <div class="od-pair od-species">
-              <label for="od-species">Species<select id="od-species"></select></label>
-              <div id="od-species-save"></div>
-            </div>
-            <details id="od-options">
-              <summary><ListFilter size={15}/><span id="od-options-label">Filters</span><ChevronDown size={14}/></summary>
-              <div class="od-filters">
-                <label id="od-licence-label" for="od-licence">Fishing licence
-                  <select id="od-licence"><option value="sport">Sport</option><option value="conservation">Conservation</option></select>
-                </label>
-                <label for="od-residency">Home
-                  <select id="od-residency"><option value="ontario">Ontario</option><option value="canada">Elsewhere in Canada</option><option value="visitor">Outside Canada</option></select>
-                </label>
-                <label class="od-check"><input id="od-active" type="checkbox"/>Show dates in season only</label>
-                <p class="od-fine">Date matches include special conditions. A listed date alone doesn’t confirm permission.</p>
-              </div>
-            </details>
-          </div>
-          <div id="od-results"></div>
-        </section>
-        <section id="od-saved" aria-label="Saved places and species" hidden></section>
-        <section id="od-offline" aria-label="Offline downloads" hidden></section>
-        <section id="od-about" aria-label="Field guide information" hidden></section>
-      </div>
-    </section>
+    <div class="od-map-action" id="od-map-action" hidden>
+      <div id="od-map-selection" aria-live="polite"></div>
+      <button class="od-button od-primary" id="od-see-rules">View rules<ArrowRight size={16}/></button>
+    </div>
     <template id="od-icons">
       <span data-icon="bookmark"><Bookmark size={17}/></span>
       <span data-icon="saved"><BookmarkCheck size={18}/></span>
@@ -138,7 +161,11 @@ const base = "/utilities/ontario-outdoors/";
       <span data-icon="external"><ArrowUpRight size={14}/></span>
       <span data-icon="download"><Download size={16}/></span>
       <span data-icon="calendar"><CalendarDays size={16}/></span>
+      <span data-icon="layers"><Layers size={16}/></span>
       <span data-icon="map"><Map size={16}/></span>
+      <span data-icon="pin"><Crosshair size={17}/></span>
+      <span data-icon="fish"><Fish size={19}/></span>
+      <span data-icon="wildlife"><PawPrint size={19}/></span>
     </template>
   </div>
   <script>

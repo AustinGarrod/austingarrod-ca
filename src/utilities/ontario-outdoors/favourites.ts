@@ -10,12 +10,17 @@ import {
   type OutdoorView,
 } from "./library";
 import { button, choice, div, element, errorText, fine, get, icon, title } from "./ui";
+import { filterLabel } from "./seasons";
 import type { Place, Places } from "./places";
 
 const signIn = "/account/?returnTo=%2Futilities%2Fontario-outdoors%2F";
-const names: Record<Category, string> = { zones: "Zones and units", waters: "Named waters", species: "Species" };
+const names: Record<Category, string> = {
+  zones: "Zones and units",
+  waters: "Named waters",
+  species: "Species",
+};
 const label: Record<string, string> = {
-  "filters.activity": "Activity and species",
+  "filters.activity": "Activity, species and season",
   "filters.licence": "Fishing licence",
   "filters.residency": "Residency",
   "filters.onlyActive": "In-season filter",
@@ -26,7 +31,13 @@ const label: Record<string, string> = {
   ...names,
 };
 function value(library: Library, key: string) {
-  if (key === "filters.activity") return library.filters.species.replace(/[:-]/g, " ") || library.filters.activity;
+  if (key === "filters.activity")
+    return [
+      library.filters.species.replace(/[:-]/g, " ") || library.filters.activity,
+      library.filters.seasonType && filterLabel(library.filters.seasonType),
+    ]
+      .filter(Boolean)
+      .join(" · ");
   if (key.startsWith("filters.")) {
     const field = library.filters[key.slice(8) as keyof Filters];
     return typeof field === "boolean" ? (field ? "On" : "Off") : field;

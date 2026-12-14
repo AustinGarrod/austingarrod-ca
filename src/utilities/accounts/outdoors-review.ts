@@ -1,5 +1,6 @@
 import { requestUtilityAdmin } from "../../../packages/accounts/client";
 import { type LocalRule, type Rule, type Source } from "../ontario-outdoors/model";
+import { seasonLabel } from "../ontario-outdoors/seasons";
 import { maxAge, validDate } from "../ontario-outdoors/rules";
 import { sha256 } from "../ontario-outdoors/storage";
 
@@ -25,7 +26,10 @@ interface Snapshot {
   bytes: number;
   parts?: number;
 }
-type Amendment = Pick<Rule, "mode" | "season" | "windows" | "limits" | "requirements" | "conditional" | "resolved">;
+type Amendment = Pick<
+  Rule,
+  "mode" | "season" | "windows" | "limits" | "requirements" | "conditional" | "resolved"
+>;
 type Correction = Omit<LocalRule, "id" | "source">;
 interface Comparison {
   source: Entry & { approved: string | null; observed: string | null };
@@ -39,7 +43,11 @@ interface Comparison {
   history: { id: number; action: string; occurred: number; note: string; reverted: number | null }[];
 }
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById("review-" + id) as T;
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", className = ""): HTMLElementTagNameMap[K] {
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  text = "",
+  className = "",
+): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   node.textContent = text;
   node.className = className;
@@ -64,7 +72,8 @@ const lines = (input: string) =>
     .split(/\r?\n/g)
     .map((s) => s.trim())
     .filter(Boolean);
-const when = (seconds: number | null) => (seconds ? new Date(seconds * 1000).toLocaleString("en-CA") : "Never");
+const when = (seconds: number | null) =>
+  seconds ? new Date(seconds * 1000).toLocaleString("en-CA") : "Never";
 const overdue = (entry: Entry) => !entry.checked || Date.now() - entry.checked * 1000 >= maxAge;
 const statusOf = (entry: Entry) =>
   entry.problem
@@ -101,7 +110,12 @@ function textPanel(node: HTMLElement, text: string, other?: string | null) {
   node.append(content);
 }
 
-function amendments(form: HTMLElement, info: Comparison, staged: Record<string, Amendment>, update: () => void) {
+function amendments(
+  form: HTMLElement,
+  info: Comparison,
+  staged: Record<string, Amendment>,
+  update: () => void,
+) {
   if (!info.rules.length) return;
   const query = el("input"),
     choose = el("select"),
@@ -141,6 +155,7 @@ function amendments(form: HTMLElement, info: Comparison, staged: Record<string, 
     scope.textContent = r
       ? [
           r.id,
+          seasonLabel(r),
           r.area,
           r.district,
           r.resident,
@@ -164,7 +179,9 @@ function amendments(form: HTMLElement, info: Comparison, staged: Record<string, 
     const term = query.value.toLowerCase().trim();
     choose.replaceChildren(
       ...info.rules
-        .filter((r) => [r.id, r.zone, r.area, r.species].join(" ").toLowerCase().includes(term))
+        .filter((r) =>
+          [r.id, r.zone, r.area, r.species, seasonLabel(r)].join(" ").toLowerCase().includes(term),
+        )
         .sort((a, b) => (order ? Number(unresolved(b)) - Number(unresolved(a)) : 0))
         .map(
           (r) =>
@@ -172,7 +189,7 @@ function amendments(form: HTMLElement, info: Comparison, staged: Record<string, 
               (unresolved(r) ? "Review · " : "") +
                 r.zone +
                 " · " +
-                r.species +
+                [r.species, seasonLabel(r)].filter(Boolean).join(" · ") +
                 " · " +
                 (r.area || r.season).slice(0, 84) +
                 " · " +
@@ -280,7 +297,8 @@ function localChanges(
         effect = el("select"),
         from = el("input"),
         through = el("input");
-      for (const k of ["both", "fishing", "hunting"]) activity.add(new Option(k, k));
+      for (const k of ["both", "fishing", "hunting", "trapping"])
+        activity.add(new Option(k === "both" ? "Fishing and hunting" : k, k));
       for (const k of ["note", "restricted", "closed"]) effect.add(new Option(k, k));
       from.type = through.type = "date";
       if (r) {
@@ -316,7 +334,10 @@ function localChanges(
     own.forEach(append);
     group.append(
       el("h4", area.name),
-      el("p", "Only use Closed for a closure covering the whole selected site. Use a note for a smaller reach."),
+      el(
+        "p",
+        "Only use Closed for a closure covering the whole selected site. Use a note for a smaller reach.",
+      ),
       entries,
       button("Add rule", () => append()),
       button("Stage these local rules", () => {
@@ -579,7 +600,10 @@ export function attachOutdoorReview(
       const history = el("ul");
       for (const h of value.history)
         history.append(
-          el("li", [when(h.occurred), h.action, h.note, h.reverted ? "Reverted" : ""].filter(Boolean).join(" · ")),
+          el(
+            "li",
+            [when(h.occurred), h.action, h.note, h.reverted ? "Reverted" : ""].filter(Boolean).join(" · "),
+          ),
         );
       detail.replaceChildren(
         el("h3", row.title),

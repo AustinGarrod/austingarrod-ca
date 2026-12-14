@@ -62,7 +62,7 @@ Accounts at `/account/` provide emailed-code or Google sign-in and a shared sess
 
 `/utilities/` is the catalog for focused browser tools, including practical utilities and game planning. Utility metadata lives beside the rest of the canonical site content in `src/data/profile.json`, while each implementation lives under `src/utilities/` and receives its own public route.
 
-[Ontario Outdoors](https://austingarrod.ca/utilities/ontario-outdoors/) lets anyone explore fishing zones and wildlife management units, compare species and dates, look up waters and find the responsible authorities. Download detailed area maps and optional contours for offline use. Sign in to sync favourites and preferences. See the [field guide runbook](docs/ONTARIO_OUTDOORS.md) for sources, daily review and release checks.
+[Ontario Outdoors](https://austingarrod.ca/utilities/ontario-outdoors/) lets anyone check fishing, hunting and trapping dates by zone, compare individual season types, look up named waters and find local authorities. Download detailed area maps and optional contours for offline use. Sign in to sync favourites and preferences. See the [field guide runbook](docs/ONTARIO_OUTDOORS.md) for sources, daily review and release checks.
 
 Radius Map is available at `/utilities/radius-map/`. It uses Leaflet and OpenStreetMap. Anyone can draw a measurement. Sign in to open your account library and save measurements. After the library opens on a device, the account copy works offline in IndexedDB. Sync merges independent edits and asks for a choice when devices change or delete the same measurement. The installable worker caches only the public application shell.
 

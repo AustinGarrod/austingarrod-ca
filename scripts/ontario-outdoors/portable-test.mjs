@@ -8,7 +8,9 @@ import { chromium, expect } from "@playwright/test";
 const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
 const file = pathToFileURL(resolve(process.argv[2] ?? "output/ontario-outdoors/Ontario Outdoors.html")).href;
 const ledger = pathToFileURL(resolve(process.argv[3] ?? "output/ontario-outdoors/jurisdictions.html")).href;
-const total = JSON.parse(readFileSync("public/utilities/ontario-outdoors/data/authorities.json", "utf8")).length;
+const total = JSON.parse(
+  readFileSync("public/utilities/ontario-outdoors/data/authorities.json", "utf8"),
+).length;
 try {
   for (const [width, height] of [
     [1420, 895],
@@ -33,14 +35,19 @@ try {
     });
     await page.goto(file);
     await expect(page.locator("#od-zone option")).toHaveCount(21);
+    await expect(page.locator("#od-map")).toBeHidden();
+    await page.locator('[data-tab="map"]').click();
     await expect(page.locator("#od-canvas")).toHaveAttribute("data-loaded", "true");
+    await page.locator('[data-tab="explore"]').click();
     await expect(page.locator("#outdoors-account")).toHaveText("Local preview");
     await page.locator("#od-search").fill("Lake Scugog");
     await page.locator("#od-suggestions button").first().click();
     await expect(page.locator("#od-zone")).toHaveValue("17");
     await page.locator("#od-species").selectOption("fishing:walleye");
     await expect(page.locator("#od-results")).toContainText("Check current rules");
-    await expect(page.locator("#od-results .od-rule").first()).toContainText(/Closed · Jan 1, 2026 – Dec 31, 2026/);
+    await expect(page.locator("#od-results .od-rule").first()).toContainText(
+      /Closed · Jan 1, 2026 – Dec 31, 2026/,
+    );
     await page.locator("#od-search").fill("Earl Rowe Provincial Park");
     await page.locator("#od-suggestions button").first().click();
     const area = page.locator("#od-results .od-authority").first();
@@ -57,6 +64,7 @@ try {
     await expect(page.getByLabel("Show Ontario trails on map")).toBeChecked();
     await page.getByLabel("Find a trail by name").fill("Scugog Main");
     await page.getByRole("button", { name: /Scugog Main Trail/ }).click();
+    await page.locator('[data-tab="offline"]').click();
     await page.getByLabel("Show Ontario roads on map").uncheck();
     await page.getByLabel("Show Ontario roads on map").check();
     await expect(page.locator("#od-map-note")).toBeHidden();
@@ -69,6 +77,14 @@ try {
     await expect(page.locator("#od-zone option")).toHaveCount(152);
     await page.locator("#od-species").selectOption("hunting:moose");
     await expect(page.locator("#od-results")).toContainText("151 wildlife units");
+    await page.locator("#od-season").selectOption("archery");
+    await page.locator("#od-zone").selectOption("3");
+    await expect(page.locator("#od-results")).toContainText("Bows only");
+    await page.locator("#od-trapping").click();
+    await expect(page.locator("#od-zone")).toHaveValue("3");
+    await page.locator("#od-species").selectOption("trapping:beaver");
+    await expect(page.locator(".od-event").first()).toContainText("Trapping");
+    await expect(page.locator(".od-outcome")).toContainText("Check current rules");
     await expect(page.locator("#od-map-note")).toBeHidden();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2), false);
     await page.goto(ledger);

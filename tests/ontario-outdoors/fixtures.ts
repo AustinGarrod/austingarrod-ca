@@ -10,6 +10,7 @@ export const now = Date.UTC(2026, 6, 4, 12);
 export const data: Guide = {
   fishing: file("fishing"),
   hunting: file("hunting"),
+  trapping: file("trapping"),
   locations: file("waters"),
   authorities: file("authorities"),
   sources: file("sources"),
@@ -19,7 +20,10 @@ export const data: Guide = {
 export const q: Query = { ...defaults, zone: "17", species: "fishing:walleye", date: "2026-07-04" };
 export function fixture(exceptions: Record<string, Partial<Check>> = {}) {
   const checks = Object.fromEntries(
-    data.sources.map((s) => [s.id, { checkedAt: now / 1000, approved: true, pending: false, ...exceptions[s.id] }]),
+    data.sources.map((s) => [
+      s.id,
+      { checkedAt: now / 1000, approved: true, pending: false, ...exceptions[s.id] },
+    ]),
   );
   return new Rulebook({
     ...data,

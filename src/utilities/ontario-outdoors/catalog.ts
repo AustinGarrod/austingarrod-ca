@@ -41,28 +41,32 @@ async function install(index: Index): Promise<Catalogue> {
       throw new Error("Invalid guide file.");
     return checkedJSON<T>(await openPublic(base + name, 90000), ref.sha256, ref.bytes);
   }
-  const [fishing, hunting, locations, authorities, sources, overview, atlas, access] = await Promise.all([
-    file<Guide["fishing"]>("fishing.json"),
-    file<Guide["hunting"]>("hunting.json"),
-    file<Guide["locations"]>("waters.json"),
-    file<Guide["authorities"]>("authorities.json"),
-    file<Guide["sources"]>("sources.json"),
-    file<Collection>("overview.json"),
-    file<Atlas>("atlas.json"),
-    file<Guide["access"]>("access.json"),
-  ]);
+  const [fishing, hunting, trapping, locations, authorities, sources, overview, atlas, access] =
+    await Promise.all([
+      file<Guide["fishing"]>("fishing.json"),
+      file<Guide["hunting"]>("hunting.json"),
+      file<NonNullable<Guide["trapping"]>>("trapping.json"),
+      file<Guide["locations"]>("waters.json"),
+      file<Guide["authorities"]>("authorities.json"),
+      file<Guide["sources"]>("sources.json"),
+      file<Collection>("overview.json"),
+      file<Atlas>("atlas.json"),
+      file<Guide["access"]>("access.json"),
+    ]);
   if (
     locations.edition !== fishing.sha256 ||
     locations.schema !== 1 ||
     fishing.schema !== 1 ||
     hunting.schema !== 1 ||
+    trapping.schema !== 1 ||
     atlas.schema !== 1
   )
     throw new Error("The guide editions differ.");
   const boundaries: Boundary[] = [];
   for (const l of atlas.layers) {
     if (!/^boundaries\/[a-z-]+\.geojson$/.test(l.file)) throw new Error("Invalid map layer.");
-    if (index.files[l.file]?.sha256 !== l.sha256) throw new Error("A boundary file does not match this edition.");
+    if (index.files[l.file]?.sha256 !== l.sha256)
+      throw new Error("A boundary file does not match this edition.");
     const geo = await file<Collection<Boundary>>(l.file);
     if (geo.features.length !== l.features || !geo.features.every((f) => f.properties.kind === l.kind)) {
       throw new Error("A boundary layer is incomplete.");
@@ -73,6 +77,7 @@ async function install(index: Index): Promise<Catalogue> {
     edition: index.edition,
     fishing,
     hunting,
+    trapping,
     locations,
     authorities,
     sources,
@@ -87,7 +92,7 @@ async function install(index: Index): Promise<Catalogue> {
 export function corrected(data: Catalogue): Guide {
   const release = data.bulletin;
   if (!release || release.edition !== data.edition) return { ...data, bulletin: null };
-  function apply<T extends Guide["fishing"] | Guide["hunting"]>(guide: T) {
+  function apply<T extends NonNullable<Guide["trapping"]>>(guide: T) {
     return {
       ...guide,
       rules: guide.rules.map((r) => (release?.changes[r.id] ? { ...r, ...release.changes[r.id] } : r)),
@@ -97,7 +102,10 @@ export function corrected(data: Catalogue): Guide {
     ...data,
     fishing: apply(data.fishing),
     hunting: apply(data.hunting),
-    authorities: data.authorities.map((a) => (release.local[a.id] ? { ...a, rules: release.local[a.id] } : a)),
+    trapping: data.trapping && apply(data.trapping),
+    authorities: data.authorities.map((a) =>
+      release.local[a.id] ? { ...a, rules: release.local[a.id] } : a,
+    ),
   };
 }
 
@@ -173,7 +181,8 @@ async function loadNotice(data: Catalogue, storageError: () => void): Promise<Ca
   let reviewed: Release;
   try {
     if (saved?.release === note.release) reviewed = saved;
-    else reviewed = await checkedJSON<Release>(await openPublic(api + "?release=" + note.release), note.release);
+    else
+      reviewed = await checkedJSON<Release>(await openPublic(api + "?release=" + note.release), note.release);
     if (!reviewed.changes || !reviewed.local || reviewed.edition !== note.edition) return pause();
   } catch {
     // Once a new version is known, a cached positive label on an old version is unsafe.
@@ -184,7 +193,11 @@ async function loadNotice(data: Catalogue, storageError: () => void): Promise<Ca
   return { ...data, bulletin };
 }
 
-export async function refresh(previous: Catalogue | undefined, storageError: () => void, retryStorage = false) {
+export async function refresh(
+  previous: Catalogue | undefined,
+  storageError: () => void,
+  retryStorage = false,
+) {
   const work = async () => {
     let current = previous;
     let failed = false;
@@ -215,7 +228,8 @@ export async function refresh(previous: Catalogue | undefined, storageError: () 
     // the server still publishes the same edition.
     if (retryStorage || current.edition !== previous?.edition)
       await put("guide", "data", { ...current, bulletin: null }).catch(failedWrite);
-    const next = index && index.edition !== current.edition ? current : await loadNotice(current, failedWrite);
+    const next =
+      index && index.edition !== current.edition ? current : await loadNotice(current, failedWrite);
     if (retryStorage && next.bulletin && next.bulletin === current.bulletin)
       await put("guide", "bulletin:" + current.edition, next.bulletin).catch(failedWrite);
     if (failed) {

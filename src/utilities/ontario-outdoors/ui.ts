@@ -5,7 +5,11 @@ export const get = <T extends HTMLElement = HTMLElement>(id: string) => {
   if (!target) throw new Error("Missing guide control " + id);
   return target as T;
 };
-export function element<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", ...content: (string | Node)[]) {
+export function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  cls = "",
+  ...content: (string | Node)[]
+) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
   node.append(...content);
@@ -78,7 +82,13 @@ export function choice(label: string, hint: string, select: () => unknown) {
 export function pageable<T>(
   items: T[],
   apply: (t: T) => Node,
-  options?: { label: string; text: (t: T) => string; size?: number },
+  options?: {
+    label: string;
+    text: (t: T) => string;
+    size?: number;
+    search?: string;
+    onSearch?: (value: string) => void;
+  },
 ) {
   const size = options?.size ?? 12;
   const root = div("od-pages"),
@@ -101,13 +111,19 @@ export function pageable<T>(
     input.setAttribute("aria-label", options.label);
     input.autocomplete = "off";
     const entries = items.map((t) => [t, normal(options.text(t))] as const);
-    input.addEventListener("input", () => {
+    input.value = options.search ?? "";
+    const filter = () => {
       const q = normal(input.value);
       results = entries.filter(([, s]) => s.includes(q)).map(([t]) => t);
       shown = 0;
       list.replaceChildren();
+    };
+    input.addEventListener("input", () => {
+      options.onSearch?.(input.value);
+      filter();
       draw();
     });
+    if (input.value) filter();
     root.append(input);
   }
   root.append(list, more);

@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { data as guide } from "./fixtures";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -10,6 +11,7 @@ import {
   removeMap,
   verifyMaps,
   regionsFor,
+  regionNames,
   packsInView,
   type MapIndex,
   type Pack,
@@ -18,6 +20,28 @@ import {
 import { put, read, write } from "../../src/utilities/ontario-outdoors/storage";
 
 const chunk = 65536;
+
+it("uses named offline reference points without guessing the full extent of a place", () => {
+  const west: Region = { id: "west", base: "a", name: "West", bounds: [-82, 44, -80, 46] };
+  const east: Region = { id: "east", base: "b", name: "East", bounds: [-80, 44, -78, 46] };
+  const water = guide.locations.waters[0];
+  const names = regionNames([west, east], {
+    locations: {
+      ...guide.locations,
+      waters: [
+        { ...water, name: "Edge Lake", point: [-80, 45], aliases: ["Edge Pond"] },
+        { ...water, name: "North Lake", point: [-81, 47] },
+        { ...water, name: "16-4000-12345", point: [-81, 45], aliases: [] },
+        { ...water, name: "Missing point", point: null },
+      ],
+    },
+    authorities: [{ ...guide.authorities[0], name: "Test Park", point: [-81, 45] }],
+    access: { ...guide.access, sites: [{ ...guide.access.sites[0], name: "Town Dock", point: [-79, 45] }] },
+  });
+  expect(names.get("west")).toEqual(["Test Park", "Edge Lake", "Edge Pond"]);
+  expect(names.get("east")).toEqual(["Edge Lake", "Edge Pond", "Town Dock"]);
+});
+
 it("lists the selected area ahead of other regions in the same zone without sending a point", () => {
   const region: Region = {
     id: "a",
@@ -172,7 +196,8 @@ it("refuses whole files, compressed transfers, corrupt pieces and insufficient s
   for (const headers of examples) {
     vi.stubGlobal(
       "fetch",
-      async () => new Response(new Uint8Array(chunk), { status: headers ? 206 : 200, headers: headers ?? {} }),
+      async () =>
+        new Response(new Uint8Array(chunk), { status: headers ? 206 : 200, headers: headers ?? {} }),
     );
     await expect(downloadMap(area, pack, signal(), () => {})).rejects.toThrow();
     expect((await downloads()).some((s) => s.complete)).toBe(false);

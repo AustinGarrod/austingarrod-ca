@@ -9,7 +9,15 @@ import {
   type Footprint,
 } from "./geo";
 import type { Activity } from "./library";
-import { kindName, normal, zoneName, type Authority, type Point, type AccessSite, type Bounds } from "./model";
+import {
+  kindName,
+  normal,
+  zoneName,
+  type Authority,
+  type Point,
+  type AccessSite,
+  type Bounds,
+} from "./model";
 import { Rulebook } from "./rules";
 import references from "./zone-references.json";
 
@@ -97,7 +105,8 @@ function referencesIn(book: Rulebook) {
     "\\b(?:" + [...names.keys()].sort((a, b) => b.length - a.length).join("|") + ")\\b",
     "g",
   );
-  return (text: string) => (names.size ? Array.from(normal(text).matchAll(pattern), (m) => names.get(m[0])!) : []);
+  return (text: string) =>
+    names.size ? Array.from(normal(text).matchAll(pattern), (m) => names.get(m[0])!) : [];
 }
 // A basemap name is a search hint. A mapped shoreline is never a legal reach.
 type LakeFeature = {
@@ -129,8 +138,8 @@ function lakeIndex(overview: Collection | undefined, waters: Map<string, Place[]
 
 export class Places {
   readonly all = new Map<string, Place>();
-  readonly labels: Record<Activity, IndexLabel[]> = { fishing: [], hunting: [] };
-  readonly zoneLabels: Record<Activity, IndexLabel[]> = { fishing: [], hunting: [] };
+  readonly labels: Record<Activity, IndexLabel[]> = { fishing: [], hunting: [], trapping: [] };
+  readonly zoneLabels: Record<Activity, IndexLabel[]> = { fishing: [], hunting: [], trapping: [] };
   private sanctuaries = new Map<string, Place[]>();
   private reaches = new Map<string, Place[]>();
   private index: { place: Place; label: string; text: string }[] = [];
@@ -160,8 +169,11 @@ export class Places {
       const label = normal(place.label);
       this.index.push({ place, label, text: label + " " + normal(extra) });
     };
-    for (const activity of ["fishing", "hunting"] as const) {
-      for (const code of book.units[activity]) {
+    // Trapping and hunting share WMU boundaries and saved unit ids.
+    this.zoneLabels.trapping = this.zoneLabels.hunting;
+    this.labels.trapping = this.labels.hunting;
+    for (const activity of ["fishing", "hunting", "trapping"] as const) {
+      for (const code of activity === "trapping" ? [] : book.units[activity]) {
         const label = zoneName(activity, code);
         const areas =
           activity === "hunting" ? (book.data.hunting.districts[code] ?? []) : [fishingIndex[code].label];
@@ -199,7 +211,12 @@ export class Places {
           label,
           key: id,
           activity,
-          hint: activity === "hunting" ? "Compare wildlife units" : "Compare fishing zones",
+          hint:
+            activity === "trapping"
+              ? "Trapping · Compare wildlife units"
+              : activity === "hunting"
+                ? "Hunting · Compare wildlife units"
+                : "Fishing · Compare zones",
         });
     }
     // Schedule 1 lists counties or districts intersecting each WMU. A name key is
@@ -374,7 +391,8 @@ export class Places {
         matches.set(p.key, { place: p, metres, shoreline });
     };
     for (const lake of this.lakes)
-      if (membership(point, lake.shape, 250) !== "outside") for (const p of lake.matches) record(p, p.point!, true);
+      if (membership(point, lake.shape, 250) !== "outside")
+        for (const p of lake.matches) record(p, p.point!, true);
     for (const p of this.watersWithRules) record(p, p.point!);
     for (const { point: ref, place: p } of this.closurePoints) record(p, ref);
     const options = [...matches.values()].sort(
@@ -385,7 +403,9 @@ export class Places {
       options.find((o) => o.place.type === "water"),
       options.find((o) => o.place.type === "reach"),
     ];
-    return options.sort((a, b) => Number(firstOfEach.includes(b)) - Number(firstOfEach.includes(a))).slice(0, 4);
+    return options
+      .sort((a, b) => Number(firstOfEach.includes(b)) - Number(firstOfEach.includes(a)))
+      .slice(0, 4);
   }
   mentionedReaches(area: Authority) {
     return this.reaches.get(area.id) ?? [];
@@ -414,6 +434,9 @@ export class Places {
     const found: { item: Place; score: number }[] = [];
     for (const { place, label, text } of this.index) {
       if (!terms.every((term) => text.includes(term))) continue;
+      const shared =
+        activity === "trapping" &&
+        (place.type === "district" || (place.type === "zone" && place.activity === "hunting"));
       const score =
         label === query || (normal(place.id) === query && place.type === "zone")
           ? 0
@@ -424,13 +447,18 @@ export class Places {
               : 7;
       found.push({
         item: place,
-        score: score + (place.type === "reach" ? 2 : 0) + (place.activity && place.activity !== activity ? 1 : 0),
+        score:
+          score +
+          (place.type === "reach" ? 2 : 0) +
+          (!shared && place.activity && place.activity !== activity ? 1 : 0),
       });
     }
     return found
       .sort(
         (a, b) =>
-          a.score - b.score || a.item.label.length - b.item.label.length || byName(a.item.label, b.item.label),
+          a.score - b.score ||
+          a.item.label.length - b.item.label.length ||
+          byName(a.item.label, b.item.label),
       )
       .slice(0, limit)
       .map((r) => r.item);
@@ -449,7 +477,12 @@ export class Places {
     const hit = place?.point
       ? locate(place.point, activity, this.layers, this.book.authorities, place.accuracy)
       : { zones: [], areas: [], missing: [], uncertain: false, near: false };
-    const inventory = place?.activity === activity ? (place.zones ?? []) : [];
+    const inventory =
+      place &&
+      (place.activity === activity ||
+        (activity === "trapping" && place.activity === "hunting" && place.type !== "species"))
+        ? (place.zones ?? [])
+        : [];
     const zones = distinct([...inventory, ...hit.zones]);
     const areas = new Map(hit.areas.map((a) => [a.id, a]));
     if (place?.area) {

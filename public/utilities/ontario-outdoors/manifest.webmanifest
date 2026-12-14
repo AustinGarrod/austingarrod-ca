@@ -2,13 +2,13 @@
   "id": "/utilities/ontario-outdoors/",
   "name": "Ontario Outdoors",
   "short_name": "Outdoors",
-  "description": "Fishing and wildlife seasons, named waters and offline maps for Ontario.",
+  "description": "Ontario fishing, hunting and trapping seasons by place and date, with offline maps.",
   "start_url": "/utilities/ontario-outdoors/",
   "scope": "/utilities/ontario-outdoors/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f8f9ff",
-  "theme_color": "#f8f9ff",
+  "background_color": "#ffffff",
+  "theme_color": "#e9f4ef",
   "categories": [
     "utilities",
     "travel"

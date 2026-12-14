@@ -2,9 +2,10 @@ import { initializeUtilityUpdate } from "../utility-update";
 import { cached, corrected, refresh, version, type Catalogue } from "./catalog";
 import { Favourites } from "./favourites";
 import { layerNames, ontarioExtent, within, zoneBounds, zoneKind } from "./geo";
-import { defaults, type Activity, type Filters } from "./library";
-import { fieldMap } from "./map";
-import { ontarioToday, zoneName, type Query, type Status } from "./model";
+import { activities, defaults, type Activity, type Filters } from "./library";
+import { fieldMap, type View } from "./map";
+import { seasonLabel, filterLabel, type SeasonFilter } from "./seasons";
+import { formatDate, normal, statusText, ontarioToday, zoneName, type Query, type Status } from "./model";
 import { Offline } from "./offline";
 import { referenceSources, roadSources, trailSources, reliefSources, type ReferenceLayer } from "./reference";
 import { Places, pointPlace, type Place } from "./places";
@@ -12,7 +13,7 @@ import { mapLegend, official, results } from "./results";
 import { maxAge, Rulebook, validDate } from "./rules";
 import { button, choice, disclosure, div, element, errorText, external, fine, get, title } from "./ui";
 
-type Tab = "explore" | "saved" | "offline" | "about";
+type Tab = "map" | "explore" | "saved" | "offline" | "about";
 /** The file preview contains the public, unreviewed guide only. It never contacts an account. */
 export function startOutdoors(file?: {
   catalogue: Catalogue;
@@ -23,7 +24,7 @@ export function startOutdoors(file?: {
   relief: ArrayBuffer;
 }) {
   const app = get("outdoors"),
-    scroll = get("od-scroll"),
+    scroll = document.documentElement,
     search = get<HTMLInputElement>("od-search"),
     suggestions = get("od-suggestions"),
     date = get<HTMLInputElement>("od-date"),
@@ -32,7 +33,9 @@ export function startOutdoors(file?: {
     licence = get<HTMLSelectElement>("od-licence"),
     residency = get<HTMLSelectElement>("od-residency"),
     active = get<HTMLInputElement>("od-active"),
-    expand = get<HTMLButtonElement>("od-expand");
+    season = get<HTMLSelectElement>("od-season"),
+    options = get<HTMLDetailsElement>("od-options"),
+    mapEdit = get<HTMLButtonElement>("od-map-edit");
   const tabs = Array.from(app.querySelectorAll<HTMLButtonElement>("[data-tab]"));
   const markers = ["showWaters", "showAccess", "showParks"] as const;
   const layers = ["roads", "trails", "relief", "algonquin"] as const;
@@ -48,6 +51,7 @@ export function startOutdoors(file?: {
     today = true,
     stored = false,
     loading = false;
+  let selection: Query | undefined;
   let states: Record<string, Status> = {},
     timing = 0,
     lastAttempt = 0,
@@ -55,7 +59,7 @@ export function startOutdoors(file?: {
     nextExpiry = Infinity,
     lastDraw = 0;
   let previousFilters = JSON.stringify(null);
-  const narrow = matchMedia("(max-width: 800px)");
+
   const channel =
     !file && "BroadcastChannel" in window ? new BroadcastChannel("ontario-outdoors:catalogue") : undefined;
   const announce = (text: string) => {
@@ -74,31 +78,43 @@ export function startOutdoors(file?: {
     if (message) el.append(button("Dismiss", () => mapNote(""), "od-link"));
   }
 
-  function full(on: boolean) {
-    app.classList.toggle("od-full", on);
-    expand.setAttribute("aria-expanded", String(on));
-    expand.setAttribute("aria-label", on ? "Show map" : "Expand guide");
+  // Loading the guide should not start a WebGL map. Defer it until the map
+  // has a visible viewport and keep the last camera request from the guide.
+  let map: View | undefined;
+  let camera: ((view: View) => void) | undefined;
+  function position(move: (view: View) => void) {
+    if (map && tab === "map") move(map);
+    else camera = move;
   }
-  expand.onclick = () => full(!app.classList.contains("od-full"));
-  const map = fieldMap(
-    get("od-canvas"),
-    (p, key) => {
-      const object = key && places?.all.get(key);
-      if (object) choose(object);
-      else if (within(p, ontarioExtent)) choose(pointPlace(p), false);
-      else mapNote("Select a point in Ontario.");
-    },
-    mapNote,
-    file?.worker,
-  );
+  function editMap(open: boolean) {
+    mapEdit.setAttribute("aria-expanded", String(open));
+    get("od-controls").hidden = tab === "map" && !open;
+    if (!open) options.open = false;
+  }
+  mapEdit.onclick = () => editMap(mapEdit.getAttribute("aria-expanded") !== "true");
+  get("od-apply-map").onclick = () => {
+    editMap(false);
+    mapEdit.focus();
+  };
+  get("od-see-rules").onclick = () => {
+    switchTab("explore");
+    const results = get("od-results");
+    results.focus({ preventScroll: true });
+    if (window.innerHeight < 800) results.scrollIntoView({ block: "start" });
+  };
+  get("od-done").onclick = () => {
+    options.open = false;
+    if (tab === "map") editMap(false);
+    else options.querySelector("summary")!.focus();
+  };
   const offline = new Offline(
     () => {
       if (tab === "offline") display();
       redrawMap();
     },
     (bounds) => {
-      full(false);
-      map.frame(bounds);
+      switchTab("map");
+      position((m) => m.frame(bounds));
     },
     () => void update(true),
     file?.reference,
@@ -138,12 +154,70 @@ export function startOutdoors(file?: {
     );
 
   function setFilters(patch: Partial<Filters>) {
+    const next = { ...filters, ...patch };
+    if (next.seasonType && places && !places.book.seasons(next).includes(next.seasonType))
+      patch = { ...patch, seasonType: "" };
     filters = { ...filters, ...patch };
     favourites.filters(patch);
     render();
   }
   function redrawMap() {
-    if (!data || !places) return;
+    if (!data || !places || tab !== "map") return;
+    const unit = zone && zoneName(filters.activity, zone);
+    const caption = [unit, place?.type === "point" && unit ? "" : place?.label].filter(Boolean).join(" · ");
+    const name = places.book.species[filters.activity].get(filters.species);
+    const decision = selection && zone && name ? places.book.decide(selection) : undefined;
+    const activeTypes =
+      filters.activity === "hunting" &&
+      decision &&
+      decision.status !== "check" &&
+      decision.status !== "local" &&
+      decision.status !== "closed"
+        ? [
+            ...new Set(
+              decision.active
+                .filter((r) => r.mode === "open")
+                .map(seasonLabel)
+                .filter(Boolean),
+            ),
+          ]
+        : [];
+    get("od-map-selection").replaceChildren(
+      element(
+        "strong",
+        "",
+        [caption || name || "Tap a place on the map", decision && statusText[decision.status]]
+          .filter(Boolean)
+          .join(" · "),
+      ),
+      fine(
+        [
+          filters.activity[0].toUpperCase() + filters.activity.slice(1),
+          caption && name,
+          activeTypes.join(" + ") || (filters.seasonType && filterLabel(filters.seasonType)),
+          formatDate(day),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ),
+    );
+    get("od-see-rules").hidden = !caption && !name;
+    if (!map)
+      map = fieldMap(
+        get("od-canvas"),
+        (p, key) => {
+          const object = key && places?.all.get(key);
+          if (object) choose(object, false);
+          else if (within(p, ontarioExtent)) choose(pointPlace(p), false);
+          else mapNote("Select a point in Ontario.");
+        },
+        mapNote,
+        file?.worker,
+      );
+    if (camera) {
+      camera(map);
+      camera = undefined;
+    }
     const haveGeometry = data.boundaries.some((f) => f.properties.kind === zoneKind(filters.activity));
     const packs = offline.visible(filters.contours);
     const detail = offline.algonquin.visible();
@@ -181,8 +255,12 @@ export function startOutdoors(file?: {
   }
   function showControls(book: Rulebook) {
     const fishing = filters.activity === "fishing";
-    get("od-fishing").setAttribute("aria-pressed", String(fishing));
-    get("od-hunting").setAttribute("aria-pressed", String(!fishing));
+    for (const key of activities)
+      get("od-" + key).setAttribute("aria-pressed", String(filters.activity === key));
+    app.dataset.activity = filters.activity;
+    app.classList.toggle("od-selected", !!zone || !!place || !!filters.species);
+    get("od-reset").hidden =
+      !zone && !place && !filters.species && today && !filters.seasonType && !filters.onlyActive;
     get("od-zone-label").textContent = fishing ? "Fishing zone" : "Wildlife unit";
     const units = book.units[filters.activity],
       animals = book.species[filters.activity];
@@ -200,22 +278,38 @@ export function startOutdoors(file?: {
       zones.dataset.activity = filters.activity;
       zones.dataset.edition = data?.edition;
     }
+    const choices = book.seasons(filters);
+    get("od-season-label").hidden = filters.activity !== "hunting";
+    if (filters.seasonType && !choices.includes(filters.seasonType)) filters = { ...filters, seasonType: "" };
+    const list = choices.join(",");
+    if (list !== season.dataset.list) {
+      season.replaceChildren(
+        new Option("All seasons", ""),
+        ...choices.map((t) => new Option(filterLabel(t), t)),
+      );
+      season.dataset.list = list;
+    }
+    season.value = filters.seasonType;
     zones.value = zone;
     species.value = filters.species;
+    get("od-species-text").textContent = species.selectedOptions[0]?.text ?? "All species";
+    get("od-season-text").textContent = season.selectedOptions[0]?.text ?? "All seasons";
     const saved = get("od-species-save");
     saved.replaceChildren();
     saved.hidden = !filters.species;
-    if (filters.species) saved.append(favourites.save("species", filters.species, animals.get(filters.species)!));
+    if (filters.species)
+      saved.append(favourites.save("species", filters.species, animals.get(filters.species)!));
     if (today) day = ontarioToday(new Date(), place?.point);
     date.value = day;
     get("od-licence-label").hidden = !fishing;
+    get("od-residency-label").hidden = filters.activity === "trapping";
     licence.value = filters.licence;
     residency.value = filters.residency;
     active.checked = filters.onlyActive;
     get("od-options-label").textContent = [
       ...(fishing ? [licence.selectedOptions[0].text] : []),
-      residency.selectedOptions[0].text,
-      filters.onlyActive ? "Dates in season" : "All dates",
+      ...(filters.activity === "trapping" ? ["Filters"] : [residency.selectedOptions[0].text]),
+      ...(filters.onlyActive ? ["In season"] : []),
     ].join(" · ");
   }
   function about(book: Rulebook) {
@@ -294,10 +388,14 @@ export function startOutdoors(file?: {
         book.data.access.via,
       ),
       ...[
-        ...new Map(offline.visible(filters.contours).map((p) => [p.attribution + " " + p.license, p])).values(),
+        ...new Map(
+          offline.visible(filters.contours).map((p) => [p.attribution + " " + p.license, p]),
+        ).values(),
       ].map((p) => external(p.attribution, p.license)),
       external("© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"),
-      fine("Algonquin water and trail reference · Adapted from OpenStreetMap under the Open Database Licence."),
+      fine(
+        "Algonquin water and trail reference · Adapted from OpenStreetMap under the Open Database Licence.",
+      ),
       referenceSources(offline.algonquin.layer),
       fine(
         "Ontario road reference · Simplified road geometry only. Some lines represent ferries and virtual connections.",
@@ -327,9 +425,15 @@ export function startOutdoors(file?: {
       ...(!data?.atlas.layers.some((l) => l.credit === book.data.fishing.credit)
         ? [fine(book.data.fishing.credit)]
         : []),
-      external("Open Government Licence – Ontario", "https://www.ontario.ca/page/open-government-licence-ontario"),
-      external("Open Government Licence – Canada", "https://open.canada.ca/en/open-government-licence-canada"),
-      ...["map", "fishing", "hunting", "birds", "directory"].map((scope) =>
+      external(
+        "Open Government Licence – Ontario",
+        "https://www.ontario.ca/page/open-government-licence-ontario",
+      ),
+      external(
+        "Open Government Licence – Canada",
+        "https://open.canada.ca/en/open-government-licence-canada",
+      ),
+      ...["map", "fishing", "hunting", "trapping", "birds", "directory"].map((scope) =>
         disclosure(
           scope === "map"
             ? "Government maps"
@@ -339,12 +443,15 @@ export function startOutdoors(file?: {
                 ? "Migratory birds"
                 : scope === "fishing"
                   ? "Fishing"
-                  : "Hunting",
+                  : scope === "trapping"
+                    ? "Trapping"
+                    : "Hunting",
           official(
             book,
             book.data.sources
               .filter(
-                (s) => s.scope.split(":")[0] === scope || (scope === "hunting" && s.scope.startsWith("species:")),
+                (s) =>
+                  s.scope.split(":")[0] === scope || (scope === "hunting" && s.scope.startsWith("species:")),
               )
               .map((s) => s.id),
           ),
@@ -359,7 +466,11 @@ export function startOutdoors(file?: {
   }
   function display() {
     tabs.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === tab)));
-    for (const name of ["explore", "saved", "offline", "about"]) get("od-" + name).hidden = name !== tab || !places;
+    app.dataset.view = tab;
+    get("od-map").hidden = get("od-map-action").hidden = tab !== "map" || !places;
+    get("od-results").hidden = tab !== "explore";
+    get("od-explore").hidden = !places || (tab !== "explore" && tab !== "map");
+    for (const name of ["saved", "offline", "about"]) get("od-" + name).hidden = name !== tab || !places;
     if (!places) return;
     if (file && (tab === "saved" || tab === "offline")) {
       get("od-" + tab).replaceChildren(
@@ -372,12 +483,14 @@ export function startOutdoors(file?: {
             "",
             tab === "saved"
               ? "Saving zones, waters, species and filters requires the website account service."
-              : "This file includes the rules, place index, Ontario roads and trails, and Algonquin water and trails. Detailed regional basemaps and terrain contours are pending.",
+              : "This file includes the rules, place index, Ontario roads and trails, and Algonquin water and trails. Open the website to download detailed regional maps and terrain contours.",
           ),
           ...(tab === "offline"
             ? [offline.roads.card(), offline.trails.card(), offline.relief.card(), offline.algonquin.card()]
             : []),
-          fine("This copy cannot check for changes. Confirm dates and local rules with the official sources."),
+          fine(
+            "This copy cannot check for changes. Confirm dates and local rules with the official sources.",
+          ),
           button("Coverage and sources", () => switchTab("about")),
         ),
       );
@@ -405,13 +518,19 @@ export function startOutdoors(file?: {
   }
   function switchTab(next: Tab) {
     tab = next;
+    layerMenu(false);
+    closeSearch(true);
+    editMap(false);
     display();
     scroll.scrollTop = 0;
+    if (next === "map") redrawMap();
   }
   function render(preserve = false) {
     if (!data || !places) return;
     const prior = get("od-results");
-    const open = preserve ? [...prior.querySelectorAll("details[open] > summary")].map((s) => s.textContent) : [];
+    const open = preserve
+      ? [...prior.querySelectorAll("details[open] > summary")].map((s) => s.textContent)
+      : [];
     const reading = preserve && scroll.contains(document.activeElement) ? document.activeElement : null;
     const input = reading instanceof HTMLInputElement && reading.type === "search" ? reading : undefined;
     const top = scroll.scrollTop;
@@ -439,8 +558,18 @@ export function startOutdoors(file?: {
       zone: selectZone,
       species: selectSpecies,
       search: () => search.focus(),
+      map: () => switchTab("map"),
+      filterDates: (onlyActive) => {
+        setFilters({ onlyActive });
+        get("od-results").querySelector<HTMLButtonElement>(".od-date-toggle")?.focus({ preventScroll: true });
+      },
+      allSeasons: () => {
+        setFilters({ seasonType: "" });
+        season.focus();
+      },
       about: () => switchTab("about"),
     });
+    selection = q;
     states = result.states;
     prior.replaceChildren(result.root);
     get("od-loading").hidden = true;
@@ -466,18 +595,18 @@ export function startOutdoors(file?: {
     scheduleExpiry();
   }
   function scrollResults() {
-    switchTab("explore");
+    if (tab !== "map") {
+      if (tab !== "explore") switchTab("explore");
+      else if (scroll.scrollTop > 0) scroll.scrollTop = 0;
+    }
     const target = get("od-results");
-    const y = target.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
-    if ((zone || place || filters.species) && y > scroll.clientHeight * 0.53)
-      scroll.scrollTop = Math.max(0, y - 10);
     announce(target.querySelector("h2")?.textContent ?? "Guide updated");
   }
   function clear() {
     zone = "";
     place = undefined;
     day = today ? ontarioToday() : day;
-    map.frame(ontarioExtent);
+    position((m) => m.frame(ontarioExtent));
     render();
     scrollResults();
   }
@@ -498,14 +627,23 @@ export function startOutdoors(file?: {
     zone = code;
     if (!place) {
       const bounds = zoneBounds(places.layers, filters.activity, zone);
-      if (bounds) map.frame(bounds);
+      if (bounds) position((m) => m.frame(bounds));
       else {
         // Frame the directory references without passing them into the geographic lookup.
-        const anchors = places.labels[filters.activity].filter((l) => l.zones.includes(code)).map((l) => l.point);
+        const anchors = places.labels[filters.activity]
+          .filter((l) => l.zones.includes(code))
+          .map((l) => l.point);
         if (anchors.length) {
           const x = anchors.map((p) => p[0]),
             y = anchors.map((p) => p[1]);
-          map.frame([Math.min(...x) - 0.8, Math.min(...y) - 0.55, Math.max(...x) + 0.8, Math.max(...y) + 0.55]);
+          position((m) =>
+            m.frame([
+              Math.min(...x) - 0.8,
+              Math.min(...y) - 0.55,
+              Math.max(...x) + 0.8,
+              Math.max(...y) + 0.55,
+            ]),
+          );
         }
       }
     }
@@ -518,29 +656,46 @@ export function startOutdoors(file?: {
   }
   function activity(next: Activity) {
     if (next === filters.activity) return;
-    zone = "";
-    place = undefined;
-    setFilters({ activity: next, species: "" });
-    map.frame(ontarioExtent);
+    const shared = next !== "fishing" && filters.activity !== "fishing";
+    const animal = shared && filters.species ? next + ":" + filters.species.split(":")[1] : "";
+    if (!shared) {
+      if (place && (place.type === "area" || place.type === "point")) {
+        const hit = places?.lookup(place, next);
+        zone = hit?.zones.length === 1 ? hit.zones[0] : "";
+      } else {
+        zone = "";
+        place = undefined;
+        position((m) => m.frame(ontarioExtent));
+      }
+    }
+    closeSearch(true);
+    options.open = false;
+    setFilters({
+      activity: next,
+      species: animal && places?.book.species[next].has(animal) ? animal : "",
+      seasonType: "",
+    });
     scrollResults();
   }
   function choose(item: Place, focus = true) {
     if (!places) return;
     closeSearch(true);
+    if (tab === "map") editMap(false);
     const old = filters.activity;
-    if (item.activity && item.activity !== old) {
-      const change = { activity: item.activity, species: "" };
+    const wildlifePlace = (item.type === "zone" || item.type === "district") && item.activity === "hunting";
+    const next = wildlifePlace && old === "trapping" ? old : (item.activity ?? old);
+    if (item.type === "species") {
+      if (next !== old) activity(next);
+      selectSpecies(item.id);
+      return;
+    }
+    if (next !== old) {
+      const change: Partial<Filters> = { activity: next, species: "", seasonType: "" };
       filters = { ...filters, ...change };
-      if (item.type !== "species") favourites.filters(change);
+      favourites.filters(change);
     }
     zone = "";
     place = undefined;
-    if (item.type === "species") {
-      setFilters({ activity: item.activity ?? old, species: item.id });
-      map.frame(ontarioExtent);
-      scrollResults();
-      return;
-    }
     if (item.type === "zone") {
       selectZone(item.id);
       return;
@@ -548,13 +703,24 @@ export function startOutdoors(file?: {
     place = item;
     const located = places.lookup(place, filters.activity);
     if (item.type !== "district" && located.zones.length === 1) zone = located.zones[0];
-    if (item.point && focus) map.focus(item.point);
+    const target = item.point;
+    if (target && focus) position((m) => m.focus(target));
     if (today) day = ontarioToday(new Date(), item.point);
     render();
     scrollResults();
   }
-  get("od-fishing").onclick = () => activity("fishing");
-  get("od-hunting").onclick = () => activity("hunting");
+  for (const key of activities) get("od-" + key).onclick = () => activity(key);
+  season.onchange = () => setFilters({ seasonType: season.value as SeasonFilter });
+  get("od-reset").onclick = () => {
+    closeSearch(true);
+    options.open = false;
+    today = true;
+    zone = "";
+    place = undefined;
+    position((m) => m.frame(ontarioExtent));
+    setFilters({ species: "", seasonType: "", onlyActive: false });
+    scrollResults();
+  };
   active.onchange = () => setFilters({ onlyActive: active.checked });
   licence.onchange = () => setFilters({ licence: licence.value as Filters["licence"] });
   residency.onchange = () => setFilters({ residency: residency.value as Filters["residency"] });
@@ -579,9 +745,9 @@ export function startOutdoors(file?: {
     b.onclick = () => switchTab(b.dataset.tab as Tab);
   });
   get("od-credits").onclick = () => switchTab("about");
-  get("od-in").onclick = () => map.zoom(1);
-  get("od-out").onclick = () => map.zoom(-1);
-  get("od-fit").onclick = () => map.frame(ontarioExtent);
+  get("od-in").onclick = () => map?.zoom(1);
+  get("od-out").onclick = () => map?.zoom(-1);
+  get("od-fit").onclick = () => position((m) => m.frame(ontarioExtent));
   function layerMenu(show: boolean) {
     menu.hidden = !show;
     layerToggle.setAttribute("aria-expanded", String(show));
@@ -590,7 +756,6 @@ export function startOutdoors(file?: {
   get("od-layer-link").onclick = () => {
     layerMenu(false);
     switchTab("offline");
-    full(true);
   };
   for (const key of markers) {
     const input = get<HTMLInputElement>("od-" + key);
@@ -606,19 +771,23 @@ export function startOutdoors(file?: {
     input.onchange = () => offline[key].setVisible(input.checked);
   }
   function outsideLayers(e: Event) {
-    if (!menu.hidden && e.target instanceof Node && !menu.contains(e.target) && !layerToggle.contains(e.target))
+    if (options.open && e.target instanceof Node && !options.contains(e.target)) options.open = false;
+    if (
+      !menu.hidden &&
+      e.target instanceof Node &&
+      !menu.contains(e.target) &&
+      !layerToggle.contains(e.target)
+    )
       layerMenu(false);
   }
   document.addEventListener("pointerdown", outsideLayers);
   document.addEventListener("focusin", outsideLayers);
 
-  let matches: Place[] = [];
   function closeSearch(clear = false) {
     suggestions.hidden = true;
     if (clear) {
       search.value = "";
       get("od-clear-search").hidden = true;
-      matches = [];
     }
   }
   function suggest() {
@@ -628,20 +797,55 @@ export function startOutdoors(file?: {
       closeSearch();
       return;
     }
-    matches = places.search(term, filters.activity);
+    const matches = places.search(term, filters.activity);
     const choices = matches.map((item) => choice(item.label, item.hint, () => choose(item)));
-    suggestions.replaceChildren(...choices);
-    if (!matches.length)
-      suggestions.append(fine("No match. Try a zone number, a water name or latitude, longitude."));
-    else if (matches.length === 25)
+    const entry = normal(term);
+    const compact = entry.replace(/\s/g, "").replace(/muzzleload(?:er|ing)s?/, "muzzle");
+    if (compact.length >= 3) {
+      const available = places.book.seasons({ ...filters, activity: "hunting", species: "" });
+      const categories = available.filter((t) =>
+        normal(filterLabel(t) + " " + t)
+          .replace(/\s/g, "")
+          .includes(compact),
+      );
+      if ("trapping".startsWith(entry)) categories.push("trapping");
+      const seasonResults = categories.map((t) => {
+        const dest = t === "trapping" ? "trapping" : "hunting";
+        const keep = dest === "trapping" || !filters.species || places!.book.seasons(filters).includes(t);
+        return choice(
+          filterLabel(t),
+          dest === "trapping"
+            ? "Open trapping guide"
+            : keep
+              ? "Hunting season"
+              : "Hunting season · All species",
+          () => {
+            closeSearch(true);
+            if (tab === "map") editMap(false);
+            if (filters.activity !== dest) activity(dest);
+            setFilters({ seasonType: dest === "trapping" ? "" : t, ...(keep ? {} : { species: "" }) });
+            scrollResults();
+          },
+        );
+      });
+      if (!matches.length || categories.some((t) => normal(filterLabel(t)) === entry))
+        choices.unshift(...seasonResults);
+      else choices.push(...seasonResults);
+    }
+    suggestions.replaceChildren(...choices.slice(0, 25));
+    if (!choices.length)
+      suggestions.append(fine("No match. Try a zone, place, species, season type or coordinates."));
+    else if (choices.length >= 25)
       suggestions.append(fine("Showing the first 25 matches. Type more to narrow them down."));
     suggestions.hidden = false;
   }
   get("od-search-form").onsubmit = (e) => {
     e.preventDefault();
     suggest();
-    if (matches.length === 1) choose(matches[0]);
-    else suggestions.querySelector("button")?.focus();
+    if (suggestions.hidden) return;
+    const rows = suggestions.querySelectorAll("button");
+    if (rows.length === 1) rows[0].click();
+    else rows[0]?.focus();
   };
   search.oninput = suggest;
   search.onfocus = suggest;
@@ -653,6 +857,21 @@ export function startOutdoors(file?: {
     if (e.target instanceof Element && !e.target.closest("#od-search-wrap")) closeSearch();
   });
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && options.open && suggestions.hidden) {
+      options.open = false;
+      options.querySelector("summary")!.focus();
+      return;
+    }
+    if (
+      e.key === "Escape" &&
+      tab === "map" &&
+      mapEdit.getAttribute("aria-expanded") === "true" &&
+      suggestions.hidden
+    ) {
+      editMap(false);
+      mapEdit.focus();
+      return;
+    }
     if (e.key === "Escape" && !menu.hidden) {
       layerMenu(false);
       layerToggle.focus();
@@ -665,7 +884,7 @@ export function startOutdoors(file?: {
       !(e.target instanceof Element && e.target.closest("input,select,textarea"))
     ) {
       e.preventDefault();
-      full(false);
+      if (tab !== "map" && tab !== "explore") switchTab("explore");
       search.focus();
       return;
     }
@@ -684,24 +903,25 @@ export function startOutdoors(file?: {
     else buttons[move]?.focus();
   });
   const locate = get<HTMLButtonElement>("od-locate");
+  const locationMessage = (msg: string) => (tab === "map" ? mapNote(msg) : notify(msg));
   locate.onclick = () => {
     if (!navigator.geolocation) {
-      mapNote("Location unavailable. Enter coordinates instead.");
+      locationMessage("Location unavailable. Enter coordinates instead.");
       return;
     }
     locate.disabled = true;
-    mapNote("Requesting your location…");
+    locationMessage("Requesting your location…");
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         locate.disabled = false;
-        mapNote("");
+        locationMessage("");
         const pin = pointPlace([coords.longitude, coords.latitude], coords.accuracy);
         if (pin.point && within(pin.point, ontarioExtent)) choose(pin);
-        else mapNote("This position is outside the Ontario map. Enter a place or coordinates.");
+        else locationMessage("This position is outside the Ontario map. Enter a place or coordinates.");
       },
       () => {
         locate.disabled = false;
-        mapNote("Location unavailable. Search by name or enter coordinates.");
+        locationMessage("Location unavailable. Search by name or enter coordinates.");
       },
       { maximumAge: 0, enableHighAccuracy: true, timeout: 15000 },
     );
@@ -716,13 +936,15 @@ export function startOutdoors(file?: {
       return delay > 0 ? [delay] : [];
     });
     nextExpiry = now + Math.min(...boundary);
-    if (boundary.length) timing = window.setTimeout(() => render(true), Math.min(...boundary, 2147483646) + 1);
+    if (boundary.length)
+      timing = window.setTimeout(() => render(true), Math.min(...boundary, 2147483646) + 1);
   }
   function accept(next: Catalogue) {
     if (!data || version(data) !== version(next)) {
       places = new Places(new Rulebook(corrected(next)), next.boundaries, next.overview);
       if (place && place.type !== "point") {
-        const origin = place.origin?.type === "point" ? place.origin : places.all.get(place.origin?.key ?? "");
+        const origin =
+          place.origin?.type === "point" ? place.origin : places.all.get(place.origin?.key ?? "");
         const target = places.all.get(place.key);
         place = target && origin ? { ...target, origin } : target;
       }
@@ -768,7 +990,8 @@ export function startOutdoors(file?: {
       if (!data || changed || forced || wasStored !== stored) accept(next);
       if (changed || wasStored !== stored) channel?.postMessage("changed");
       if (storageFailed) notify("Unable to save the latest guide on this device. Keep the page online.");
-      else if (forced) notify(changed ? "Guide updated." : "No newer guide was confirmed. Check the source dates.");
+      else if (forced)
+        notify(changed ? "Guide updated." : "No newer guide was confirmed. Check the source dates.");
     } catch (e) {
       if (!data)
         el.replaceChildren(
@@ -785,13 +1008,13 @@ export function startOutdoors(file?: {
     const link = get<HTMLAnchorElement>("outdoors-account");
     link.textContent = "Local preview";
     link.removeAttribute("href");
-    narrow.addEventListener("change", () => full(false));
     return;
   }
   channel?.addEventListener("message", () => {
     void cached().then((next) => {
       if (!next || loading || (data && !stored)) return;
-      if (data?.edition === next.edition && (data.bulletin?.revision ?? 0) > (next.bulletin?.revision ?? 0)) return;
+      if (data?.edition === next.edition && (data.bulletin?.revision ?? 0) > (next.bulletin?.revision ?? 0))
+        return;
       stored = true;
       accept(next);
     });
@@ -819,7 +1042,6 @@ export function startOutdoors(file?: {
       render(true);
     if (navigator.onLine && Date.now() - lastAttempt >= 15 * 60000) void update();
   }, 30000);
-  narrow.addEventListener("change", () => full(false));
   favourites.start();
   void offline.start();
   void cached()

@@ -31,6 +31,7 @@ const shared = new Set([
   "reserve-designations",
   "park-general",
   "ca-conduct",
+  "trap-guide",
   "park-wilderness",
 ]);
 const fields = [
@@ -41,6 +42,7 @@ const fields = [
   "Research date",
   "Fishing entries",
   "Hunting entries",
+  "Trapping entries",
   "Contact",
   "Phone",
   "Phone description",
@@ -62,7 +64,9 @@ const rows = areas
           .filter(Boolean),
       ),
     ];
-    const count = (activity) => a.rules.filter((r) => r.activity === activity || r.activity === "both").length;
+    const count = (activity) =>
+      a.rules.filter((r) => r.activity === activity || (r.activity === "both" && activity !== "trapping"))
+        .length;
     const state = a.complete
       ? "Complete in baseline"
       : a.rules.some((r) => !shared.has(r.source))
@@ -87,6 +91,7 @@ const rows = areas
       a.research.date,
       count("fishing"),
       count("hunting"),
+      count("trapping"),
       a.contact,
       a.phone ?? "",
       a.phoneLabel ?? "",
@@ -100,7 +105,7 @@ const rows = areas
     ];
   })
   .sort((a, b) => a[1].localeCompare(b[1], "en-CA") || a[0].localeCompare(b[0], "en-CA"));
-assert(rows.every((row) => row.length === fields.length && row[1] && row[4] && row[7]));
+assert(rows.every((row) => row.length === fields.length && row[1] && row[4] && row[8]));
 function cell(item) {
   let text = String(item);
   if (/^[\s]*[+=@-]/.test(text)) text = "'" + text;
@@ -113,7 +118,11 @@ writeFileSync(
 );
 
 const escape = (s) =>
-  String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 function link(s, url) {
   if (!url?.startsWith("https://")) return "";
   return '<a href="' + escape(url) + '" target="_blank" rel="noopener noreferrer">' + escape(s) + "</a>";
@@ -139,6 +148,7 @@ function markup(row) {
     date,
     fish,
     hunt,
+    trap,
     contact,
     phone,
     description,
@@ -157,7 +167,7 @@ function markup(row) {
         "<li><strong>" +
         escape(r.applies) +
         "</strong> · " +
-        escape(r.activity) +
+        escape(r.activity === "both" ? "fishing and hunting" : r.activity) +
         (r.from || r.through ? " · " + escape((r.from || "…") + " – " + (r.through || "…")) : "") +
         "<p>" +
         escape(r.text) +
@@ -189,7 +199,9 @@ function markup(row) {
     fish +
     " fishing · " +
     hunt +
-    " hunting" +
+    " hunting · " +
+    trap +
+    " trapping" +
     (records ? "<details><summary>Read entries</summary><ul>" + records + "</ul></details>" : "") +
     "</td>" +
     "<td>" +
@@ -253,4 +265,5 @@ const content =
   ")()</script></body></html>";
 writeFileSync(resolve(out, "jurisdictions.html"), content);
 console.log(rows.length + " records exported");
-for (const state of new Set(rows.map((r) => r[3]))) console.log(state, rows.filter((t) => t[3] === state).length);
+for (const state of new Set(rows.map((r) => r[3])))
+  console.log(state, rows.filter((t) => t[3] === state).length);

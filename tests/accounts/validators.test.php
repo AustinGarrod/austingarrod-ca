@@ -68,6 +68,25 @@ foreach (['zones'=>['fmz:21'], 'waters'=>['Scugog'], 'species'=>['hunting:moose'
     $invalid->$field = $value;
     reject(fn()=>accounts_validate('ontario-outdoors', 'library', 1, $invalid, $webroot), 'Unexpected field or format '.$field);
 }
+$seasonal = clone $guide;
+$seasonal->filters = clone $guide->filters;
+$seasonal->filters->activity = 'hunting';
+$seasonal->filters->species = 'hunting:white-tailed-deer';
+$seasonal->species[] = 'trapping:beaver';
+foreach (['controlled','muzzle-only','archery','fall-mixed',''] as $category) {
+    $seasonal->filters->seasonType = $category;
+    accounts_validate('ontario-outdoors','library',1,$seasonal,$webroot);
+}
+foreach (['unknown',null,[],false,'trapping'] as $invalid) {
+    $seasonal->filters->seasonType = $invalid;
+    reject(fn()=>accounts_validate('ontario-outdoors','library',1,$seasonal,$webroot), 'Unknown season filter accepted');
+}
+$seasonal->filters->activity = 'trapping';
+$seasonal->filters->species = 'trapping:beaver';
+$seasonal->filters->seasonType = '';
+accounts_validate('ontario-outdoors','library',1,$seasonal,$webroot);
+$seasonal->filters->seasonType = 'controlled';
+reject(fn()=>accounts_validate('ontario-outdoors','library',1,$seasonal,$webroot), 'Hunting filters accepted for trapping');
 $guide->filters->species='hunting:moose';
 reject(fn()=>accounts_validate('ontario-outdoors', 'library', 1, $guide, $webroot), 'Mismatched species accepted');
 check(accounts_return('/utilities/pokemon-binder/buy-cards/?alerts=1') === '/utilities/pokemon-binder/buy-cards/?alerts=1', 'Buy Cards stock alert return route must be allowed');

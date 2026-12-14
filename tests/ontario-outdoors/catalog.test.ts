@@ -10,6 +10,7 @@ const input = data.fishing.rules[0];
 const publicFiles: Record<string, unknown> = {
   "fishing.json": { ...data.fishing, rules: [input] },
   "hunting.json": { ...data.hunting, rules: [] },
+  "trapping.json": { ...data.trapping, rules: [] },
   "waters.json": { ...data.locations, waters: [], sanctuaries: {} },
   "sources.json": data.sources.slice(0, 1),
   "authorities.json": data.authorities.slice(0, 1),
@@ -70,7 +71,11 @@ it("uses exactly the last provider date offline, including a cached reviewed cha
 it("rechecks holds even if the correction digest is the same", async () => {
   const initial = await refresh(undefined, failure);
   requests = [];
-  payloads[api] = JSON.stringify({ ...note, revision: 3, checks: { first: { ...checks.first, pending: true } } });
+  payloads[api] = JSON.stringify({
+    ...note,
+    revision: 3,
+    checks: { first: { ...checks.first, pending: true } },
+  });
   const held = await refresh(initial, failure);
   expect(held.bulletin?.checks.first.pending).toBe(true);
   expect((await cached())?.bulletin?.checks.first.pending).toBe(true);

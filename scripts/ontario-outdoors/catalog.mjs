@@ -31,6 +31,7 @@ function index(rows) {
 }
 const fishing = await register("fishing.json");
 const hunting = await register("hunting.json");
+const trapping = await register("trapping.json");
 const places = await register("waters.json");
 const access = await register("access.json");
 assert.equal(index(access.sites).size, 2427);
@@ -56,7 +57,12 @@ assert.deepEqual(new Set(Object.keys(hunting.districts)), new Set(hunting.units)
 const districts = new Set(authorities.filter((a) => a.kind === "municipality").map((a) => a.area));
 assert.deepEqual(new Set(Object.values(hunting.districts).flat()), districts);
 assert.equal(new Set(fishing.rules.filter((r) => r.kind === "zone").map((r) => r.zone)).size, 20);
-const rules = fishing.rules.concat(hunting.rules);
+const rules = fishing.rules.concat(hunting.rules, trapping.rules);
+assert(trapping.rules.length && trapping.rules.every((r) => r.kind === "trap" && r.seasonType));
+assert(
+  hunting.rules.every((r) => r.seasonType && (!r.huntCode || r.controlled)),
+  "Missing season classification",
+);
 index(rules);
 for (const s of sources) {
   const url = new URL(s.url);
@@ -80,7 +86,10 @@ for (const rule of rules) {
   assert(sourceIds.has(rule.source), rule.id);
   assert(rule.mode !== "open" || rule.windows.length, rule.id);
   for (const [a, b] of rule.windows) {
-    assert(a <= b && new Date(a).toISOString().startsWith(a) && new Date(b).toISOString().startsWith(b), rule.id);
+    assert(
+      a <= b && new Date(a).toISOString().startsWith(a) && new Date(b).toISOString().startsWith(b),
+      rule.id,
+    );
   }
 }
 for (const layer of atlas.layers) {
@@ -94,7 +103,9 @@ for (const layer of atlas.layers) {
   }
 }
 const edition = digest(JSON.stringify(files));
-const profile = JSON.parse(await readFile(resolve(import.meta.dirname, "../../src/data/profile.json"), "utf8"));
+const profile = JSON.parse(
+  await readFile(resolve(import.meta.dirname, "../../src/data/profile.json"), "utf8"),
+);
 const utility = profile.utilities.find((u) => u.slug === "ontario-outdoors");
 assert(utility, "Missing Ontario Outdoors entry");
 const mapIndex = await readFile(resolve(path, "../maps.json"));

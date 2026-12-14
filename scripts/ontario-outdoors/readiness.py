@@ -249,7 +249,7 @@ def guide_checks(evidence, status, now):
         issues.append('Check all enrolled sources and collect a current monitor status for this edition')
     elif status.get('unready') != 0 or status.get('attemptedToday') != len(sources) or not status.get('required'):
         issues.append('Run the daily check and review all sources behind published rules in the utility admin')
-    for name in ('fishing', 'hunting'):
+    for name in ('fishing', 'hunting', 'trapping'):
         guide = read(DATA / (name + '.json'))
         if not guide['from'] <= now.date().isoformat() <= guide['through']:
             issues.append('Refresh the ' + name + ' guide')

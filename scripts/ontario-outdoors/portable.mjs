@@ -36,6 +36,7 @@ const snapshot = {
   authorities: read("authorities.json"),
   fishing: read("fishing.json"),
   hunting: read("hunting.json"),
+  trapping: read("trapping.json"),
   bulletin: null,
   boundaries: atlas.layers.flatMap((l) => read(l.file).features),
 };

@@ -115,7 +115,7 @@ function accounts_outdoors_library(mixed $state): void
     $patterns = [
         'zones' => '/^(?:fmz:(?:[1-9]|1[0-9]|20)|wmu:[1-9][0-9]?[A-E]?[1-3]?)$/D',
         'waters' => '/^[0-9]{2}-[0-9]{4}-[0-9]{5}$/D',
-        'species' => '/^(?:fishing|hunting):[a-z][a-z0-9-]{0,78}$/D',
+        'species' => '/^(?:fishing|hunting|trapping):[a-z][a-z0-9-]{0,78}$/D',
     ];
     foreach ($patterns as $key => $pattern) {
         if (!is_array($state->$key) || count($state->$key) > 1000) {
@@ -131,9 +131,17 @@ function accounts_outdoors_library(mixed $state): void
     }
     $f = $state->filters;
     if (!accounts_fields($f, ['activity', 'licence', 'residency', 'species', 'onlyActive', 'contours',
-        'showWaters', 'showAccess', 'showParks'])
+        'showWaters', 'showAccess', 'showParks'], ['seasonType'])
         || !is_bool($f->showWaters) || !is_bool($f->showAccess) || !is_bool($f->showParks)
-        || !in_array($f->activity, ['fishing', 'hunting'], true)
+        || !in_array($f->activity, ['fishing', 'hunting', 'trapping'], true)
+        || (property_exists($f, 'seasonType') && $f->seasonType !== '' &&
+            ($f->activity !== 'hunting' || !in_array($f->seasonType, [
+                'regular', 'archery', 'muzzle-archery', 'muzzle-only', 'shotgun-muzzle',
+                'limited', 'controlled-gun', 'special', 'draw', 'spring',
+                'fall', 'spring-mixed', 'fall-archery', 'fall-mixed', 'small-game',
+                'furbearer', 'falconry', 'migratory', 'early', 'late',
+                'conservation', 'controlled',
+            ], true)))
         || !in_array($f->licence, ['sport', 'conservation'], true)
         || !in_array($f->residency, ['ontario', 'canada', 'visitor'], true)
         || !is_bool($f->onlyActive) || !is_bool($f->contours) || !is_string($f->species)

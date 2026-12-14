@@ -155,6 +155,25 @@ try {
     rejected(fn()=>action($undo),409);
     $undo->review = $receipt['review'];
     insist(action($undo)['release'] === $initial['release'] && status($id)['pending'], 'Rollback must restore and pause');
+    $trapping = observe('trap-guide','New trapping summary',$now-30);
+    [$traps,$parks] = outdoors_scope($root,$trapping,['changes'=>[],'local'=>[]]);
+    insist(count($traps)===43 && count($parks)===358 && isset($parks['park-quetico']), 'Trapping review lost park or season scope');
+    insist(array_unique(array_column($traps,'kind'))===['trap'], 'Unrelated activities in trapping review');
+    foreach (['hunt-areas','hunt-season'] as $sharedId) {
+        $shared = outdoors_scope($root,outdoors_source($db,$root,$sharedId),['changes'=>[]])[0];
+        insist(isset($shared[array_key_first($traps)]) && in_array('hunt',array_column($shared,'kind'),true),
+            'Shared wildlife law must allow review of both activities');
+    }
+    $selectedTrap = array_key_first($traps);
+    $localTrap = (object)['activity'=>'trapping','effect'=>'restricted','applies'=>'Test park','text'=>'Test only.'];
+    $trapProof = action(review('trap-guide',[$selectedTrap=>(object)['requirements'=>['Check quota.']]],['park-quetico'=>[$localTrap]]));
+    $trapData = json_decode(outdoors_bundle($db,$trapProof['release']),true);
+    insist($trapData['changes'][$selectedTrap]['requirements']===['Check quota.'] &&
+        in_array('trapping',array_column($trapData['local']['park-quetico'],'activity'),true),'Could not publish trapping correction');
+    $undoTrap = review('trap-guide');
+    $undoTrap->action='outdoors-rollback';
+    $undoTrap->review=$trapProof['review'];
+    insist(action($undoTrap)['release']===$initial['release'] && status('trap-guide')['pending'], 'Trapping rollback did not pause');
     $local = 'local-park-quetico-1';
     observe($local,'park update',$now-20);
     $record = (object)['activity'=>'fishing','effect'=>'restricted','applies'=>'Whole park','text'=>'Test only.'];

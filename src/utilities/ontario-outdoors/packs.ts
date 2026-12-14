@@ -1,4 +1,4 @@
-import { root, type Bounds, type Point } from "./model";
+import { root, type Bounds, type Guide, type Point } from "./model";
 import { within } from "./geo";
 import { list, openPublic, put, read, sha256, write } from "./storage";
 
@@ -32,7 +32,11 @@ export function packsInView(packs: Pack[], [west, south, east, north]: Bounds, z
     dy = (north - south) * 0.15;
   return packs.filter(
     ({ bounds: [w, s, e, n], minZoom }) =>
-      zoom >= Math.max(8, minZoom) - 0.5 && e >= west - dx && w <= east + dx && s <= north + dy && n >= south - dy,
+      zoom >= Math.max(8, minZoom) - 0.5 &&
+      e >= west - dx &&
+      w <= east + dx &&
+      s <= north + dy &&
+      n >= south - dy,
   );
 }
 export function regionsFor(regions: Region[], point?: Point, zone?: string) {
@@ -46,6 +50,25 @@ export function regionsFor(regions: Region[], point?: Point, zone?: string) {
   }
   return { here, nearby, rest };
 }
+/** Index representative points, not legal boundaries. A water or park can
+ * extend into neighbouring downloads. Include both tiles for a shared edge. */
+export function regionNames(regions: Region[], data: Pick<Guide, "locations" | "authorities" | "access">) {
+  const locations = new Map(regions.map((r) => [r.id, new Set<string>()]));
+  const add = (point: Point | null | undefined, ...values: (string | undefined)[]) => {
+    if (!point) return;
+    const names = values.filter((v): v is string => !!v && !/^\d{2}-\d{4}-\d{5}$/.test(v));
+    if (!names.length) return;
+    for (const region of regions) {
+      if (!within(point, region.bounds)) continue;
+      for (const value of names) locations.get(region.id)!.add(value);
+    }
+  };
+  for (const area of data.authorities) add(area.point, area.name);
+  for (const water of data.locations.waters) add(water.point, water.name, ...water.aliases);
+  for (const site of data.access.sites) add(site.point, site.name);
+  return new Map(regions.map((r) => [r.id, [...locations.get(r.id)!]]));
+}
+
 export interface MapIndex {
   schema: 1;
   packs: Pack[];
@@ -238,13 +261,21 @@ export function remaining(pack: Pack, saved: Installed[]) {
 export function downloadMap(area: Region, pack: Pack, signal: AbortSignal, report: (n: number) => void) {
   return exclusive(async () => {
     signal.throwIfAborted();
-    if (area[pack.kind] !== pack.sha256) throw new Error("The download list changed. Refresh the list first.");
+    if (area[pack.kind] !== pack.sha256)
+      throw new Error("The download list changed. Refresh the list first.");
     const free = await spaceLeft(),
       needed = remaining(pack, await downloads());
     if (free !== undefined && free < needed)
       throw new Error("Free up " + sizeOf(needed - free) + " or more to continue.");
     const key = packKey(area.id, pack.kind);
-    const item: Installed = { region: area.id, name: area.name, key: draft(key), pack, bytes: 0, complete: false };
+    const item: Installed = {
+      region: area.id,
+      name: area.name,
+      key: draft(key),
+      pack,
+      bytes: 0,
+      complete: false,
+    };
     const last = await read<Installed>("downloads", item.key);
     if (last?.pack.sha256 !== pack.sha256) await replace([], item);
     for (let i = 0; i < pack.chunks.length; i++) {

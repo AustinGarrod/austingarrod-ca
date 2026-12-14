@@ -156,7 +156,7 @@ function outdoors_scope(string $root, array $source, array $bundle): array
     $scope = $source['scope'];
     $rules = [];
     $areas = [];
-    if (str_starts_with($scope, 'local:')) {
+    if (str_starts_with($scope, 'local:') || $source['id'] === 'trap-guide') {
         foreach (outdoors_data($root, 'authorities') as $a) {
             if ($a['id'] !== substr($scope, 6) && ($a['research']['source'] ?? '') !== $source['id']
                 && !in_array($source['id'], array_column($a['rules'], 'source'), true)) {
@@ -164,14 +164,16 @@ function outdoors_scope(string $root, array $source, array $bundle): array
             }
             $areas[$a['id']] = ['name' => $a['name'], 'rules' => $bundle['local'][$a['id']] ?? $a['rules']];
         }
-    } else {
-        foreach (['fishing', 'hunting'] as $activity) {
-            if ($scope !== $activity && $scope !== 'both' && !str_starts_with($scope, 'fmz:')
+    }
+    if (!str_starts_with($scope, 'local:')) {
+        foreach (['fishing', 'hunting', 'trapping'] as $activity) {
+            $sharedLaw = in_array($source['id'], ['hunt-season', 'hunt-areas'], true) && $activity === 'trapping';
+            if (!$sharedLaw && $scope !== $activity && $scope !== 'both' && !str_starts_with($scope, 'fmz:')
                 && !str_starts_with($scope, 'species:') && $scope !== 'birds') {
                 continue;
             }
             foreach (outdoors_data($root, $activity)['rules'] as $r) {
-                if ($r['source'] === $source['id'] || $scope === $activity || $scope === 'both'
+                if ($sharedLaw || $r['source'] === $source['id'] || $scope === $activity || $scope === 'both'
                     || ($activity === 'fishing' && $scope === 'fmz:'.$r['zone'])
                     || ($scope === 'birds' && $r['kind'] === 'bird')) {
                     $rules[$r['id']] = array_replace($r, $bundle['changes'][$r['id']] ?? []);
@@ -226,7 +228,9 @@ function outdoors_rule_update(mixed $patch, array $rule, string $root): array
             outdoors_reject('Season text, meaning and date ranges must be corrected together.');
         }
         $values['season'] = outdoors_text($values['season']);
-        $guide = outdoors_data($root, in_array($rule['kind'], ['hunt','bird'], true) ? 'hunting' : 'fishing');
+        $guide = outdoors_data($root, match ($rule['kind']) {
+            'trap' => 'trapping', 'hunt', 'bird' => 'hunting', default => 'fishing',
+        });
         $start = $guide[$rule['kind'] === 'bird' ? 'federalFrom' : 'from'];
         $end = $guide[$rule['kind'] === 'bird' ? 'federalThrough' : 'through'];
         foreach ($values['windows'] as $window) {
@@ -251,7 +255,7 @@ function outdoors_local_update(mixed $items, string $id, string $source, array $
     $kept = array_values(array_filter($prior, fn($item) => $item['source'] !== $source));
     foreach ($items as $i => $item) {
         if (!accounts_fields($item, ['activity','text','effect','applies'], ['from','through'])
-            || !in_array($item->activity, ['hunting','fishing','both'], true)
+            || !in_array($item->activity, ['hunting','fishing','trapping','both'], true)
             || !in_array($item->effect, ['note','closed','restricted'], true)) outdoors_reject();
         $entry = ['id' => $id.'-'.substr(hash('sha256', $source), 0, 10).'-'.$i, 'source' => $source,
             'activity' => $item->activity, 'text' => outdoors_text($item->text),

@@ -15,6 +15,7 @@ import {
   type Rule,
   type Status,
 } from "./model";
+import { seasonLabel, filterLabel } from "./seasons";
 import { limitsFor, localRules, recent, zoneMaps, type Rulebook } from "./rules";
 import {
   button,
@@ -44,6 +45,9 @@ export interface Selection {
   zone: (id: string) => void;
   species: (id: string) => void;
   search: () => void;
+  map: () => void;
+  filterDates: (onlyActive: boolean) => void;
+  allSeasons: () => void;
   about: () => void;
 }
 
@@ -56,11 +60,16 @@ export function seasonMatch(d: Decision) {
 }
 
 export function licenceNotes(q: Query) {
+  if (q.activity === "trapping")
+    return [
+      "Confirm the required training and your trapping licence area, dates and quotas. Get written permission for private land. A hunting licence does not cover trapping.",
+      "Record harvest quantities, date and initials within 24 hours of the species closing date. For several licensed areas with different seasons, use the latest closing date. Submit the report by June 10 following licence issuance (O. Reg. 667/98, s. 13).",
+    ];
   const fishing = q.activity === "fishing";
   const proof =
     q.date >= "2026-12-10"
       ? [
-          "Your current printed licence summary or the digital summary in FishHuntON can show your valid Outdoors Card. This map cannot serve as licence proof.",
+          "Your current printed licence summary or the digital summary in FishHuntON can show your valid Outdoors Card. This guide cannot serve as licence proof.",
           fishing
             ? "A valid fishing licence printed on the back of your Outdoors Card can also serve as proof."
             : "A valid small game licence can also appear on the back of your plastic Outdoors Card.",
@@ -97,7 +106,26 @@ function windows(r: Rule) {
   if (r.mode === "restricted") return r.season + " · " + dates;
   return dates;
 }
-function firstSeason(d: Decision) {
+// Every date in the schedule belongs to a specific rule. Highlighting a period
+// never overrides a stale source, local closure or licence restriction.
+function scheduleRows(rules: Rule[]) {
+  return rules
+    .flatMap((r) => r.windows.map(([start, end]) => ({ r, start, end })))
+    .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+}
+
+function firstSeason(d: Decision, date: string) {
+  if (d.rules.some((r) => r.seasonType)) {
+    const dates = scheduleRows(d.rules);
+    const onDay = dates.filter(({ start, end }) => start <= date && date <= end);
+    const nearest = onDay[0] ?? dates.find((t) => t.start > date) ?? dates.at(-1);
+    if (nearest) {
+      const other = onDay.length > 1 ? " +" + (onDay.length - 1) : "";
+      return seasonLabel(nearest.r) + other + " · " + dated(nearest.start, nearest.end);
+    }
+    const rule = d.rules[0];
+    return seasonLabel(rule) + " · " + rule.season;
+  }
   const r =
     d.active.find((r) => r.mode === "closed") ??
     d.active.find((r) => r.mode === "open") ??
@@ -105,25 +133,94 @@ function firstSeason(d: Decision) {
     d.rules.find((r) => r.windows.length);
   return r ? windows(r) : "No applicable period in this edition";
 }
-const status = (d: Decision) => flag(statusText[d.status], d.status);
+const status = (d: Decision) =>
+  flag(
+    d.status === "restricted" && d.rules.some((r) => r.seasonType)
+      ? "Dates match · conditions apply"
+      : statusText[d.status],
+    d.status,
+  );
+
+function schedule(d: Decision, q: Query, book: Rulebook) {
+  const list = div("od-calendar");
+  const all = scheduleRows(d.rules);
+  const matching = all.filter(({ start, end }) => start <= q.date && q.date <= end);
+  const future = all.filter(({ start }) => start > q.date);
+  const past = all.filter(({ end }) => end < q.date).reverse();
+  const periods = [...matching, ...future, ...past];
+  const hasDate = matching.length > 0;
+  for (const { r, start, end } of periods) {
+    const includesDay = start <= q.date && q.date <= end;
+    const paused = d.status === "check" || d.status === "local";
+    const stamp = paused
+      ? document.createTextNode("")
+      : !includesDay
+        ? flag(end < q.date ? "Ended" : "Upcoming", "other")
+        : r.canadian && q.residency === "visitor"
+          ? flag("Closed", "closed")
+          : d.status === "closed"
+            ? status(d)
+            : r.conditional && d.status === "open"
+              ? flag("Conditional", "restricted")
+              : flag("On this date", d.status === "restricted" ? "restricted" : "open");
+    const summary = element(
+      "summary",
+      "",
+      element(
+        "span",
+        "od-period-name",
+        element("strong", "", seasonLabel(r) || kindName[r.kind]),
+        element("span", "od-dates", icon("calendar"), dated(start, end)),
+      ),
+      stamp,
+      icon("next"),
+    );
+    const context = [
+      r.district && r.district + " district",
+      r.resident === "resident" ? "Ontario residents" : r.resident ? "Non-residents" : "",
+      r.area,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const contents = div("od-detail");
+    if (context) contents.append(fine(context));
+    for (const limit of r.limits) contents.append(element("p", "od-limit", limit));
+    for (const requirement of r.requirements) contents.append(element("p", "", requirement));
+    if (r.kind === "trap") contents.append(...licenceNotes(q).map((t) => element("p", "", t)));
+    const source = book.sources.get(r.source);
+    if (source) contents.append(sourceLink(source));
+    const card = element(
+      "details",
+      "od-event" + (includesDay && !paused && d.status !== "closed" ? " od-on-date" : ""),
+      summary,
+      contents,
+    );
+    card.open = includesDay || (!hasDate && periods.length === 1);
+    list.append(card);
+  }
+  for (const r of d.rules) if (!r.windows.length) list.append(ruleText(r, q, book));
+  return list;
+}
 function ruleText(r: Rule, q: Query, book: Rulebook) {
   const node = element("article", "od-rule");
   const when = windows(r);
   const type = [
-    kindName[r.kind],
+    seasonLabel(r) || kindName[r.kind],
     r.district,
     r.resident === "resident" ? "Ontario residents" : r.resident ? "Non-residents" : "",
   ]
     .filter(Boolean)
     .join(" · ");
   node.append(element("h4", "", type));
-  if (r.review && !r.resolved) node.append(div("od-note", flag("Check current rules", "check"), fine(r.review)));
+  if (r.review && !r.resolved)
+    node.append(div("od-note", flag("Check current rules", "check"), fine(r.review)));
   if (r.area) node.append(element("p", "od-area", r.area));
   node.append(element("p", "od-period", when));
   if (r.mode === "open" && r.season !== when && q.activity === "fishing") node.append(fine(r.season));
   if (r.species.includes("combination")) node.append(fine(r.species));
   const selected = limitsFor(r, q.licence);
-  for (const limit of r.limits) node.append(element("p", selected.includes(limit) ? "od-limit" : "od-fine", limit));
+  for (const limit of r.limits)
+    node.append(element("p", selected.includes(limit) ? "od-limit" : "od-fine", limit));
   for (const text of r.requirements) node.append(element("p", "", text));
   const source = book.sources.get(r.source);
   if (source) node.append(sourceLink(source));
@@ -138,7 +235,7 @@ export function authorityCard(a: Authority, q: Query, book: Rulebook) {
     node.append(
       fine(
         "Confirm access, temporary closures and applicable " +
-          (q.activity === "hunting" ? "hunting" : "fishing") +
+          q.activity +
           " rules directly with the authority.",
       ),
     );
@@ -177,7 +274,7 @@ export function authorityCard(a: Authority, q: Query, book: Rulebook) {
   }
   if (access.childElementCount) {
     const heading =
-      q.activity === "hunting"
+      q.activity !== "fishing"
         ? "Access and permits"
         : a.kind === "authority"
           ? "Wading, boats and access"
@@ -241,7 +338,8 @@ function reachList(rows: Rule[], s: Selection) {
     (r) => {
       const p = r.link && places.all.get("reach:" + r.link);
       const body = ruleText(r, q, places.book);
-      if (p && p.id !== s.place?.id) body.append(button("Use this description", () => s.choose(p), "od-link"));
+      if (p && p.id !== s.place?.id)
+        body.append(button("Use this description", () => s.choose(p), "od-link"));
       return disclosure((r.area ? r.area.split(" - ")[0].slice(0, 90) + " · " : "") + r.species, body);
     },
     {
@@ -266,7 +364,8 @@ function directory(s: Selection) {
 
 function confirmWater(s: Selection) {
   const { place, places, query: q } = s;
-  if (q.activity !== "fishing" || !place?.point || (place.type !== "point" && place.type !== "access")) return [];
+  if (q.activity !== "fishing" || !place?.point || (place.type !== "point" && place.type !== "access"))
+    return [];
   const choices = places.waterHints(place).map(({ place: item, shoreline, metres }) => {
     const kind = item.type === "reach" ? "Sanctuary" : "Named water";
     const hint = shoreline
@@ -277,7 +376,9 @@ function confirmWater(s: Selection) {
   const node = div(
     "od-note od-water-check",
     heading("Confirm the water"),
-    fine("The dates below cover the zone. Check the exact water and sanctuary boundaries for local exceptions."),
+    fine(
+      "The dates below cover the zone. Check the exact water and sanctuary boundaries for local exceptions.",
+    ),
   );
   if (choices.length) node.append(choices[0]);
   if (choices.length > 1) node.append(disclosure("Other nearby rules", ...choices.slice(1)));
@@ -336,7 +437,11 @@ function localSection(s: Selection) {
       parks = places.book.authorities.get("ontario-parks");
     if (mnr && parks)
       content.append(
-        div("od-actions", external("Ministry contacts", mnr.contact), external("Ontario Parks", parks.contact)),
+        div(
+          "od-actions",
+          external("Ministry contacts", mnr.contact),
+          external("Ontario Parks", parks.contact),
+        ),
       );
   } else content.append(...areas.map((a) => authorityCard(a, q, places.book)));
   if (related.length)
@@ -374,8 +479,14 @@ function placeHeader(s: Selection) {
   const label = place && place.type !== "zone" ? place.label : zoneName(q.activity, q.zone);
   const row = div("od-row", title(label));
   if (place?.type === "water") row.append(favourites.save("waters", place.id, place.label));
-  const clear = button(q.species ? "Compare all zones" : "All places", s.clear, "od-link");
+  const clear = button(
+    q.species ? (q.activity === "fishing" ? "All zones" : "All units") : "All places",
+    s.clear,
+    "od-link",
+  );
   clear.prepend(icon("back"));
+  const map = button("Map", s.map, "od-link");
+  map.prepend(icon("map"));
   if (place?.origin) {
     const back = button(
       place.origin.type === "access" ? "Back to access site" : "Back to map pin",
@@ -383,8 +494,8 @@ function placeHeader(s: Selection) {
       "od-link",
     );
     back.prepend(icon("back"));
-    node.append(div("od-actions", back, clear));
-  } else node.append(clear);
+    node.append(div("od-actions", back, clear, map));
+  } else node.append(div("od-actions", clear, map));
   node.append(row);
   if (place && place.type !== "zone") {
     if (place.type !== "water" || !q.zone) node.append(fine(place.hint));
@@ -413,14 +524,20 @@ function placeHeader(s: Selection) {
             "Confirm permission, hours and fees at the site. A launch symbol does not establish access or a fishing season.",
           ),
           ...(facts.length ? [fine(facts.join(" / "))] : []),
-          fine(site.verified ? "Inventory date · " + formatDate(site.verified) : "No site inspection date listed."),
+          fine(
+            site.verified
+              ? "Inventory date · " + formatDate(site.verified)
+              : "No site inspection date listed.",
+          ),
           ...(source ? [sourceLink(source)] : []),
         ),
       );
     }
     const candidates = places.lookup(place, q.activity);
     if (candidates.near)
-      node.append(fine("Near a mapped boundary. Confirm your exact position against the official description."));
+      node.append(
+        fine("Near a mapped boundary. Confirm your exact position against the official description."),
+      );
     if (place.type === "water" && !place.links?.some((id) => places.book.byLink.has(id)))
       node.append(
         fine(
@@ -432,7 +549,7 @@ function placeHeader(s: Selection) {
         fine("Several zones may apply. Choose the one covering your location."),
         div("od-actions", ...candidates.zones.map((z) => button(zoneName(q.activity, z), () => s.zone(z)))),
       );
-    const units = q.activity === "hunting" ? places.candidates(place) : [];
+    const units = q.activity !== "fishing" ? places.candidates(place) : [];
     if (units.length && (!q.zone || place.type === "district")) {
       node.append(
         fine("These units overlap the broader geographic area. Confirm your unit on the official map."),
@@ -455,24 +572,43 @@ function placeHeader(s: Selection) {
       const info = disclosure(
         name + " · Map and location",
         ...(place.type === "water"
-          ? [fine(place.hint), fine("The pin marks one point on the water. Check the description for each reach.")]
+          ? [
+              fine(place.hint),
+              fine("The pin marks one point on the water. Check the description for each reach."),
+            ]
           : []),
         ...(location ? [fine(location)] : []),
         ...(source ? [sourceLink(source)] : []),
       );
       node.append(div("od-place-options", info, save));
     } else {
-      if (location) node.append(fine("Area index · " + location));
-      if (source) node.append(sourceLink(source));
+      node.classList.add("od-simple");
+      node.replaceChildren(row);
+      row.append(div("od-actions", clear, map));
     }
   }
   return node;
 }
 const heading = (text: string) => element("h3", "od-heading", text);
-function summaryRow(label: string, d: Decision, action: () => unknown, showStatus: boolean) {
-  const b = choice(label, firstSeason(d), action);
+function summaryRow(label: string, d: Decision, date: string, action: () => unknown, showStatus: boolean) {
+  const b = choice(label, firstSeason(d, date), action);
   if (showStatus) b.insertBefore(status(d), b.lastChild);
   return b;
+}
+
+function dateFilter(s: Selection, count: number, label: string, paused: boolean) {
+  const row = div("od-row od-match-row", heading(label));
+  if (!paused) {
+    const active = s.query.onlyActive;
+    const toggle = button(
+      active ? "Show all" : "Matching dates (" + count + ")",
+      () => s.filterDates(!active),
+      "od-button od-date-toggle",
+    );
+    toggle.prepend(icon("calendar"));
+    row.append(toggle);
+  }
+  return row;
 }
 
 function compare(s: Selection, states: Record<string, Status>) {
@@ -492,14 +628,27 @@ function compare(s: Selection, states: Record<string, Status>) {
     states[code] = book.health(zoneMaps(q.activity, code), Date.now()).fresh ? d.status : "check";
     return { code, d };
   });
-  const matching = rows.filter((r) => seasonMatch(r.d));
-  const filtered = q.onlyActive ? matching : rows;
-  const checkedAll = rows.every((r) => r.d.status === "check");
+  const applicable = q.seasonType ? rows.filter(({ d }) => d.rules.length) : rows;
+  const checkedAll = !!applicable.length && applicable.every((r) => r.d.status === "check");
+  const matching = applicable.filter(({ d }) => d.status !== "check" && seasonMatch(d));
+  const ordered = [
+    ...matching,
+    ...applicable.filter(({ d }) => d.status !== "check" && !seasonMatch(d)),
+    ...applicable.filter(({ d }) => d.status === "check"),
+  ];
+  const filtered = q.onlyActive && !checkedAll ? matching : ordered;
+  const locate = button("Compare on map", s.map, "od-link");
+  locate.prepend(icon("map"));
   const node = div(
     "od-section",
-    title(book.species[q.activity].get(q.species) ?? "Species"),
+    div("od-row", title(book.species[q.activity].get(q.species) ?? "Species"), locate),
     fine(
-      "Zone seasons for " +
+      (q.seasonType
+        ? filterLabel(q.seasonType)
+        : q.activity === "trapping"
+          ? "Trapping seasons"
+          : "Zone seasons") +
+        " for " +
         formatDate(q.date) +
         ". " +
         (q.activity === "fishing"
@@ -521,10 +670,15 @@ function compare(s: Selection, states: Record<string, Status>) {
     );
   }
   node.append(
-    heading(filtered.length + " " + (q.activity === "fishing" ? "fishing zones" : "wildlife units")),
+    dateFilter(
+      s,
+      matching.length,
+      filtered.length + " " + (q.activity === "fishing" ? "fishing zones" : "wildlife units"),
+      checkedAll,
+    ),
     pageable(
       filtered,
-      ({ code, d }) => summaryRow(zoneName(q.activity, code), d, () => s.zone(code), !checkedAll),
+      ({ code, d }) => summaryRow(zoneName(q.activity, code), d, q.date, () => s.zone(code), !checkedAll),
       {
         label: "Filter by zone number",
         text: (row) => zoneName(q.activity, row.code),
@@ -547,12 +701,13 @@ function bySpecies(s: Selection) {
   const node = div("od-section");
   if (q.species) {
     const { d } = entries[0];
-    node.append(div("od-row", heading(name(q.species)), status(d)));
-    if (d.rules.length)
+    const animal = element("h3", "od-animal", name(q.species));
+    node.append(div("od-row od-outcome", animal, status(d)));
+    if (q.activity === "fishing" && d.rules.length)
       node.append(
         div(
           "od-summary",
-          element("strong", "", firstSeason(d)),
+          element("strong", "", firstSeason(d, q.date)),
           fine(
             q.links?.length
               ? "Published dates · Check the exact reach and nearby sanctuaries."
@@ -560,10 +715,22 @@ function bySpecies(s: Selection) {
           ),
         ),
       );
-    node.append(fine(d.reason + " " + checked(d.checkedAt) + "."));
+    const verification = fine(d.reason + " " + checked(d.checkedAt) + ".");
+    if (
+      q.activity === "fishing" ||
+      d.status === "check" ||
+      d.status === "local" ||
+      d.status === "closed" ||
+      !d.rules.length
+    )
+      node.append(verification);
 
-    if (d.rules.length === 0)
-      node.append(fine("No matching rule is available for these filters. Check residency and the official guide."));
+    if (d.rules.length === 0) {
+      node.append(
+        fine("No matching rule is available for these filters. Check the official guide for this selection."),
+      );
+      if (q.seasonType) node.append(button("Show all season types here", s.allSeasons, "od-link"));
+    }
     const special = d.rules.filter((r) => r.link);
     if (special.length)
       node.append(heading("Rules for the selected water"), ...special.map((r) => ruleText(r, q, book)));
@@ -574,11 +741,13 @@ function bySpecies(s: Selection) {
         ),
       );
     const general = d.rules.filter((r) => !r.link);
-    if (general.length)
-      node.append(
-        heading(q.activity === "fishing" ? "Zone dates and limits" : "Season dates and requirements"),
-        ...general.map((r) => ruleText(r, q, book)),
-      );
+    if (general.length && q.activity !== "fishing") {
+      const summary = fine("Season calendar · " + formatDate(q.date));
+      summary.classList.add("od-calendar-day");
+      node.append(summary, schedule(d, q, book));
+      if (!verification.parentElement) node.append(verification);
+    } else if (general.length)
+      node.append(heading("Zone dates and limits"), ...general.map((r) => ruleText(r, q, book)));
     node.append(button("See all species here", () => s.species(""), "od-button od-wide"));
   } else {
     if (allCheck)
@@ -589,16 +758,25 @@ function bySpecies(s: Selection) {
           fine(entries[0].d.reason + " The published dates remain available below."),
         ),
       );
-    const sorted = entries.slice().sort((a, b) => Number(seasonMatch(b.d)) - Number(seasonMatch(a.d)));
-    const selected = q.onlyActive ? sorted.filter((r) => seasonMatch(r.d)) : sorted;
+    const rank = (d: Decision) => (d.status === "check" ? 2 : seasonMatch(d) ? 0 : 1);
+    const sorted = entries.slice().sort((a, b) => rank(a.d) - rank(b.d));
+    const matching = sorted.filter((r) => rank(r.d) === 0);
+    const selected = q.onlyActive && !allCheck ? matching : sorted;
+    if (!entries.length && q.seasonType)
+      node.append(
+        fine("No species listed here for " + filterLabel(q.seasonType) + "."),
+        button("Show all season types here", s.allSeasons, "od-link"),
+      );
     node.append(
-      heading("Species · " + formatDate(q.date)),
+      dateFilter(s, matching.length, "Species · " + formatDate(q.date), allCheck || !entries.length),
       fine(
-        q.onlyActive
+        q.onlyActive && !allCheck
           ? "Only species with matching published dates are shown."
-          : "Species with matching dates appear first. Select a species for limits and conditions.",
+          : allCheck
+            ? "Select a species for published dates, limits and conditions."
+            : "Species with matching dates appear first. Select a species for limits and conditions.",
       ),
-      pageable(selected, ({ id, d }) => summaryRow(name(id), d, () => s.species(id), !allCheck)),
+      pageable(selected, ({ id, d }) => summaryRow(name(id), d, q.date, () => s.species(id), !allCheck)),
     );
   }
   const sources = [...new Set(entries.flatMap((e) => e.d.sources))];
@@ -613,7 +791,7 @@ function details(s: Selection) {
   const { places, query: q } = s,
     book = places.book;
   const { node, sources } = bySpecies(s);
-  const notes = book.data[q.activity].notes[q.zone] ?? [];
+  const notes = book.data[q.activity]?.notes[q.zone] ?? [];
   if (notes.length) node.prepend(div("od-zone-notes", ...notes.map((t) => fine(t))));
   if (q.activity === "fishing") {
     const all = book.zoneRules("fishing", q.zone);
@@ -628,7 +806,9 @@ function details(s: Selection) {
           "od-note",
           disclosure(
             "Check sanctuary boundaries (" + similar.length + ")",
-            fine("The guide lists closed areas with this name. Select the matching description to see its dates."),
+            fine(
+              "The guide lists closed areas with this name. Select the matching description to see its dates.",
+            ),
             ...similar.map((p) => choice(p.label, p.hint, () => s.choose(p))),
           ),
         ),
@@ -649,6 +829,18 @@ function details(s: Selection) {
     if (!categories.some(([, items]) => items.length))
       node.append(fine("Check the official zone guide and variation orders for special waters."));
   }
+  if (!s.place || s.place.type === "zone") {
+    const fishing = q.activity === "fishing";
+    const place = fishing ? fishingIndex[q.zone].label : book.data.hunting.districts[q.zone]?.join(" / ");
+    const source = book.sources.get(fishing ? fishingIndex[q.zone].source : "hunt-areas");
+    node.append(
+      disclosure(
+        zoneName(q.activity, q.zone) + " · Map and location",
+        ...(place ? [fine("Area index · " + place)] : []),
+        ...(source ? [sourceLink(source)] : []),
+      ),
+    );
+  }
   node.append(
     localSection(s),
     ...nearby(s),
@@ -659,43 +851,111 @@ function details(s: Selection) {
 
 function suggestions(s: Selection) {
   const { places, query: q } = s;
-  const node = div(
-    "od-section",
-    title("Where are you going?"),
-    fine("Select a place on the map or choose a species to compare dates across Ontario."),
+  const book = places.book;
+  const fishing = q.activity === "fishing";
+  const picks = {
+    fishing: ["Walleye", "Northern Pike", "Lake Trout", "Largemouth Bass", "Yellow Perch"],
+    hunting: ["White-tailed Deer", "Moose", "Wild Turkey", "Black Bear", "Ruffed Grouse"],
+    trapping: ["Beaver", "Otter", "Fisher", "Muskrat", "Marten"],
+  }[q.activity];
+  const names = [...book.species[q.activity]].sort(
+    ([, a], [, b]) =>
+      (picks.includes(a) ? picks.indexOf(a) : picks.length) -
+      (picks.includes(b) ? picks.indexOf(b) : picks.length),
   );
-  const examples =
-    q.activity === "fishing"
-      ? ["Lake Scugog", "Lake of the Woods", "Lake Nipissing", "Lake Simcoe", "Lake Erie"]
-      : ["Algonquin Provincial Park", "Kenora, City of", "Timmins, City of", "Thunder Bay, City of"];
+  const units = book.units[q.activity];
+  const left = div(
+    "od-section",
+    title("Browse species"),
+    fine(
+      "Choose a species to compare " +
+        (fishing ? "zones" : "wildlife units") +
+        " for " +
+        formatDate(q.date) +
+        ".",
+    ),
+  );
+  const species = div("od-list");
+  for (const [id, name] of names) {
+    if (species.childElementCount === 5) break;
+    if (q.seasonType && !book.seasons({ ...q, species: id }).includes(q.seasonType)) continue;
+    const matches = units
+      .map((zone) => book.decide({ ...q, zone, species: id }))
+      .filter((d) => d.rules.length > 0);
+    if (!matches.length) continue;
+    const current = matches.filter((d) => d.status !== "check" && seasonMatch(d));
+    if (q.onlyActive && !current.length && matches.some((d) => d.status !== "check")) continue;
+    const known = matches.every((d) => d.status !== "check");
+    const hint = known
+      ? current.length
+        ? "Dates match in " +
+          current.length +
+          " " +
+          (fishing ? "zone" : "unit") +
+          (current.length === 1 ? "" : "s")
+        : "No matching dates on " + formatDate(q.date)
+      : "View published dates";
+    species.append(choice(name, hint, () => s.species(id)));
+  }
+  if (!species.childElementCount)
+    species.append(fine("No matching dates. Try a different date or clear your filters."));
+  left.append(species);
+  const examples = fishing
+    ? ["Lake Scugog", "Lake of the Woods", "Lake Nipissing", "Lake Simcoe", "Lake Erie"]
+    : ["Algonquin Provincial Park", "Kenora, City of", "Timmins, City of", "Thunder Bay, City of"];
+  const all = [...places.all.values()];
   const sample = examples
-    .map((n) =>
-      [...places.all.values()].find(
-        (p) => p.label === n && p.type === (q.activity === "fishing" ? "water" : "area"),
-      ),
-    )
+    .map((n) => all.find((p) => p.label === n && p.type === (fishing ? "water" : "area")))
     .filter((p): p is Place => !!p)
     .slice(0, 3);
+  const find = button(
+    fishing ? "Find a fishing zone" : "Find a wildlife unit",
+    s.map,
+    "od-button od-primary",
+  );
+  find.prepend(icon("map"));
+  const right = div(
+    "od-section",
+    title("Browse places"),
+    fine(
+      fishing ? "Select a water or find its zone on the map." : "Select a place or find its unit on the map.",
+    ),
+    find,
+  );
   if (sample.length)
-    node.append(
-      heading(q.activity === "fishing" ? "Explore a named water" : "Explore a place"),
-      ...sample.map((p) => choice(p.label, p.hint, () => s.choose(p))),
-    );
-  node.append(heading(q.activity === "fishing" ? "All fishing zones" : "All wildlife units"));
+    right.append(div("od-list", ...sample.map((p) => choice(p.label, "", () => s.choose(p)))));
   const grid = div("od-zones");
-  for (const code of places.book.units[q.activity]) {
-    const b = button(zoneName(q.activity, code).slice(4), () => s.zone(code));
-    b.setAttribute("aria-label", zoneName(q.activity, code));
+  for (const code of units) {
+    const label = zoneName(q.activity, code);
+    const b = button(label.slice(4), () => s.zone(code));
+    b.setAttribute("aria-label", label);
     grid.append(b);
   }
-  node.append(grid, directory(s));
-  return node;
+  right.append(
+    disclosure("All " + units.length + (fishing ? " fishing zones" : " wildlife units"), grid),
+    directory(s),
+  );
+  return div("od-browse", left, right);
 }
 export function results(s: Selection) {
   const { query: q, places, place } = s;
   const states: Record<string, Status> = {};
   const root = div("od-content");
   const active = places.book.data[q.activity];
+  if (!active) {
+    root.append(
+      div(
+        "od-note",
+        flag("Check current rules", "check"),
+        fine("This saved edition does not include trapping. Connect to update the guide."),
+        external(
+          "Ontario trapping regulations",
+          "https://www.ontario.ca/page/ontario-trapping-regulations-summary",
+        ),
+      ),
+    );
+    return { root, states };
+  }
   if (q.zone || place) root.append(placeHeader(s));
   root.append(...confirmWater(s));
   if (place?.area) root.append(selectedArea(s, place.area));
@@ -704,7 +964,9 @@ export function results(s: Selection) {
     root.append(
       div(
         "od-note",
-        fine("Confirm the zone in the official map, then choose its number above. No boundary has been assumed."),
+        fine(
+          "Confirm the zone in the official map, then choose its number above. No boundary has been assumed.",
+        ),
       ),
       localSection(s),
       ...nearby(s),
@@ -712,15 +974,25 @@ export function results(s: Selection) {
   } else if (q.species) root.append(compare(s, states));
   else root.append(suggestions(s));
   const common = places.book.common[q.activity];
-  const notices = places.book.sources.get(q.activity === "fishing" ? "fish-notices" : "hunt-notices");
+  const notices = (
+    q.activity === "trapping"
+      ? ["trap-licence", "trap-law"]
+      : [q.activity === "fishing" ? "fish-notices" : "hunt-notices"]
+  ).flatMap((id) => {
+    const ref = places.book.sources.get(id);
+    return ref ? [sourceLink(ref)] : [];
+  });
   root.append(
-    disclosure(
-      "Licences and requirements",
-      ...licenceNotes(q).map((t) => element("p", "", t)),
-      ...(notices ? [sourceLink(notices)] : []),
-    ),
+    disclosure("Licences and requirements", ...licenceNotes(q).map((t) => element("p", "", t)), ...notices),
     ...(!q.zone ? [disclosure("Official guides and notices", official(places.book, common))] : []),
-    fine("Guide period · " + dated(active.from, active.through)),
+    fine(
+      "Guide period · " +
+        dated(active.from, active.through) +
+        (q.activity === "hunting"
+          ? " · Federal birds " +
+            dated(places.book.data.hunting.federalFrom, places.book.data.hunting.federalThrough)
+          : ""),
+    ),
     fine(
       "For planning only. Check official rules, posted signs and land access. A season date does not authorize an activity.",
     ),
@@ -729,7 +1001,12 @@ export function results(s: Selection) {
   return { root, states };
 }
 
-export function mapLegend(layers: Boundary[], activity: Activity, states: Record<string, Status>, book: Rulebook) {
+export function mapLegend(
+  layers: Boundary[],
+  activity: Activity,
+  states: Record<string, Status>,
+  book: Rulebook,
+) {
   const label = activity === "fishing" ? "FMZ" : "WMU";
   if (!layers.some((f) => f.properties.kind === zoneKind(activity))) {
     const source = book.sources.get(activity === "fishing" ? "fmz-map" : "wmu-map");
@@ -738,7 +1015,8 @@ export function mapLegend(layers: Boundary[], activity: Activity, states: Record
       element("strong", "", label + " index · no boundaries"),
       element("span", "", activity === "fishing" ? "Select a number" : "Select an area"),
     );
-    if (activity === "fishing") for (const t of new Set(Object.values(states))) note.append(flag(statusText[t], t));
+    if (activity === "fishing")
+      for (const t of new Set(Object.values(states))) note.append(flag(statusText[t], t));
     if (source) note.append(external("Official map", source.url));
     return note;
   }

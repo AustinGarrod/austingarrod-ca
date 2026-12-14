@@ -1,5 +1,12 @@
 import { type Bounds, type Guide, type Point, root } from "./model";
-import { Reference, algonquin, ontarioRoads, ontarioTrails, ontarioRelief, type ReferenceLayer } from "./reference";
+import {
+  Reference,
+  algonquin,
+  ontarioRoads,
+  ontarioTrails,
+  ontarioRelief,
+  type ReferenceLayer,
+} from "./reference";
 import {
   availableMaps,
   downloadMap,
@@ -10,14 +17,32 @@ import {
   sizeOf,
   spaceLeft,
   regionsFor,
+  regionNames,
   type Installed,
   type MapIndex,
   type Pack,
   type Region,
 } from "./packs";
-import { button, div, external, element, errorText, fine, flag, icon, pageable, title, dated } from "./ui";
+import {
+  button,
+  disclosure,
+  div,
+  external,
+  element,
+  errorText,
+  fine,
+  flag,
+  icon,
+  pageable,
+  title,
+  dated,
+} from "./ui";
 
 export class Offline {
+  private showLayers = false;
+  private areaQuery = "";
+  private searchIndex?: { regions: Region[]; locations: Guide["locations"]; names: Map<string, string[]> };
+  private context?: string;
   private stored: Installed[] = [];
   private maps?: MapIndex;
   private free?: number;
@@ -188,10 +213,23 @@ export class Offline {
       row,
     );
   }
-  private region(r: Region) {
-    const row = div("od-map-file", element("strong", "", r.name));
-    if (r.zones?.length) row.append(fine(r.zones.map((z) => z.replace(/([A-E])(\d)$/, "$1-$2")).join(" · ")));
-    row.append(button("View bounds", () => this.focus(r.bounds), "od-link"));
+  private region(r: Region, names: string[], context: string) {
+    const row = div("od-map-file od-area-file");
+    if (context) row.append(flag(context, "open"));
+    row.append(
+      div(
+        "od-row",
+        element("strong", "", r.name),
+        button("View bounds", () => this.focus(r.bounds), "od-link"),
+      ),
+    );
+    const zones = r.zones?.map((z) => z.replace(/([A-E])(\d)$/, "$1-$2")) ?? [];
+    const terms = this.areaQuery.toLowerCase().trim();
+    const found = names.filter((n) => n.toLowerCase().includes(terms)).slice(0, 2);
+    if (found.length) row.append(fine(found.join(" · ")));
+    if (zones.length)
+      row.append(fine(zones.slice(0, 4).join(" · ") + (zones.length > 4 ? " +" + (zones.length - 4) : "")));
+    const credits = div("od-stack");
     for (const hash of [r.base, r.contours]) {
       const p = this.maps?.packs.find((p) => p.sha256 === hash);
       if (!p) continue;
@@ -200,16 +238,26 @@ export class Offline {
       const bytes = remaining(p, this.stored);
       const label = p.kind === "base" ? "Basemap" : "Optional contours";
       const action = bytes < p.bytes ? "Resume" : prior ? "Update" : "Download";
-      const b = button(action + " · " + sizeOf(bytes), () => this.startDownload(r, p));
+      const b = button(
+        action + " · " + sizeOf(bytes),
+        () => this.startDownload(r, p),
+        p.kind === "base" ? "od-button od-primary" : "od-button",
+      );
       b.prepend(icon("download"));
       b.setAttribute("aria-label", action + " " + r.name + " " + label.toLowerCase() + ", " + sizeOf(bytes));
       b.disabled =
-        !!this.current || this.disabled || (this.free !== undefined && this.free < bytes) || !navigator.onLine;
-      row.append(div("od-row", fine(label + " · " + p.date), installed ? flag("On device", "open") : b));
+        !!this.current ||
+        this.disabled ||
+        (this.free !== undefined && this.free < bytes) ||
+        !navigator.onLine;
+      row.append(div("od-row", fine(label), installed ? flag("On device", "open") : b));
       if (!installed && this.free !== undefined && bytes > this.free)
         row.append(fine("This device needs more free space."));
-      if (!installed) row.append(external(p.attribution, p.license));
+      credits.append(fine(label + " · " + p.date), external(p.attribution, p.license));
     }
+    row.append(
+      disclosure("Zones and map credits", ...(zones.length ? [fine(zones.join(" · "))] : []), credits),
+    );
     return row;
   }
   panel(
@@ -223,34 +271,90 @@ export class Offline {
     const ready = this.shell && guideSaved && !this.disabled;
     const root = div(
       "od-content",
-      div("od-row", title("Offline guide"), flag(ready ? "On device" : "Check storage", ready ? "open" : "check")),
+      div(
+        "od-row",
+        title("Offline guide"),
+        flag(ready ? "On device" : "Check storage", ready ? "open" : "check"),
+      ),
     );
+    const context = JSON.stringify([point, zone]);
+    if (context !== this.context) {
+      this.context = context;
+      this.areaQuery = "";
+    }
+    const details = disclosure(
+      "Guide dates and storage",
+      fine("Fishing · " + dated(data.fishing.from, data.fishing.through)),
+      fine("Hunting · " + dated(data.hunting.from, data.hunting.through)),
+      fine("Migratory birds · " + dated(data.hunting.federalFrom, data.hunting.federalThrough)),
+      ...(data.trapping ? [fine("Trapping · " + dated(data.trapping.from, data.trapping.through))] : []),
+      fine(
+        "After 48 hours without a successful source check, dates remain readable and season labels switch to “Check current rules”.",
+      ),
+      ...(this.free !== undefined ? [fine("Estimated space available · " + sizeOf(this.free))] : []),
+      ...(this.persistence === false
+        ? [fine("Your browser can clear downloads when space runs low. Check them before heading out.")]
+        : []),
+    );
+    const refresh = button(
+      "Check for updates",
+      () => {
+        this.refresh();
+        void availableMaps()
+          .then((m) => {
+            this.maps = m;
+            this.draw();
+          })
+          .catch(() => {
+            this.message = "The area list could not be refreshed. Check your connection.";
+            this.draw();
+          });
+      },
+      "od-link",
+    );
+    refresh.disabled = !navigator.onLine;
+    const areas = button("Area maps", () => switchTo(false));
+    const layers = button("Reference layers", () => switchTo(true));
+    const toggles = div("od-switch od-download-tabs", areas, layers);
+    toggles.setAttribute("role", "group");
+    toggles.setAttribute("aria-label", "Offline maps");
+    const switchTo = (show: boolean) => {
+      this.showLayers = show;
+      this.draw();
+      document
+        .querySelector<HTMLButtonElement>("#od-offline .od-download-tabs [aria-pressed=true]")
+        ?.focus({ preventScroll: true });
+    };
+    areas.setAttribute("aria-pressed", String(!this.showLayers));
+    layers.setAttribute("aria-pressed", String(this.showLayers));
+    areas.prepend(icon("map"));
+    layers.prepend(icon("layers"));
     root.append(
       fine(
         ready
-          ? "Reopen this page without a connection. Keep the browser’s site data to retain the guide."
-          : "Keep this page online while the guide and offline app install. Private browsing may prevent storage.",
+          ? "The guide is ready offline. Download detailed maps below."
+          : "Stay online while the guide installs. Private browsing may prevent storage.",
       ),
-      element("h3", "od-heading", "Rules and reference map"),
-      fine("Fishing · " + dated(data.fishing.from, data.fishing.through)),
-      fine("Hunting · " + dated(data.hunting.from, data.hunting.through)),
+      div("od-about-storage", details, refresh),
+      toggles,
+    );
+    if (this.message) root.append(div("od-note", this.message));
+    if (this.showLayers) {
+      root.append(
+        fine("Save province-wide roads and trails, regional contours or a detailed Algonquin layer."),
+        div(
+          "od-download-grid",
+          this.roads.card(this.busy() || this.disabled),
+          this.trails.card(this.busy() || this.disabled),
+          this.relief.card(this.busy() || this.disabled),
+          this.algonquin.card(this.busy() || this.disabled),
+        ),
+      );
+      return root;
+    }
+    root.append(
       fine(
-        "The dates remain readable offline. After 48 hours without a successful source check, season labels change to “Check current rules”.",
-      ),
-      button("Check for updates", () => {
-        this.refresh();
-        void availableMaps().then((m) => {
-          this.maps = m;
-          this.draw();
-        });
-      }),
-      this.roads.card(this.busy() || this.disabled),
-      this.trails.card(this.busy() || this.disabled),
-      this.relief.card(this.busy() || this.disabled),
-      this.algonquin.card(this.busy() || this.disabled),
-      element("h3", "od-heading", "Detailed area maps"),
-      fine(
-        "Choose an area to save roads, mapped trails, shorelines, waterways and place names. Terrain contours are a separate download.",
+        "Basemaps include roads, mapped trails, shorelines, waterways and place names. Download contours separately for elevation.",
       ),
     );
     const input = element("input");
@@ -258,10 +362,6 @@ export class Offline {
     input.checked = contours;
     input.onchange = () => settings(input.checked);
     root.append(element("label", "od-check", input, "Show detailed area contours"));
-    if (this.free !== undefined) root.append(fine("Estimated space available · " + sizeOf(this.free)));
-    if (this.persistence === false)
-      root.append(fine("Your browser can clear downloads when space runs low. Check them before heading out."));
-    if (this.message) root.append(div("od-note", this.message));
     if (this.progress) {
       const progress = (this.rendered = element("progress"));
       progress.max = this.progress.total;
@@ -277,7 +377,10 @@ export class Offline {
       );
     }
     if (this.stored.length)
-      root.append(element("h3", "od-heading", "On this device"), ...this.stored.map((item) => this.saved(item)));
+      root.append(
+        element("h3", "od-heading", "On this device"),
+        div("od-download-grid", ...this.stored.map((item) => this.saved(item))),
+      );
     root.append(element("h3", "od-heading", "Available areas"));
     if (!this.maps) root.append(fine("The regional list is unavailable. Connect to refresh it."));
     else if (!this.maps.regions.length)
@@ -285,22 +388,45 @@ export class Offline {
         fine("Detailed area maps and closer contour intervals are awaiting coverage and hosting checks."),
       );
     else {
-      const { here, nearby, rest } = regionsFor(this.maps.regions, point, zone);
-      const section = (list: Region[], label: string) => {
-        if (!list.length) return;
-        root.append(
-          element("h4", "od-heading", label),
-          pageable(list, (r) => this.region(r), {
-            label: "Filter by area or zone",
-            text: (r) => r.name + " " + (r.zones ?? []).join(" "),
-            size: 8,
-          }),
-        );
-      };
-      section(here, "At your selected point");
+      const maps = this.maps;
+      if (this.searchIndex?.regions !== maps.regions || this.searchIndex?.locations !== data.locations) {
+        this.searchIndex = {
+          regions: maps.regions,
+          locations: data.locations,
+          names: regionNames(maps.regions, data),
+        };
+      }
+      const { names } = this.searchIndex;
+      const { here, nearby, rest } = regionsFor(maps.regions, point, zone);
       if (point && !here.length) root.append(fine("No available area contains this point."));
-      section(nearby, "Overlapping " + zone);
-      section(rest, here.length || nearby.length ? "Other areas" : "All areas");
+      const list = pageable(
+        [...here, ...nearby, ...rest],
+        (region) => {
+          const label = here.includes(region)
+            ? "At your selected point"
+            : nearby.includes(region)
+              ? "Overlaps " + zone
+              : "";
+          return this.region(region, names.get(region.id) ?? [], label);
+        },
+        {
+          label: "Search by area, water, park, town or zone",
+          text: (r) =>
+            [
+              r.name,
+              ...(r.zones ?? []),
+              ...(r.zones ?? []).map((z) => z.replace(/([A-E])(\d)$/, "$1-$2")),
+              ...(names.get(r.id) ?? []),
+            ].join(" "),
+          size: 6,
+          search: this.areaQuery,
+          onSearch: (value) => {
+            this.areaQuery = value;
+          },
+        },
+      );
+      list.classList.add("od-area-list");
+      root.append(fine("Names use reference points. Check the bounds for larger waters and parks."), list);
     }
     return root;
   }

@@ -1,3 +1,4 @@
+import type { SeasonType } from "./seasons";
 import type { Activity, Filters } from "./library";
 
 export const root = "/utilities/ontario-outdoors/";
@@ -7,7 +8,11 @@ export type Span = [from: string, through: string];
 export interface Rule {
   id: string;
   zone: string;
-  kind: "zone" | "water" | "opportunity" | "sanctuary" | "visitor" | "other" | "hunt" | "bird";
+  kind: "zone" | "water" | "opportunity" | "sanctuary" | "visitor" | "other" | "hunt" | "bird" | "trap";
+  seasonType?: SeasonType;
+  controlled?: boolean;
+  huntCode?: string;
+  period?: string;
   species: string;
   season: string;
   mode: "open" | "closed" | "inherit" | "restricted" | "unknown";
@@ -127,13 +132,17 @@ export interface Bulletin {
   checks: Record<string, Check>;
   changes: Record<
     string,
-    Partial<Pick<Rule, "season" | "mode" | "windows" | "limits" | "requirements" | "conditional" | "resolved">>
+    Partial<
+      Pick<Rule, "season" | "mode" | "windows" | "limits" | "requirements" | "conditional" | "resolved">
+    >
   >;
   local: Record<string, LocalRule[]>;
 }
 export interface Guide {
   fishing: Fishing;
   hunting: Hunting;
+  /** Devices may still have a verified older snapshot without this edition. */
+  trapping?: Edition;
   locations: Locations;
   access: { via: string; sites: AccessSite[] };
   authorities: Authority[];
@@ -177,6 +186,7 @@ export const kindName: Record<Rule["kind"], string> = {
   other: "Non-angling",
   hunt: "Ontario",
   bird: "Federal",
+  trap: "Trapping",
 };
 export function zoneName(activity: Activity, code: string): string {
   return activity === "fishing" ? "FMZ " + code : "WMU " + code.replace(/([A-E])(\d)$/, "$1-$2");
@@ -213,8 +223,11 @@ export function speciesFor(rule: Rule): string[] {
   }
 }
 export function matches(rule: Rule, key: string): boolean {
-  const activity = rule.kind === "hunt" || rule.kind === "bird" ? "hunting" : "fishing";
-  return !key || rule.species === "All species" || speciesFor(rule).some((s) => speciesId(activity, s) === key);
+  const activity =
+    rule.kind === "trap" ? "trapping" : rule.kind === "hunt" || rule.kind === "bird" ? "hunting" : "fishing";
+  return (
+    !key || rule.species === "All species" || speciesFor(rule).some((s) => speciesId(activity, s) === key)
+  );
 }
 
 export function ontarioToday(now = new Date(), point?: Point): string {

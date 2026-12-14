@@ -70,7 +70,10 @@ declare global {
       setWorkerUrl(url: string): void;
       addProtocol(
         protocol: string,
-        loader: (args: { url: string }, controller: AbortController) => Promise<{ data: ArrayBuffer | Uint8Array }>,
+        loader: (
+          args: { url: string },
+          controller: AbortController,
+        ) => Promise<{ data: ArrayBuffer | Uint8Array }>,
       ): void;
       Map: new (opts: object) => MapSurface;
     };
@@ -101,7 +104,12 @@ export interface View {
   destroy(): void;
 }
 function badges(map: MapSurface) {
-  for (const [name, tone] of Object.entries({ ...colours, zone: "#00675d", chosen: "#091c23", group: "#0b1c30" })) {
+  for (const [name, tone] of Object.entries({
+    ...colours,
+    zone: "#00675d",
+    chosen: "#091c23",
+    group: "#0b1c30",
+  })) {
     const pixels = name === "chosen" ? 68 : name === "group" ? 64 : 54;
     const data = new Uint8Array(pixels * pixels * 4);
     const rgb = [1, 3, 5].map((i) => parseInt(tone.slice(i, i + 2), 16));
@@ -186,7 +194,11 @@ export function fieldMap(
   } catch {
     return simple();
   }
-  const resize = new ResizeObserver(() => map.resize());
+  // A hidden Map tab has no width or height. Keep the last real viewport
+  // instead of letting the renderer fit future bounds to its fallback size.
+  const resize = new ResizeObserver(() => {
+    if (container.clientWidth && container.clientHeight) map.resize();
+  });
   resize.observe(container);
   const loaded = new Map<string, Pack>();
   function syncLines(info: LineInfo, data?: ArrayBuffer) {
@@ -196,7 +208,8 @@ export function fieldMap(
       source = terrain ? "reference-relief" : trails ? "reference-trails" : "reference-roads";
     if (archives.has(hash)) {
       if (terrain) map.removeLayer("reference-relief-labels");
-      if (trails) for (const id of ["reference-trail-names", "trail-highlight", "trail-halo"]) map.removeLayer(id);
+      if (trails)
+        for (const id of ["reference-trail-names", "trail-highlight", "trail-halo"]) map.removeLayer(id);
       map.removeLayer(source);
       map.removeSource(source);
       archives.delete(hash);
@@ -239,7 +252,12 @@ export function fieldMap(
           "source-layer": "relief-label",
           minzoom: 7.5,
           maxzoom: 9.9,
-          layout: { "text-field": ["get", "name"], "text-font": ["Inter"], "text-size": 11, "text-padding": 18 },
+          layout: {
+            "text-field": ["get", "name"],
+            "text-font": ["Inter"],
+            "text-size": 11,
+            "text-padding": 18,
+          },
           paint: { "text-color": "#72401f", "text-halo-color": "#fffaf4", "text-halo-width": 1.5 },
         },
         "pin-outer",
@@ -365,14 +383,17 @@ export function fieldMap(
       archives.has(trailInfo.sha256) &&
       (scene.trails !== previous?.trails || scene.selectedTrail !== previous?.selectedTrail)
     ) {
-      for (const id of ["trail-highlight", "trail-halo"]) map.setFilter(id, ["==", ["id"], scene.selectedTrail]);
+      for (const id of ["trail-highlight", "trail-halo"])
+        map.setFilter(id, ["==", ["id"], scene.selectedTrail]);
     }
     if (changed) {
       set("overview", data.overview);
       set("cities", places(data.authorities));
       set(
         "access",
-        collection(data.access.sites.map((s) => dot(s.point, { key: "access:" + s.id, name: s.name || s.kind }))),
+        collection(
+          data.access.sites.map((s) => dot(s.point, { key: "access:" + s.id, name: s.name || s.kind })),
+        ),
       );
       set(
         "waters",
@@ -449,6 +470,9 @@ export function fieldMap(
   }
   function position() {
     if (!ready) return;
+    // A guide or download choice can open and frame the tab in the same
+    // task, before ResizeObserver has seen its new dimensions.
+    if ((frame || target) && container.clientWidth && container.clientHeight) map.resize();
     if (frame)
       map.fitBounds(frame, {
         padding: Math.min(65, Math.floor(Math.min(container.clientHeight, container.clientWidth) / 6)),
