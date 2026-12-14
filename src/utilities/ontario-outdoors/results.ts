@@ -227,10 +227,19 @@ function ruleText(r: Rule, q: Query, book: Rulebook) {
   return node;
 }
 
-export function authorityCard(a: Authority, q: Query, book: Rulebook) {
+export function authorityCard(a: Authority, q: Query, book: Rulebook, selected = false) {
   const active = localRules(a, q.activity, q.date);
-  const node = div("od-authority", element("h4", "", a.name));
-  if (!a.complete) node.append(flag("Check local rules", "local"));
+  const node = div("od-authority");
+  const contact = external("Contact", a.contact);
+  if (selected) {
+    // The place heading already names the authority. Keep its contact beside the warning.
+    node.setAttribute("role", "group");
+    node.setAttribute("aria-label", a.name);
+  } else node.append(element("h4", "", a.name));
+  if (!a.complete) {
+    const warning = flag("Check local rules", "local");
+    node.append(selected ? div("od-actions", warning, contact) : warning);
+  }
   if (!active.length)
     node.append(
       fine(
@@ -291,7 +300,8 @@ export function authorityCard(a: Authority, q: Query, book: Rulebook) {
     const alerts = book.sources.get("parks-notices");
     if (alerts) node.append(sourceLink(alerts));
   }
-  const links = div("od-actions", external("Contact", a.contact));
+  const links = div("od-actions");
+  if (!selected || a.complete) links.append(contact);
   if (
     a.reference &&
     a.reference !== a.contact &&
@@ -310,7 +320,7 @@ export function authorityCard(a: Authority, q: Query, book: Rulebook) {
   };
   if (a.phone) telephone(a.phone, a.phoneLabel, a.extension);
   if (a.secondPhone) telephone(a.secondPhone.number, a.secondPhone.label);
-  node.append(links);
+  if (links.childElementCount) node.append(links);
   return node;
 }
 
@@ -458,7 +468,7 @@ function localSection(s: Selection) {
 
 function selectedArea(s: Selection, area: Authority) {
   const { places, query: q } = s;
-  const card = authorityCard(area, q, places.book);
+  const card = authorityCard(area, q, places.book, true);
   const reaches = q.activity === "fishing" ? places.mentionedReaches(area) : [];
   if (reaches.length)
     card.append(

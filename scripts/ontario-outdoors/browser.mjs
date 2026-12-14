@@ -713,6 +713,19 @@ async function exerciseSeasons() {
     await expect(p.locator(".od-calendar .od-flag")).toHaveCount(0);
     await expect(schedule.first()).toContainText("2027");
     await expect(schedule.first()).toContainText("Licence-specific quota");
+
+    await p.locator("#od-search").fill("Plympton-Wyoming");
+    await p.locator("#od-suggestions button").filter({ hasText: "Plympton-Wyoming, Town of" }).click();
+    const parks = p.locator(".od-authority").filter({ hasText: "Town parks · section 13.3(a)" });
+    await expect(parks).toHaveAccessibleName("Plympton-Wyoming, Town of");
+    await expect(parks.locator("h4")).toHaveCount(0);
+    await expect(parks.getByRole("link", { name: /^Contact/ })).toHaveCount(1);
+    await expect(parks.locator(".od-actions").first()).toContainText("Contact");
+    await expect(parks.locator(".od-actions").first()).toContainText("Check local rules");
+    await expect(parks).toContainText("Check current rules");
+    await expect(parks).toContainText("hunting and trapping animals in parks");
+    await expect(parks.locator('a[href^="tel:"]').first()).toBeVisible();
+    await fits(p);
     await close();
     console.log(
       width,

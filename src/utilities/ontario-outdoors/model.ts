@@ -109,7 +109,7 @@ export interface Authority {
   secondPhone?: { number: string; label: string };
   reference?: string;
   complete: boolean;
-  research?: { source?: string; coverage: string; date: string; directory?: string };
+  research?: { source?: string; coverage: string; date: string; directory?: string; screened?: Activity[] };
   rules: LocalRule[];
 }
 export interface Source {

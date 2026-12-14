@@ -65,7 +65,13 @@ function outdoors_clean(string $body, string $type): array
         $body = preg_replace('~/cdn-cgi/l/email-protection#[0-9a-f]+~i', '/cdn-cgi/l/email-protection', $body);
         // A new PDF, order or notice link is a change even when the visible link text is unchanged.
         $body = preg_replace_callback('~<a\b[^>]*\bhref=["\']([^"\']+)["\'][^>]*>~i',
-            static fn($a) => ' ['.htmlspecialchars($a[1], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'] ', $body);
+            static function (array $a): string {
+                // Some authorities randomize decimal and hex entities in mail links.
+                // Compare the address itself. Keep document URLs byte-for-byte.
+                $href = str_starts_with(strtolower($a[1]), 'mailto:')
+                    ? html_entity_decode($a[1], ENT_QUOTES | ENT_HTML5, 'UTF-8') : $a[1];
+                return ' ['.htmlspecialchars($href, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'] ';
+            }, $body);
         $body = preg_replace('~</?(?:li|section|tr|p|h[1-6]|br|div|article)\b[^>]*>~i', "\n", $body);
         $body = html_entity_decode(strip_tags(str_replace(['</td>', '</th>'], ' | ', $body)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
@@ -95,6 +101,8 @@ function outdoors_publication(string $url): array
         'https://laws-lois.justice.gc.ca/eng/regulations/sor-2007-237/index.html' => 'SOR-2007-237',
         'https://laws-lois.justice.gc.ca/eng/regulations/SOR-2022-105/' => 'SOR-2022-105',
         'https://laws-lois.justice.gc.ca/eng/regulations/C.R.C.%2C_c._1036/section-3.html' => 'C.R.C.,_c._1036',
+        'https://laws-lois.justice.gc.ca/eng/regulations/SOR-81-401/FullText.html' => 'SOR-81-401',
+        'https://laws-lois.justice.gc.ca/eng/regulations/C.R.C.%2C_c._1609/FullText.html' => 'C.R.C.,_c._1609',
         default => null,
     };
     if ($regulation) {

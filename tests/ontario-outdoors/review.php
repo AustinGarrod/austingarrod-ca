@@ -68,6 +68,10 @@ try {
         'Order</a><a href="#collapse_'.$code.'-1111-2222-3333-123456789abc_2">Zones</a>'
         .'<a href="/cdn-cgi/l/email-protection#'.$code.'">Email</a>', $html),'text/html')[1];
     insist($session('12345678')===$session('fedcba98'),'Dynamic page identifiers create false alerts');
+    $mail = static fn(string $name) => outdoors_clean(str_replace('/order.pdf',
+        'mailto:'.$name.'@example.org', $html), 'text/html')[1];
+    insist($mail('&#x63;ity')===$mail('&#99;ity') && $mail('city')!==$mail('county'),
+        'Compare authority contacts independently of randomized HTML entity encodings');
     insist($text!==outdoors_clean(str_replace('order.pdf','replacement.pdf',$html),'text/html')[1],
         'Document changes must still be detected');
     try {
@@ -93,6 +97,10 @@ try {
     }
     $xml='<Regulation xmlns:lims="urn:test" lims:lastAmendedDate="2026-06-12"><Text>Test area</Text></Regulation>';
     insist(str_contains(outdoors_publication_text('canada','test',$xml,'text/plain')[1],'Test area'),'Missing regulatory XML');
+    foreach (['SOR-81-401' => 'SOR-81-401', 'C.R.C.%2C_c._1609' => 'C.R.C.,_c._1609'] as $path => $id) {
+        [$url, $kind, $law] = outdoors_publication('https://laws-lois.justice.gc.ca/eng/regulations/'.$path.'/FullText.html');
+        insist($kind === 'canada' && $law === $id && str_ends_with($url,'/'.$id.'.xml'), 'Wrong federal park law');
+    }
     insist(outdoors_publication('https://example.com/laws/regulation/980670')[1]==='page','Unexpected authority');
     [, $mode, $law] = outdoors_publication('https://www.ontarioparks.ca/park/GibsonRiver/alerts');
     $sample = "Alerts\nAlerts and Advisories as of : December 14, 2026\nProhibited Activities\nNo hunting\nTrail closed December 16, 2026.";

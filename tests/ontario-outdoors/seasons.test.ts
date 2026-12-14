@@ -134,6 +134,51 @@ describe("Published seasons", () => {
     expect(localRules(a, "trapping", trap.date).length).toBeGreaterThan(0);
     expect(localRules(a, "hunting", trap.date).every((r) => r.activity !== "trapping")).toBe(true);
   });
+  it("keeps park-only and county forest conditions separate from a unit's season", () => {
+    const councils = data.authorities.filter((a) => ["municipality", "upper"].includes(a.kind));
+    expect(councils).toHaveLength(444);
+    expect(councils.every((a) => a.research?.screened?.includes("trapping"))).toBe(true);
+    const town = book.authorities.get("on-plympton-wyoming-town-of")!;
+    const [rule] = localRules(town, "trapping", trap.date);
+    expect(rule).toMatchObject({ effect: "note", applies: "Town parks · section 13.3(a)" });
+    expect(localRules(town, "hunting", trap.date)[0].source).toBe(rule.source);
+    expect(localRules(town, "fishing", trap.date)).toEqual([]);
+    expect(book.decide({ ...trap, local: [town] }, now).status).toBe("local");
+    expect(book.decide(trap, now).status).toBe("restricted");
+    const county = book.authorities.get("on-dufferin-county-of")!;
+    const [forest] = localRules(county, "trapping", trap.date);
+    expect(forest.text).toContain("Melancthon, Riverview and Amaranth South");
+    expect(forest.text).toContain("Ontario Fur Managers Federation");
+    expect(localRules(county, "hunting", trap.date)).not.toContain(forest);
+    const guelph = book.authorities.get("on-guelph-city-of")!;
+    const changed = fixture({ "guelph-trapping": { pending: true } });
+    expect(changed.decide({ ...trap, local: [guelph] }, now).status).toBe("check");
+    expect(changed.decide({ ...q, local: [guelph] }, now).status).toBe("local");
+    expect(changed.decide({ ...trap, local: [town] }, now).status).toBe("local");
+  });
+  it("scopes national park closures and wildlife area permissions to their own lands", () => {
+    const national = book.authorities.get("fed-pukaskwa")!;
+    const rouge = book.authorities.get("fed-rouge")!;
+    const marine = book.authorities.get("fed-fathom-five")!;
+    const wildlife = book.authorities.get("nwa-wellers-bay")!;
+    const query = { ...trap, local: [national] };
+    expect(book.decide(query, now).status).toBe("closed");
+    expect(book.decide({ ...query, uncertain: true }, now).status).toBe("local");
+    expect(book.decide({ ...q, local: [national] }, now).sources).not.toContain("national-wildlife");
+    const changed = fixture({ "national-wildlife": { pending: true } });
+    expect(changed.decide(query, now).status).toBe("check");
+    expect(changed.decide({ ...trap, local: [rouge] }, now).status).toBe("closed");
+    expect(changed.decide({ ...trap, local: [marine] }, now).status).toBe("local");
+    const entries = localRules(wildlife, "trapping", trap.date);
+    expect(entries.map((r) => r.source)).toEqual(["wildlife-areas", "local-nwa-wellers-bay-1"]);
+    expect(entries[1].text).toContain("closed to public access");
+    expect(
+      localRules(book.authorities.get("reserve-mclaren-forest")!, "trapping", trap.date)[0],
+    ).toMatchObject({
+      applies: "Nipissing Crown Game Preserve overlap",
+      effect: "note",
+    });
+  });
   it("suspends only affected results, including legacy offline data", () => {
     for (const key of ["trap-guide", "trap-law", "trap-licence"]) {
       const changed = fixture({ [key]: { pending: true } });

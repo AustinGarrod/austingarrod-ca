@@ -30,6 +30,8 @@ const shared = new Set([
   "park-seasons",
   "reserve-designations",
   "park-general",
+  "national-wildlife",
+  "wildlife-areas",
   "ca-conduct",
   "trap-guide",
   "park-wilderness",
