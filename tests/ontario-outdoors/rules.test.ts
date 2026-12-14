@@ -54,6 +54,28 @@ describe("Ontario rules engine", () => {
     expect(draft.rules).toHaveLength(0);
     expect(draft.reference).toContain("by-laws-and-policies");
   });
+  it("limits municipal signs, harbour rules and trail notices to the relevant place and activity", () => {
+    const cambridge = guide.authorities.get("on-cambridge-city-of")!;
+    const harbour = guide.authorities.get("on-the-blue-mountains-town-of")!;
+    const mono = guide.authorities.get("on-mono-town-of")!;
+    const wetland = guide.authorities.get("on-east-gwillimbury-town-of")!;
+    const sign = cambridge.rules.find((r) => r.applies.includes("6(m)"))!;
+    const limit = harbour.rules.find((r) => r.applies.includes("38.0(10)"))!;
+    expect(sign.text).toContain("signs");
+    expect(limit.text).toContain("harbour limits");
+    expect(wetland.rules.some((r) => r.applies.includes("SWM-400"))).toBe(true);
+    for (const local of [cambridge, harbour, wetland]) {
+      expect(local.complete).toBe(false);
+      expect(decide({ local: [local] }).status).toBe("local");
+    }
+    const changed = fixture({ [sign.source]: { pending: true } });
+    expect(changed.decide({ ...q, local: [cambridge] }, now).status).toBe("check");
+    expect(changed.decide({ ...q, local: [harbour] }, now).status).toBe("local");
+    expect(decide({ local: [mono] }).sources).not.toContain(mono.rules[0].source);
+    expect(
+      decide({ activity: "hunting", zone: "80", species: "hunting:wild-turkey", local: [mono] }).sources,
+    ).toContain(mono.rules[0].source);
+  });
   it("keeps December licence summaries and the 2027 digital tag date separate", () => {
     const text = (date: string, activity: Query["activity"]) => licenceNotes({ ...q, date, activity }).join(" ");
     expect(text("2026-12-09", "fishing")).not.toContain("FishHuntON");
