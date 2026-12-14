@@ -70,10 +70,24 @@ writeFileSync(env.ACCOUNTS_CONFIG, `<?php return json_decode(base64_decode('${Bu
 let browser, context, page, server, created = false, phpOutput = '', active = 'startup';
 const completed = [], pageErrors = [];
 const dialog = () => page.getByRole('dialog', { name: 'Account & sync', exact: true });
-const spoilers = () => page.locator('.companion-page-controls input[type=checkbox]');
+const dataButton = () => page.getByRole('button', { name: 'Data', exact: true });
+const dataDialog = () => page.getByRole('dialog', { name: 'Data & backup', exact: true });
+const spoilers = () => page.getByRole('checkbox', { name: 'Show spoilers', exact: true });
 async function scenario(name, run) { active = name; await run(); completed.push(name); console.log(`Passed: ${name}`); }
-async function openControls() { if (!await dialog().isVisible()) await page.getByRole('button', { name: /^Account & sync/ }).click(); await expect(dialog()).toBeVisible(); }
-async function closeControls() { if (await dialog().isVisible()) await page.keyboard.press('Escape'); }
+async function openControls() {
+  if (await dialog().isVisible()) return;
+  if (!await dataDialog().isVisible()) await dataButton().click();
+  await dataDialog().getByRole('button', { name: /^Account & sync/ }).click();
+  await expect(dialog()).toBeVisible();
+}
+async function closeControls() {
+  for (const modal of [dialog(), dataDialog()]) {
+    if (await modal.isVisible()) {
+      await page.keyboard.press('Escape');
+      await expect(modal).toBeHidden();
+    }
+  }
+}
 async function waitForAccountIdle(accountId) {
   await expect.poll(() => page.evaluate(async prefix => (await navigator.locks.query()).held.filter(lock => lock.name?.startsWith(prefix)).length, `idle-slayer-companion.accounts.v1.${encodeURIComponent(accountId)}.`), { timeout: 30_000 }).toBe(0);
 }
@@ -122,7 +136,14 @@ try {
   databaseCommand('create'); created = true;
   server = spawn(php, [...flags, '-d', 'display_errors=0', '-d', 'log_errors=1', '-S', `127.0.0.1:${port}`, '-t', dist], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   server.stderr.on('data', chunk => { phpOutput += chunk.toString(); });
-  for (let i = 0; i < 100; i++) { try { if ((await fetch(origin + '/account/')).ok) break; } catch {} await new Promise(resolve => setTimeout(resolve, 50)); }
+  // A GET here leaves the account page unread when PHP closes the connection.
+  // Only the server's status is needed before handing the page to Playwright.
+  for (let i = 0; i < 100; i++) {
+    try {
+      if ((await fetch(origin + '/account/', { method: 'HEAD' })).ok) break;
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
   browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'chrome' } : {}) });
   context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
   await context.route('**/*', route => { const url = new URL(route.request().url()); return url.origin === origin || ['blob:', 'data:'].includes(url.protocol) ? route.continue() : route.abort(); });
@@ -136,7 +157,7 @@ try {
   let accountId, originalRawHash, frozen, initialIDBBytes;
   await scenario('existing parser accepts a near-4MiB portable guest without widening limits', async () => {
     await page.goto(origin + '/utilities/idle-slayer-companion/');
-    await expect(page.getByRole('button', { name: /^Account & sync/ })).toBeVisible({ timeout: 30_000 });
+    await expect(dataButton()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('.progress-save-status')).toHaveText('Current progress is saved on this device.');
     const raw = await page.evaluate(key => localStorage.getItem(key), guestKey); originalRawHash = hash(raw);
     assert.equal(originalRawHash, hash(wrapped.value));
@@ -149,7 +170,7 @@ try {
     await expect(page.locator('#account-code-form')).toBeVisible(); await expect.poll(() => messages.length).toBe(1);
     const code = messages[0].match(/code is:\s*(\d{6})/)[1]; await page.locator('#account-code').fill(code); await page.locator('#account-code-form button[type=submit]').click();
     await expect(page.locator('#account-signed-in')).toBeVisible(); accountId = (await auth()).user.id;
-    await page.goto(origin + '/utilities/idle-slayer-companion/'); await expect(page.getByRole('button', { name: /^Account & sync/ })).toBeVisible({ timeout: 30_000 });
+    await page.goto(origin + '/utilities/idle-slayer-companion/'); await expect(dataButton()).toBeVisible({ timeout: 30_000 });
     await page.waitForLoadState('networkidle'); await openControls();
     await dialog().getByRole('button', { name: 'Review and connect saved data', exact: true }).click();
     await expect(dialog().getByRole('region', { name: 'Review first account connection' })).toBeVisible({ timeout: 30_000 });
