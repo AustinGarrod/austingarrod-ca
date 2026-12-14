@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, expect } from "@playwright/test";
 import { app, fixtures, origin } from "../../tests/ontario-outdoors/site.mjs";
+import { exerciseUpdate } from "../../tests/ontario-outdoors/shell.mjs";
 
 const dir = resolve("output/ontario-outdoors/browser");
 mkdirSync(dir, { recursive: true });
@@ -882,6 +883,7 @@ try {
     maps: exerciseMaps,
     account: exerciseAccount,
     seasons: exerciseSeasons,
+    update: () => exerciseUpdate(browser),
     review: exerciseReview,
     site: exerciseSite,
     fallback: exerciseFallback,

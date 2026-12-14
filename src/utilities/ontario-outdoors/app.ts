@@ -144,14 +144,21 @@ export function startOutdoors(file?: {
     notify,
     () => switchTab("saved"),
   );
-  if (!file)
-    initializeUtilityUpdate(() =>
+  if (!file) {
+    const blocker = () =>
       offline.busy()
         ? "Pause the map download before updating."
         : favourites.busy()
           ? "Finish syncing your favourites before updating."
-          : null,
-    );
+          : null;
+    initializeUtilityUpdate(async (version) => {
+      const reason = blocker();
+      if (reason) return reason;
+      if (!(await offline.shell.prepare(version)))
+        return "Couldn’t save the offline update. Stay online and try again.";
+      return blocker();
+    });
+  }
 
   function setFilters(patch: Partial<Filters>) {
     const next = { ...filters, ...patch };

@@ -35,6 +35,8 @@ const body =
   JSON.stringify(app) +
   ", VERSION = " +
   JSON.stringify(version) +
+  ", RELEASE = " +
+  JSON.stringify(release.version) +
   ";\n" +
   "const SHELL = " +
   JSON.stringify(hashes, null, 2) +

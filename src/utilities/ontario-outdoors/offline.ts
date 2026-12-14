@@ -1,4 +1,5 @@
-import { type Bounds, type Guide, type Point, root } from "./model";
+import type { Bounds, Guide, Point } from "./model";
+import { OfflineShell } from "./shell";
 import {
   Reference,
   algonquin,
@@ -50,7 +51,7 @@ export class Offline {
   private current?: AbortController;
   private progress?: { name: string; bytes: number; total: number };
   private message = "";
-  private shell = false;
+  readonly shell = new OfflineShell(() => this.draw());
   private persistence?: boolean;
   private disabled = false;
   private rendered?: HTMLProgressElement;
@@ -88,24 +89,7 @@ export class Offline {
         void this.relief.load();
       });
     }
-    if (import.meta.env.PROD && "serviceWorker" in navigator) {
-      void navigator.serviceWorker
-        .register(root + "sw.js", { scope: root, updateViaCache: "none" })
-        .then(async (r) => {
-          const worker = r.installing ?? r.waiting ?? r.active;
-          if (!worker) return;
-          const update = () => {
-            this.shell = r.active?.state === "activated";
-            this.draw();
-          };
-          worker.addEventListener("statechange", update);
-          update();
-        })
-        .catch(() => {
-          this.shell = false;
-          this.draw();
-        });
-    }
+    this.shell.start();
     await Promise.all([
       this.load(),
       this.algonquin.load(),
@@ -268,13 +252,15 @@ export class Offline {
     point?: Point,
     zone?: string,
   ) {
-    const ready = this.shell && guideSaved && !this.disabled;
+    const ready = this.shell.state === "ready" && guideSaved && !this.disabled;
+    const saving = this.shell.state === "saving" && !this.disabled;
+    const different = this.shell.state === "different";
     const root = div(
       "od-content",
       div(
         "od-row",
         title("Offline guide"),
-        flag(ready ? "On device" : "Check storage", ready ? "open" : "check"),
+        flag(ready ? "On device" : saving ? "Saving…" : "Not ready", ready ? "open" : "check"),
       ),
     );
     const context = JSON.stringify([point, zone]);
@@ -300,6 +286,7 @@ export class Offline {
       "Check for updates",
       () => {
         this.refresh();
+        this.shell.retry();
         void availableMaps()
           .then((m) => {
             this.maps = m;
@@ -333,7 +320,13 @@ export class Offline {
       fine(
         ready
           ? "The guide is ready offline. Download detailed maps below."
-          : "Stay online while the guide installs. Private browsing may prevent storage.",
+          : saving
+            ? "Stay online until this version finishes saving."
+            : !navigator.onLine
+              ? "Reconnect to finish saving this version. Previously downloaded maps are still listed below."
+              : different
+                ? "The saved layout differs from this one. Check for updates before going offline."
+                : "Check for updates to retry. Private browsing or limited space can prevent saving.",
       ),
       div("od-about-storage", details, refresh),
       toggles,

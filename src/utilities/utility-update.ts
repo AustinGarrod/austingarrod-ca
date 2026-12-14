@@ -25,7 +25,9 @@ async function request(path: string, method: "GET" | "HEAD" = "GET"): Promise<Re
 }
 
 /** Return a user-facing reason to keep this tab open, or null once it is safe to reload. */
-export function initializeUtilityUpdate(beforeReload: () => string | null): void {
+export function initializeUtilityUpdate(
+  beforeReload: (version: string) => string | null | Promise<string | null>,
+): void {
   const root = document.querySelector<HTMLElement>("[data-utility-release]");
   const releasePath = root?.dataset.utilityRelease ?? "";
   const current = root?.dataset.utilityVersion;
@@ -125,8 +127,11 @@ export function initializeUtilityUpdate(beforeReload: () => string | null): void
         showMessage(UPDATE_UNAVAILABLE);
         return;
       }
-      const blocker = beforeReload();
+      const ready = beforeReload(version);
+      if (ready instanceof Promise) showMessage("Saving update…");
+      const blocker = await ready;
       if (blocker) { showMessage(blocker); return; }
+      if (location.pathname !== path) { showMessage(UPDATE_UNAVAILABLE); return; }
       location.reload();
     } catch {
       showMessage("Couldn’t load the update. Try again when you’re online.");
