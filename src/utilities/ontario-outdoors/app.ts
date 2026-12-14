@@ -4,7 +4,7 @@ import { Favourites } from "./favourites";
 import { layerNames, ontarioExtent, within, zoneBounds, zoneKind } from "./geo";
 import { activities, defaults, type Activity, type Filters } from "./library";
 import { fieldMap, type View } from "./map";
-import { seasonLabel, filterLabel, type SeasonFilter } from "./seasons";
+import { seasonLabel, filterLabel, seasonSearch, type SeasonFilter } from "./seasons";
 import { formatDate, normal, statusText, ontarioToday, zoneName, type Query, type Status } from "./model";
 import { Offline } from "./offline";
 import { referenceSources, roadSources, trailSources, reliefSources, type ReferenceLayer } from "./reference";
@@ -291,6 +291,10 @@ export function startOutdoors(file?: {
     }
     season.value = filters.seasonType;
     zones.value = zone;
+    const unit = zones.selectedOptions[0]?.text ?? "";
+    get("od-zone-text").replaceChildren(
+      ...(zone ? [element("span", "od-code-prefix", unit.slice(0, 4)), unit.slice(4)] : [unit]),
+    );
     species.value = filters.species;
     get("od-species-text").textContent = species.selectedOptions[0]?.text ?? "All species";
     get("od-season-text").textContent = season.selectedOptions[0]?.text ?? "All seasons";
@@ -522,7 +526,7 @@ export function startOutdoors(file?: {
     closeSearch(true);
     editMap(false);
     display();
-    scroll.scrollTop = 0;
+    scroll.scrollTo({ top: 0, behavior: "instant" });
     if (next === "map") redrawMap();
   }
   function render(preserve = false) {
@@ -597,7 +601,7 @@ export function startOutdoors(file?: {
   function scrollResults() {
     if (tab !== "map") {
       if (tab !== "explore") switchTab("explore");
-      else if (scroll.scrollTop > 0) scroll.scrollTop = 0;
+      else if (scroll.scrollTop > 0) scroll.scrollTo({ top: 0, behavior: "instant" });
     }
     const target = get("od-results");
     announce(target.querySelector("h2")?.textContent ?? "Guide updated");
@@ -800,15 +804,9 @@ export function startOutdoors(file?: {
     const matches = places.search(term, filters.activity);
     const choices = matches.map((item) => choice(item.label, item.hint, () => choose(item)));
     const entry = normal(term);
-    const compact = entry.replace(/\s/g, "").replace(/muzzleload(?:er|ing)s?/, "muzzle");
-    if (compact.length >= 3) {
+    if (entry.length >= 3) {
       const available = places.book.seasons({ ...filters, activity: "hunting", species: "" });
-      const categories = available.filter((t) =>
-        normal(filterLabel(t) + " " + t)
-          .replace(/\s/g, "")
-          .includes(compact),
-      );
-      if ("trapping".startsWith(entry)) categories.push("trapping");
+      const categories = seasonSearch(entry, available);
       const seasonResults = categories.map((t) => {
         const dest = t === "trapping" ? "trapping" : "hunting";
         const keep = dest === "trapping" || !filters.species || places!.book.seasons(filters).includes(t);

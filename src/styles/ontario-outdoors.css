@@ -297,6 +297,10 @@
   padding-inline: 0 10px;
   outline: 0;
 }
+#od-search::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
 #od-search::-webkit-search-cancel-button {
   display: none;
 }
@@ -442,6 +446,14 @@
   line-height: 1.25;
   font-size: 0.94rem;
   font-weight: 500;
+}
+.od-finder label[for="od-zone"] {
+  container-type: inline-size;
+}
+@container (width < 123px) {
+  .od-code-prefix {
+    display: none;
+  }
 }
 .od-select-body select {
   position: absolute;
@@ -1482,8 +1494,8 @@
   .outdoors [data-tab="explore"] {
     min-height: 45px;
   }
-  .outdoors .od-finder #od-zone {
-    padding-inline: 4px;
+  .outdoors .od-fields label[for="od-zone"] .od-select-body {
+    padding-inline: 5px;
     font-size: 0.93rem;
   }
 
@@ -1674,9 +1686,11 @@
   .outdoors .od-simple .od-actions svg {
     display: none;
   }
-  .outdoors .od-finder #od-zone {
+  .outdoors .od-fields label[for="od-zone"] .od-select-body {
     font-size: 0.85rem;
-    padding: 6px 2px;
+  }
+  .od-banner .od-shore {
+    mask-image: linear-gradient(to right, transparent 25%, #0002 62%, black 78%);
   }
   .outdoors .od-fields .od-select-body {
     padding-inline: 5px;

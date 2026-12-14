@@ -65,7 +65,7 @@ const base = "/utilities/ontario-outdoors/";
                 <form id="od-search-form" role="search" autocomplete="off">
                   <Search size={20} aria-hidden="true"/>
                   <input id="od-search" type="search" aria-label="Search by water, park, town, zone, species, season type or coordinates"
-                    placeholder="Search by place, zone or species" maxlength="140" autocomplete="off" spellcheck="false"
+                    placeholder="Place, species or season" maxlength="140" autocomplete="off" spellcheck="false"
                     aria-controls="od-suggestions" enterkeyhint="search"/>
                   <button type="button" id="od-clear-search" class="od-icon" aria-label="Clear search" hidden><X size={18}/></button>
                 </form>
@@ -87,7 +87,14 @@ const base = "/utilities/ontario-outdoors/";
               <button id="od-reset" class="od-link" hidden><RotateCcw size={15}/>Reset</button>
             </div>
             <div class="od-finder">
-              <label for="od-zone"><span id="od-zone-label">Fishing zone</span><select id="od-zone"></select></label>
+              <label for="od-zone">
+                <span id="od-zone-label">Fishing zone</span>
+                <span class="od-select-body">
+                  <select id="od-zone"></select>
+                  <span id="od-zone-text" aria-hidden="true"></span>
+                  <ChevronDown size={15} aria-hidden="true"/>
+                </span>
+              </label>
               <div class="od-species">
                 <label for="od-species">Species<span class="od-select-body"><select id="od-species"></select><span id="od-species-text" aria-hidden="true"></span><ChevronDown size={15} aria-hidden="true"/></span></label>
                 <div id="od-species-save" hidden></div>

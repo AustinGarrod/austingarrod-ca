@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { data, fixture, now, q } from "./fixtures";
 import { localRules, Rulebook } from "../../src/utilities/ontario-outdoors/rules";
-import { seasonLabel, seasonMatches } from "../../src/utilities/ontario-outdoors/seasons";
+import { seasonLabel, seasonMatches, seasonSearch } from "../../src/utilities/ontario-outdoors/seasons";
 import { empty, readLibrary, mergeLibraries, defaults } from "../../src/utilities/ontario-outdoors/library";
 import { Places } from "../../src/utilities/ontario-outdoors/places";
 import type { Query } from "../../src/utilities/ontario-outdoors/model";
@@ -46,6 +46,41 @@ describe("Published seasons", () => {
     expect(book.decide({ ...deer, seasonType: "muzzle-only", date: "2026-11-23" }, now).status).toBe(
       "closed",
     );
+  });
+  it("finds the same season with or without hyphens, including an exact-only search", () => {
+    const choices = book.seasons(deer);
+    for (const phrase of ["muzzle loading", "muzzle-loading", "muzzleloading", "muzzleloader"]) {
+      expect(seasonSearch(phrase, choices)).toEqual(
+        expect.arrayContaining(["muzzle-only", "muzzle-archery", "limited"]),
+      );
+      expect(seasonSearch(phrase + " only", choices)).toEqual(["muzzle-only"]);
+    }
+    expect(seasonSearch("trapping", choices)).toEqual(["trapping"]);
+    expect(seasonSearch("muzzle", ["archery"])).toEqual([]);
+  });
+  it("keeps water-specific species tied to their exact descriptions", () => {
+    const places = new Places(book, []);
+    const trout = places.namedWatersOnly("fishing:aurora-trout");
+    expect(trout).toHaveLength(3);
+    expect(trout.every((p) => p.type === "reach" && p.zones?.includes("10"))).toBe(true);
+    expect(places.namedWatersOnly("fishing:aurora-trout", "11")).toHaveLength(0);
+    expect(places.namedWatersOnly("fishing:american-shad", "12")[0]?.label).toContain("Ottawa River");
+    expect(places.namedWatersOnly("fishing:walleye")).toHaveLength(0);
+    expect(places.namedWatersOnly("trapping:beaver")).toHaveLength(0);
+    const held = trout.find((p) => p.label.includes("Carol Lake"))!;
+    expect(
+      book.decide(
+        {
+          ...q,
+          date: "2026-07-15",
+          zone: "10",
+          species: "fishing:aurora-trout",
+          links: held.links,
+          exactReach: true,
+        },
+        now,
+      ).status,
+    ).toBe("check");
   });
   it("distinguishes mixed, overlapping and resident-only dates", () => {
     const d = { ...deer, zone: "73", date: "2026-12-02" };

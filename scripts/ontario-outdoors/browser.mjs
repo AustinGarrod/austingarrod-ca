@@ -598,7 +598,43 @@ async function exerciseSeasons() {
       await p.locator("#od-date").fill(value);
       await p.locator("#od-date").blur();
     };
+    const browse = p.locator(".od-browse > .od-section").first();
+    const more = browse.getByText("More species", { exact: true });
+    const all = browse.locator(".od-choice:visible");
+    await expect(all).toHaveCount(5);
+    await more.click();
+    await expect(all).toHaveCount((await species.locator("option").count()) - 1);
+    await more.click();
+    await expect(all).toHaveCount(5);
+    await more.click();
+    await expect(all).toHaveCount((await species.locator("option").count()) - 1);
+    await browse.getByRole("button", { name: /Aurora Trout.*Named waters only/ }).click();
+    await expect(p.locator("#od-results .od-choice")).toHaveCount(3);
+    expect(await p.evaluate(() => document.documentElement.scrollTop)).toBe(0);
+    await p.locator("#od-results .od-choice").filter({ hasText: "Carol Lake" }).click();
+    await expect(zone).toHaveValue("10");
+    await day("2026-07-15");
+    await expect(outcome).toHaveText("Check current rules");
+    await p.locator("#od-reset").click();
+    await p.locator("#od-trapping").click();
+    await more.click();
+    await expect(all).toHaveCount(18);
+    await fits(p);
     await p.locator("#od-hunting").click();
+    await p.locator("#od-search").fill("muzzleloading only");
+    await p.locator("#od-suggestions button").filter({ hasText: "Muzzle-loading only" }).first().click();
+    await expect(type).toHaveValue("muzzle-only");
+    await expect(browse).toContainText("White-tailed Deer");
+    await expect(browse).not.toContainText("Wild Turkey");
+    await expect(more).toHaveCount(0);
+    await type.selectOption("");
+    await zone.selectOption("69A3");
+    await expect(zone.locator("option:checked")).toHaveText("WMU 69A-3");
+    const unit = p.locator("#od-zone-text");
+    await expect(unit).toHaveText(/69A-3$/, { useInnerText: true });
+    const clipped = await unit.evaluate((label) => label.scrollWidth > label.clientWidth + 1);
+    assert(!clipped, "Wildlife unit suffix must be legible on small screens");
+    await zone.selectOption("");
     await p.locator("#od-species").selectOption("hunting:white-tailed-deer");
     await day("2026-11-19");
     await expect(p.locator(".od-date-toggle")).toHaveText(/Matching dates \([1-9]/);
@@ -655,6 +691,17 @@ async function exerciseSeasons() {
     await expect(outcome).toContainText("conditions apply");
     await fits(p);
     await openMap(p);
+    const hintFits = await p.locator("#od-search").evaluate((input) => {
+      const text = getComputedStyle(input, "::placeholder");
+      const measure = document.createElement("canvas").getContext("2d");
+      measure.font = text.fontWeight + " " + text.fontSize + " " + text.fontFamily;
+      const style = getComputedStyle(input);
+      return (
+        measure.measureText(input.placeholder).width <=
+        input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      );
+    });
+    assert(hintFits, "The map search hint must fit on small screens");
     await expect(p.locator("#od-map-selection")).toContainText("Beaver");
     await expect(p.locator("#od-map-selection")).toContainText("Trapping");
     await p.locator("#od-see-rules").click();

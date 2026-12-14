@@ -1,4 +1,4 @@
-import type { Rule } from "./model";
+import { normal, type Rule } from "./model";
 
 // These are published season categories. Controlled eligibility is a separate
 // dimension. A controlled date can also be a muzzle-loading-only date.
@@ -40,6 +40,18 @@ export function isSeason(value: unknown): value is SeasonFilter {
 export function filterLabel(key: SeasonFilter): string {
   if (!key) return "All seasons";
   return key === "controlled" ? "Controlled hunts" : seasonLabels[key];
+}
+
+export function seasonSearch(text: string, available: SeasonFilter[]): SeasonFilter[] {
+  const fold = (s: string) =>
+    normal(s)
+      .replace(/\s/g, "")
+      .replace(/muzzleload(?:er|ing)s?/g, "muzzle");
+  const term = fold(text);
+  if (term.length < 3) return [];
+  return [...available, "trapping" as const].filter((t) =>
+    [filterLabel(t), t].some((part) => fold(part).includes(term)),
+  );
 }
 
 export function seasonLabel(rule: Rule): string {

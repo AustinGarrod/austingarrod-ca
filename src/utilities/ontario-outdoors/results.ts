@@ -611,6 +611,16 @@ function dateFilter(s: Selection, count: number, label: string, paused: boolean)
   return row;
 }
 
+function waterPicker(s: Selection, waters: Place[]) {
+  return div(
+    "od-section",
+    fine(
+      "The rules for this species cover specific waters. Select a water or river section to see its dates and limits.",
+    ),
+    div("od-list", ...waters.map((p) => choice(p.label, p.hint, () => s.choose(p)))),
+  );
+}
+
 function compare(s: Selection, states: Record<string, Status>) {
   const { places, query: q } = s,
     book = places.book;
@@ -628,6 +638,12 @@ function compare(s: Selection, states: Record<string, Status>) {
     states[code] = book.health(zoneMaps(q.activity, code), Date.now()).fresh ? d.status : "check";
     return { code, d };
   });
+  if (q.activity === "fishing" && rows.every(({ d }) => !d.rules.length)) {
+    const waters = places.namedWatersOnly(q.species);
+    if (waters.length) {
+      return div("od-section", title(book.species.fishing.get(q.species)!), waterPicker(s, waters));
+    }
+  }
   const applicable = q.seasonType ? rows.filter(({ d }) => d.rules.length) : rows;
   const checkedAll = !!applicable.length && applicable.every((r) => r.d.status === "check");
   const matching = applicable.filter(({ d }) => d.status !== "check" && seasonMatch(d));
@@ -726,8 +742,13 @@ function bySpecies(s: Selection) {
       node.append(verification);
 
     if (d.rules.length === 0) {
+      const waters = !q.links?.length ? places.namedWatersOnly(q.species, q.zone) : [];
       node.append(
-        fine("No matching rule is available for these filters. Check the official guide for this selection."),
+        waters.length
+          ? waterPicker(s, waters)
+          : fine(
+              "No matching rule is available for these filters. Check the official guide for this selection.",
+            ),
       );
       if (q.seasonType) node.append(button("Show all season types here", s.allSeasons, "od-link"));
     }
@@ -875,31 +896,51 @@ function suggestions(s: Selection) {
         ".",
     ),
   );
+  function* options() {
+    for (const [id, name] of names) {
+      if (q.seasonType && !book.seasons({ ...q, species: id }).includes(q.seasonType)) continue;
+      const matches = units
+        .map((zone) => book.decide({ ...q, zone, species: id }))
+        .filter((d) => d.rules.length > 0);
+      if (!matches.length) {
+        if (!q.onlyActive && places.namedWatersOnly(id).length)
+          yield choice(name, "Named waters only", () => s.species(id));
+        continue;
+      }
+      const current = matches.filter((d) => d.status !== "check" && seasonMatch(d));
+      if (q.onlyActive && !current.length && matches.some((d) => d.status !== "check")) continue;
+      const known = matches.every((d) => d.status !== "check");
+      const hint = known
+        ? current.length
+          ? "Dates match in " +
+            current.length +
+            " " +
+            (fishing ? "zone" : "unit") +
+            (current.length === 1 ? "" : "s")
+          : "No matching dates on " + formatDate(q.date)
+        : "View published dates";
+      yield choice(name, hint, () => s.species(id));
+    }
+  }
+  // Only calculate the remaining province-wide comparisons on demand.
   const species = div("od-list");
-  for (const [id, name] of names) {
-    if (species.childElementCount === 5) break;
-    if (q.seasonType && !book.seasons({ ...q, species: id }).includes(q.seasonType)) continue;
-    const matches = units
-      .map((zone) => book.decide({ ...q, zone, species: id }))
-      .filter((d) => d.rules.length > 0);
-    if (!matches.length) continue;
-    const current = matches.filter((d) => d.status !== "check" && seasonMatch(d));
-    if (q.onlyActive && !current.length && matches.some((d) => d.status !== "check")) continue;
-    const known = matches.every((d) => d.status !== "check");
-    const hint = known
-      ? current.length
-        ? "Dates match in " +
-          current.length +
-          " " +
-          (fishing ? "zone" : "unit") +
-          (current.length === 1 ? "" : "s")
-        : "No matching dates on " + formatDate(q.date)
-      : "View published dates";
-    species.append(choice(name, hint, () => s.species(id)));
+  left.append(species);
+  const choices = options();
+  let next = choices.next();
+  while (!next.done && species.childElementCount < 5) {
+    species.append(next.value);
+    next = choices.next();
+  }
+  if (!next.done) {
+    const rest = div("od-list", next.value);
+    const more = disclosure("More species", rest);
+    more.addEventListener("toggle", () => {
+      if (more.open) rest.append(...choices);
+    });
+    left.append(more);
   }
   if (!species.childElementCount)
     species.append(fine("No matching dates. Try a different date or clear your filters."));
-  left.append(species);
   const examples = fishing
     ? ["Lake Scugog", "Lake of the Woods", "Lake Nipissing", "Lake Simcoe", "Lake Erie"]
     : ["Algonquin Provincial Park", "Kenora, City of", "Timmins, City of", "Thunder Bay, City of"];

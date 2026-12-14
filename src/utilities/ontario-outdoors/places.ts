@@ -11,6 +11,7 @@ import {
 import type { Activity } from "./library";
 import {
   kindName,
+  matches,
   normal,
   zoneName,
   type Authority,
@@ -425,6 +426,20 @@ export class Places {
       return area && !seen.has(id) ? [area] : [];
     });
   }
+  // Some fish have only named-water records. Never turn one of those rows into
+  // a general zone season or treat an all-species sanctuary as a species record.
+  namedWatersOnly(species: string, zone = ""): Place[] {
+    if (!species.startsWith("fishing:")) return [];
+    const rows = zone ? this.book.zoneRules("fishing", zone) : this.book.data.fishing.rules;
+    const links = new Set<string>();
+    for (const row of rows) {
+      if (row.kind === "other" || row.species === "All species" || !matches(row, species)) continue;
+      if (!row.link) return [];
+      links.add(row.link);
+    }
+    return [...links].flatMap((id) => this.all.get("reach:" + id) ?? []);
+  }
+
   search(input: string, activity: Activity, limit = 25) {
     const point = coordinate(input);
     if (point) return [pointPlace(point)];
