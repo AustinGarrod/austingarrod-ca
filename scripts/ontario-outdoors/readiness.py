@@ -2,11 +2,13 @@
 import argparse
 from datetime import date, datetime, timezone
 from hashlib import sha256
+from http.client import HTTPSConnection, HTTPException
 import json
 from pathlib import Path
 import re
 import sys
-from urllib.request import build_opener, HTTPRedirectHandler, Request
+import time
+from urllib.parse import urlsplit
 import maps
 import regions
 
@@ -70,7 +72,7 @@ def footprint(folder, status, built=ROOT/'dist'):
 
 
 def capacity(index, evidence, now, app=None):
-    """Use remaining quota or a provider-confirmed operating budget for unmetered plans."""
+    """Use remaining quota or a documented operating budget when no fixed quota is reported."""
     problems = []
     packs = {p['sha256']: p['bytes'] for p in index['packs']}
     full = sum(packs.values())
@@ -121,26 +123,31 @@ def capacity(index, evidence, now, app=None):
                       'firstDownloadBytes': first_download, 'monthlyTransferEstimate': transfer}
 
 
-class SameOrigin(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        raise ValueError('HostPapa range request redirected')
-
-
-def probe(pack):
+def probe(pack, connection):
     """Check the first and final pieces of each staged archive on the real origin."""
-    fetch = build_opener(SameOrigin)
+    path = urlsplit(HOST).path + pack['sha256'] + '.pmtiles'
     for i in sorted({0, len(pack['chunks'])-1}):
         start = i * pack['chunkBytes']
         end = min(pack['bytes'], start + pack['chunkBytes'])-1
-        request = Request(HOST + pack['sha256'] + '.pmtiles',
-                          headers={'Range': f'bytes={start}-{end}', 'Accept-Encoding': 'identity'})
-        with fetch.open(request, timeout=90) as reply:
-            maps.require(reply.status == 206 and
-                         reply.headers.get('Content-Range') == f"bytes {start}-{end}/{pack['bytes']}" and
-                         reply.headers.get('Content-Encoding','identity') == 'identity', 'Invalid range response')
-            content = reply.read(end-start+2)
-            maps.require(len(content) == end-start+1 and sha256(content).hexdigest() == pack['chunks'][i],
-                         'A range did not match the staged map')
+        headers = {'Range': f'bytes={start}-{end}', 'Accept-Encoding': 'identity'}
+        # A keep-alive connection can expire between ranges. Retry a broken
+        # transport, never a redirect, server refusal or mismatched digest.
+        for attempt in range(3):
+            try:
+                connection.request('GET', path, headers=headers)
+                with connection.getresponse() as reply:
+                    maps.require(reply.status == 206 and
+                                 reply.headers.get('Content-Range') == f"bytes {start}-{end}/{pack['bytes']}" and
+                                 reply.headers.get('Content-Encoding','identity') == 'identity', 'Invalid range response')
+                    content = reply.read(end-start+2)
+                    maps.require(len(content) == end-start+1 and sha256(content).hexdigest() == pack['chunks'][i],
+                                 'A range did not match the staged map')
+                break
+            except (OSError, HTTPException):
+                connection.close()
+                if attempt == 2:
+                    raise
+                time.sleep(attempt+1)
 
 
 def covered(target, boxes):
@@ -185,11 +192,6 @@ def archive_checks(folder, index, live):
             valid &= not f.read(1) and body.hexdigest() == digest
         if not valid:
             issues.append('Corrupt archive or catalogue for ' + digest[:12])
-        elif live:
-            try:
-                probe(pack)
-            except (OSError, ValueError):
-                issues.append('HostPapa range verification failed for ' + digest[:12])
     if not live:
         issues.append('Test HostPapa byte ranges after staging the files using --probe')
     if not index['regions']:
@@ -213,6 +215,19 @@ def archive_checks(folder, index, live):
         gaps = [r['id'] for r in regions.plan() if not covered(r['bounds'], boxes)]
         if gaps:
             issues.append(f'Missing full download coverage in {len(gaps)} areas including {gaps[0]}')
+    if live and not issues:
+        connection = HTTPSConnection(urlsplit(HOST).hostname, timeout=90)
+        try:
+            for index_number, pack in enumerate(index['packs'], 1):
+                try:
+                    probe(pack, connection)
+                except (OSError, HTTPException, ValueError) as error:
+                    issues.append('HostPapa range verification failed for ' + pack['sha256'][:12] + ' · ' + str(error))
+                    break
+                if index_number % 50 == 0:
+                    print('Verified ranges for', index_number, 'archives', file=sys.stderr, flush=True)
+        finally:
+            connection.close()
     return issues
 
 

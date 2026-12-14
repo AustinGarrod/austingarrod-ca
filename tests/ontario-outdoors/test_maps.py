@@ -4,6 +4,7 @@ import io
 from math import floor
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 from pathlib import Path
 from fixture_tiles import archive, fixture, maps
 import readiness
@@ -11,6 +12,33 @@ import regions
 
 
 class Maps(unittest.TestCase):
+    def test_remote_ranges_use_only_the_verified_origin_and_bytes(self):
+        pack = {'sha256': 'a' * 64, 'chunkBytes': 3, 'bytes': 7,
+                'chunks': [hashlib.sha256(part).hexdigest() for part in [b'abc', b'def', b'g']]}
+
+        def reply(content, span, status=206):
+            response = MagicMock()
+            response.__enter__.return_value = response
+            response.status = status
+            response.headers = {'Content-Range': 'bytes ' + span + '/7'}
+            response.read.return_value = content
+            return response
+
+        client = MagicMock()
+        client.getresponse.side_effect = [ConnectionResetError(), reply(b'abc', '0-2'), reply(b'g', '6-6')]
+        with patch.object(readiness.time, 'sleep'):
+            readiness.probe(pack, client)
+        client.close.assert_called_once()
+        self.assertEqual([c.kwargs['headers']['Range'] for c in client.request.call_args_list],
+                         ['bytes=0-2', 'bytes=0-2', 'bytes=6-6'])
+        self.assertEqual(client.request.call_args.args, ('GET', '/ontario-map-files/'+'a'*64+'.pmtiles'))
+        for bad in [reply(b'abc','0-2',302), reply(b'abc','0-2',200), reply(b'abc','1-3'), reply(b'xyz','0-2')]:
+            client = MagicMock()
+            client.getresponse.return_value = bad
+            with self.assertRaises(ValueError):
+                readiness.probe(pack, client)
+            client.request.assert_called_once()
+
     def test_grid_includes_small_islands_borders_and_interior(self):
         corners = [(120.1,180.1),(124.8,180.1),(124.8,184.8),(120.1,184.8),(120.1,180.1)]
         cells = regions.occupied([regions.invert(*p) for p in corners])

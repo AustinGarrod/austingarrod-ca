@@ -195,7 +195,9 @@ def provision(number):
 def update(folder=DATA):
     authorities = {x['id']: x for x in json.loads((folder/'authorities.json').read_text(encoding='utf8'))}
     sources = {x['id']: x for x in json.loads((folder/'sources.json').read_text(encoding='utf8'))}
-    sources_to_rebuild = {'protected-areas-act', 'park-seasons', 'park-superior-2026'} | ACCESS_SOURCES
+    prohibitions = ('park-gibson-river', 'park-hardy-lake', 'park-short-hills')
+    sources_to_rebuild = ({'protected-areas-act', 'park-seasons', 'park-superior-2026'}
+                          | {key+'-alerts' for key in prohibitions} | ACCESS_SOURCES)
     for entry in authorities.values():
         entry['rules'] = [x for x in entry['rules'] if x['source'] not in sources_to_rebuild]
     authorities['local-high-park']['kind'] = 'municipal-park'
@@ -223,6 +225,15 @@ def update(folder=DATA):
         item = authorities[key]
         item['rules'].append(dict(id=key+'-'+code, activity='hunting', effect=effect,
                                   applies=applies, text=text, source=owner, **fields))
+
+    for key in prohibitions:
+        item = authorities[key]
+        slug = key.removeprefix('park-').replace('-', '')
+        source(key+'-alerts', item['name']+' · Prohibited activities',
+               'https://www.ontarioparks.ca/park/'+slug+'/alerts', key)
+        rule(key, 'hunting-notice', key+'-alerts', 'Park notice · Prohibited activities',
+             'Ontario Parks lists hunting as prohibited in this park.', 'closed')
+        item['research'].update(coverage='partial', date='2026-12-14')
 
     for number, key in AREAS.items():
         section, detail = provision(number)

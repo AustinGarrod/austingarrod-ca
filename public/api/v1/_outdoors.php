@@ -129,6 +129,7 @@ function outdoors_status(PDO $db, string $root): array
         foreach ($db->query('SELECT id, checked, approved, pending, observed FROM sources') as $row) {
             $checks[$row['id']] = [
                 'checkedAt' => $row['checked'], 'pending' => (bool)$row['pending'],
+                'previouslyReviewed' => $row['approved'] !== null,
                 'approved' => $row['approved'] !== null && $row['approved'] === $row['observed'],
             ];
         }
@@ -264,6 +265,33 @@ function outdoors_local_update(mixed $items, string $id, string $source, array $
     return $kept;
 }
 
+/** Rule sources and guide dependencies that must be checked before publication. */
+function outdoors_required(string $root, array $bundle): array
+{
+    $required = [];
+    foreach (outdoors_data($root, 'sources') as $source) {
+        if (!str_starts_with($source['scope'], 'local:')) $required[$source['id']] = true;
+    }
+    foreach (outdoors_data($root, 'authorities') as $area) {
+        foreach ($bundle['local'][$area['id']] ?? $area['rules'] as $rule) $required[$rule['source']] = true;
+        if ($area['complete'] && !empty($area['research']['source'])) $required[$area['research']['source']] = true;
+    }
+    return $required;
+}
+
+/** Known conflicts follow individual entries. An order can change for an
+ * unrelated species while these entries are still awaiting clarification. */
+function outdoors_holds(string $root, array $bundle): array
+{
+    $holds = [];
+    foreach (outdoors_data($root, 'fishing')['rules'] as $r) {
+        if (!empty($r['review']) && empty($bundle['changes'][$r['id']]['resolved'])) {
+            $holds['order-'.$r['zone']][] = $r['id'];
+        }
+    }
+    return $holds;
+}
+
 /** Reject stale browser comparisons, even when the same source changed twice during review. */
 function outdoors_decision(PDO $db, string $root, stdClass $body, string $operator, bool $rollback): array
 {
@@ -291,7 +319,7 @@ function outdoors_decision(PDO $db, string $root, stdClass $body, string $operat
             $approved = $last['old_hash'];
             outdoors_query($db, 'UPDATE reviews SET reverted=? WHERE id=?', [time(), $last['id']]);
         } else {
-            if (!$row['pending'] || $row['problem'] || !$row['checked'] || $row['checked'] > time() || time() - $row['checked'] >= 172800) {
+            if ($row['problem'] || !$row['checked'] || $row['checked'] > time() || time() - $row['checked'] >= 172800) {
                 accounts_fail(409, 'stale_review', 'A fresh, successful check is needed before approval.');
             }
             $bundle = json_decode(outdoors_bundle($db, $meta['release']), true, 32, JSON_THROW_ON_ERROR);
@@ -302,20 +330,28 @@ function outdoors_decision(PDO $db, string $root, stdClass $body, string $operat
                 || count(get_object_vars($edits)) > 100 || ($body->verified ?? null) !== true) {
                 outdoors_reject('Verify the source and all affected entries before approval.');
             }
+            $isOrder = str_starts_with($row['id'], 'order-');
+            $holds = $isOrder ? (outdoors_holds($root, $bundle)[$row['id']] ?? []) : [];
+            if (!$row['pending'] && (!$holds || !get_object_vars($edits) || $old !== $approved)) {
+                accounts_fail(409, 'stale_review', 'There is no pending change for this source.');
+            }
             foreach ($edits as $id => $patch) {
                 if (!isset($rules[$id])) outdoors_reject('This rule is outside the affected scope.');
+                if (!$row['pending'] && (!in_array($id, $holds, true) || ($patch->resolved ?? null) !== true)) {
+                    outdoors_reject('Only a verified resolution can change an already reviewed order.');
+                }
                 if (is_object($patch) && property_exists($patch, 'resolved') && $row['id'] !== 'order-'.$rules[$id]['zone']) {
                     outdoors_reject('Resolve this entry when reviewing its zone variation order.');
                 }
                 $change = outdoors_rule_update($patch, $rules[$id], $root);
                 $bundle['changes'][$id] = array_replace($bundle['changes'][$id] ?? [], $change);
             }
-            if (str_starts_with($row['id'], 'order-')) {
-                foreach ($rules as $id => $r) {
-                    if (!empty($r['review']) && empty($bundle['changes'][$id]['resolved'])) {
-                        outdoors_reject('Check the source discrepancy and stage a verified resolution for '.$id.'.');
-                    }
+            if ($isOrder) {
+                $stillHeld = array_values(array_filter($holds, fn($id) => empty($bundle['changes'][$id]['resolved'])));
+                if (($body->keepPaused ?? []) !== $stillHeld) {
+                    outdoors_reject('Confirm which flagged entries must remain paused or stage a verified resolution.');
                 }
+                if ($stillHeld) $note .= ' · Kept paused · '.implode(', ', $stillHeld);
             }
             foreach ($local as $id => $items) {
                 if (!isset($areas[$id])) outdoors_reject('This site is outside the affected scope.');
@@ -360,13 +396,18 @@ function outdoors_admin(string $root, stdClass $body, string $operator): array
     return outdoors_transaction($db, function () use ($db, $root, $body, $action) {
         $meta = outdoors_meta($db, $root);
         if ($action === 'outdoors-queue') {
+            $bundle = json_decode(outdoors_bundle($db, $meta['release']), true, 32, JSON_THROW_ON_ERROR);
+            $holds = outdoors_holds($root, $bundle);
+            $required = outdoors_required($root, $bundle);
             $rows = $db->query('SELECT id, checked, attempted, pending, approved IS NOT NULL AS hasPrior,
-                observed IS NOT NULL AS fetched, problem FROM sources
-                ORDER BY (pending AND approved IS NOT NULL) DESC, pending DESC, priority, id')->fetchAll();
+                EXISTS(SELECT 1 FROM alerts WHERE source=sources.id) AS hasComparison,
+                observed IS NOT NULL AS fetched, problem, priority FROM sources
+                ORDER BY (pending AND approved IS NOT NULL) DESC, (problem IS NOT NULL) DESC, priority, pending DESC, id')->fetchAll();
             $sources = array_column(outdoors_data($root, 'sources'), null, 'id');
             $last = outdoors_query($db, 'SELECT id,source FROM reviews WHERE edition=? AND action=? AND reverted IS NULL
                 ORDER BY id DESC LIMIT 1', [$meta['edition'], 'approve'])->fetch();
-            return ['items' => array_map(fn($r) => $r + $sources[$r['id']], $rows), 'last' => $last ?: null];
+            return ['items' => array_map(fn($r) => $r + $sources[$r['id']] +
+                ['required'=>isset($required[$r['id']]), 'held'=>count($holds[$r['id']] ?? [])], $rows), 'last' => $last ?: null];
         }
         $row = outdoors_source($db, $root, $body->id ?? null);
         $previous = outdoors_query($db, 'SELECT previous FROM alerts WHERE source=?', [$row['id']])->fetchColumn() ?: null;

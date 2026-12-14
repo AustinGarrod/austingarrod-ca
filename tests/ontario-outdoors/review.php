@@ -64,6 +64,48 @@ try {
     [, $text] = outdoors_clean($html,'text/html; charset=UTF-8');
     insist(!str_contains($text, 'alert') && str_contains($text,'order.pdf'), 'Comparison includes unsafe HTML or omits links');
     insist($text === outdoors_clean('<nav>Date</nav>'.$html,'text/html')[1], 'Navigation should be ignored');
+    $session = static fn(string $code) => outdoors_clean(str_replace('Order</a>',
+        'Order</a><a href="#collapse_'.$code.'-1111-2222-3333-123456789abc_2">Zones</a>'
+        .'<a href="/cdn-cgi/l/email-protection#'.$code.'">Email</a>', $html),'text/html')[1];
+    insist($session('12345678')===$session('fedcba98'),'Dynamic page identifiers create false alerts');
+    insist($text!==outdoors_clean(str_replace('order.pdf','replacement.pdf',$html),'text/html')[1],
+        'Document changes must still be detected');
+    try {
+        outdoors_clean('<h1>Pardon Our Interruption</h1>'.str_repeat('Blocked ',20),'text/html');
+        throw new LogicException('Challenge accepted');
+    } catch (RuntimeException $e) {
+        insist($e->getMessage()==='unavailable_content','Unexpected challenge result');
+    }
+    $article = '<main>Visitor information</main><article><h2>Rice Lake</h2>'.str_repeat('Site description. ',9).'No fishing.</article>';
+    insist(str_contains(outdoors_clean($article,'text/html')[1], 'No fishing.'), 'Authority article outside main was lost');
+    [$address,$mode,$law] = outdoors_publication('https://www.ontario.ca/laws/regulation/980670');
+    insist($mode === 'ontario' && str_ends_with($address,'/doc-search/regulation/980670'), 'Use the published law text');
+    $entry = ['state'=>'current','alias'=>$law,'title'=>'Test regulation','dateFrom'=>'2026-01-01',
+        'content'=>'<p>'.str_repeat('A test section. ',100).'</p>'];
+    insist(str_contains(outdoors_publication_text($mode,$law,json_encode($entry),'application/json')[1],
+        'A test section.'), 'e-Laws did not return comparison text');
+    $entry['state']='revoked';
+    try {
+        outdoors_publication_text($mode,$law,json_encode($entry),'application/json');
+        throw new LogicException('Revoked law accepted');
+    } catch (RuntimeException $e) {
+        insist($e->getMessage()==='check_consolidation','Unexpected consolidation error');
+    }
+    $xml='<Regulation xmlns:lims="urn:test" lims:lastAmendedDate="2026-06-12"><Text>Test area</Text></Regulation>';
+    insist(str_contains(outdoors_publication_text('canada','test',$xml,'text/plain')[1],'Test area'),'Missing regulatory XML');
+    insist(outdoors_publication('https://example.com/laws/regulation/980670')[1]==='page','Unexpected authority');
+    [, $mode, $law] = outdoors_publication('https://www.ontarioparks.ca/park/GibsonRiver/alerts');
+    $sample = "Alerts\nAlerts and Advisories as of : December 14, 2026\nProhibited Activities\nNo hunting\nTrail closed December 16, 2026.";
+    $clean = fn($s) => outdoors_publication_text($mode, $law, $s, 'text/plain')[1];
+    insist($clean($sample)===$clean(str_replace('14,','15,',$sample)), 'Park clock caused a false change');
+    insist($clean($sample)!==$clean(str_replace('16,','17,',$sample)), 'Park closure date was ignored');
+    insist($clean($sample)!==$clean(str_replace('No hunting','Check local rules',$sample)), 'Park restrictions were ignored');
+    try {
+        outdoors_publication_text('canada','test','<!DOCTYPE Regulation>'.$xml,'text/plain');
+        throw new LogicException('Document type accepted');
+    } catch (RuntimeException $e) {
+        insist($e->getMessage()==='check_consolidation','Unexpected XML error');
+    }
     $now = time();
     $id = 'fmz-17';
     $first = observe($id,'first', $now-100);
@@ -130,6 +172,9 @@ try {
     $queue = action((object)['action'=>'outdoors-queue']);
     insist(count($queue['items'])===$count && $queue['last']['id']===$approved['review'], 'Queue incomplete');
     $report = outdoors_report($db, $root, $now);
+    $required = array_column($queue['items'], 'required', 'id');
+    insist(count(array_filter($required))===$report['required'] && $required['order-18']
+        && !$required['directory-on-chatham-kent-municipality-of'], 'Queue must separate directory leads from rule sources');
     insist($report['total']===$count && $report['unready']>0 && $report['contactsToCheck']>0,
         'Report must distinguish contacts and sources behind published rules');
     $hold = 'fish-2026-1-507';
@@ -139,6 +184,16 @@ try {
     insist(isset($rules[$hold]['review']) && !isset($rules['fish-2026-1-523']), 'Check the order scope');
     rejected(fn()=>action(review('order-18')),422);
     rejected(fn()=>action(review('order-18',[$hold=>(object)['resolved'=>true]])),422);
+    $defer = review('order-18');
+    $defer->keepPaused = ['fish-2026-1-523'];
+    rejected(fn()=>action($defer),422);
+    $defer->keepPaused = [$hold];
+    $kept = action($defer);
+    $heldBundle = json_decode(outdoors_bundle($db,$kept['release']),true);
+    insist(empty($heldBundle['changes'][$hold]['resolved']) && status('order-18')['approved'], 'Deferred entry released');
+    $queue = action((object)['action'=>'outdoors-queue']);
+    insist(array_column($queue['items'],'held','id')['order-18']===1,'Unresolved entry missing in queue');
+    rejected(fn()=>action(review('order-18')),409);
     $change = (object)array_intersect_key($rules[$hold], array_flip(['season','windows','mode','limits','requirements']));
     $change->resolved = true;
     rejected(fn()=>action(review('fmz-18',[$hold=>$change])),422);

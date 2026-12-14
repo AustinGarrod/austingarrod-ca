@@ -155,7 +155,13 @@ export function authorityCard(a: Authority, q: Query, book: Rulebook) {
     const source = book.sources.get(id);
     const check = book.data.bulletin?.checks[id];
     if (!recent(check, Date.now()))
-      section.append(fine(check?.pending ? "Source changed · review pending" : "Check current rules"));
+      section.append(
+        fine(
+          check?.pending && check.previouslyReviewed !== false
+            ? "Source changed · review pending"
+            : "Check current rules",
+        ),
+      );
     for (const r of rows) {
       section.append(element("p", "", element("strong", "", r.applies + ". "), r.text));
       if (r.from || r.through)

@@ -213,13 +213,13 @@
       "capabilities": [
         "Explore fishing zones and wildlife management units",
         "Check published dates, limits and local exceptions with official sources",
-        "Keep a field guide on your device for offline use",
+        "Download the field guide and detailed maps with optional terrain contours",
         "Sign in to sync favourite waters, zones, species and filters"
       ],
       "stack": ["Astro", "TypeScript", "MapLibre", "PHP"],
-      "status": "Preview",
+      "status": "Available",
       "icon": "trees",
-      "lastModified": "2026-12-13"
+      "lastModified": "2026-12-14"
     },
     {
       "slug": "idle-slayer-companion",

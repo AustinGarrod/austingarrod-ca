@@ -43,11 +43,26 @@ function outdoors_clean(string $body, string $type): array
     if (str_starts_with($body, "PK\x03\x04") && str_contains($body, 'xl/workbook.xml')) return ['xlsx', $body];
     if (!preg_match('~^(?:text/html|application/xhtml\+xml|text/plain)(?:;|$)~i', $type)
         || !mb_check_encoding($body, 'UTF-8')) throw new RuntimeException('invalid_content');
-    if (preg_match('~<title[^>]*>[^<]*(?:access denied|just a moment|not found|forbidden|page introuvable|captcha|sign in)~i', $body))
+    if (preg_match('~<title[^>]*>[^<]*(?:access denied|just a moment|not found|forbidden|page introuvable|captcha|sign in|pardon our interruption|human verification)~i', $body))
         throw new RuntimeException('unavailable_content');
     if (!str_starts_with($type, 'text/plain')) {
-        if (preg_match('~<main\b[^>]*>(.*?)</main>~is', $body, $match)) $body = $match[1];
+        if (preg_match('~<main\b[^>]*>(.*?)</main>~is', $body, $match)) {
+            // On some authority sites the main landmark holds just the heading.
+            // Preserve the actual rules when the article is a sibling of main.
+            if (strlen(trim(strip_tags($match[1]))) < 80 && preg_match_all('~<article\b[^>]*>(.*?)</article>~is', $body, $articles)) {
+                $body = implode("\n", $articles[1]);
+            } else {
+                $body = $match[1];
+            }
+        }
         $body = preg_replace('~<(script|style|noscript|nav|footer|svg)\b[^>]*>.*?</\1>~is', ' ', $body);
+        // Govstack accordions allocate new UUIDs on every request. The
+        // adjacent label and panel number still identify the same section.
+        $body = preg_replace('~#(collapse|accordion)_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}_(\d+)~i',
+            '#$1_$2', $body);
+        // The encoded mail link changes on every load. Keep all surrounding
+        // text and the visible contact, plus every document link.
+        $body = preg_replace('~/cdn-cgi/l/email-protection#[0-9a-f]+~i', '/cdn-cgi/l/email-protection', $body);
         // A new PDF, order or notice link is a change even when the visible link text is unchanged.
         $body = preg_replace_callback('~<a\b[^>]*\bhref=["\']([^"\']+)["\'][^>]*>~i',
             static fn($a) => ' ['.htmlspecialchars($a[1], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'] ', $body);
@@ -56,14 +71,83 @@ function outdoors_clean(string $body, string $type): array
     }
     $body = preg_replace('/[^\S\n]+/u', ' ', $body);
     $body = trim(preg_replace('/ *\n(?: *\n)* */', "\n", $body));
+    if (preg_match('~^(?:Pardon Our Interruption|Verify (?:that )?you are human|Checking your browser|Access denied|\{"css":)~i', $body)
+        || preg_match('~website is temporarily down for (?:required |scheduled )?maintenance~i', substr($body,0,700))) {
+        throw new RuntimeException('unavailable_content');
+    }
     if (strlen($body) < 80 || strlen($body) > 4 * 1024 * 1024) throw new RuntimeException('invalid_length');
     return ['text', $body];
+}
+
+/** Use the first-party consolidations, not the empty client-rendered law pages.
+ * Keep the reader's links to the public HTML edition. No authority may redirect
+ * the monitor to a different host or choose the adapter for a different law.
+ */
+function outdoors_publication(string $url): array
+{
+    if (preg_match('~^https://www\.ontarioparks\.ca/park/[A-Za-z0-9-]+/alerts$~D', $url)) {
+        return [$url, 'park-alerts', ''];
+    }
+    if (preg_match('~^https://www\.ontario\.ca/laws/((?:regulation|statute)/[a-z0-9]{5,8})$~D', $url, $match)) {
+        return ['https://www.ontario.ca/laws/api/v2/legislation/en/doc-search/'.$match[1], 'ontario', $match[1]];
+    }
+    $regulation = match ($url) {
+        'https://laws-lois.justice.gc.ca/eng/regulations/sor-2007-237/index.html' => 'SOR-2007-237',
+        'https://laws-lois.justice.gc.ca/eng/regulations/SOR-2022-105/' => 'SOR-2022-105',
+        'https://laws-lois.justice.gc.ca/eng/regulations/C.R.C.%2C_c._1036/section-3.html' => 'C.R.C.,_c._1036',
+        default => null,
+    };
+    if ($regulation) {
+        return ['https://raw.githubusercontent.com/justicecanada/laws-lois-xml/main/eng/regulations/'.$regulation.'.xml',
+            'canada', $regulation];
+    }
+    return [$url,'page',''];
+}
+
+function outdoors_publication_text(string $mode, string $law, string $bytes, string $type): array
+{
+    if ($mode === 'page') return outdoors_clean($bytes, $type);
+    if ($mode === 'park-alerts') {
+        [$format, $content] = outdoors_clean($bytes, $type);
+        if ($format !== 'text') throw new RuntimeException('unexpected_document');
+        // The header reflects the day of the request. Keep dates in every actual advisory.
+        return [$format, preg_replace('~^Alerts and Advisories as of *: *[A-Za-z]+ \d{1,2}, \d{4}$~m',
+            'Alerts and Advisories', $content, 1)];
+    }
+    if ($mode === 'ontario') {
+        $entry = json_decode($bytes, true, 48);
+        if (!is_array($entry) || ($entry['alias'] ?? '') !== $law || ($entry['state'] ?? '') !== 'current'
+            || !is_string($entry['title'] ?? null) || !is_string($entry['dateFrom'] ?? null)
+            || !is_string($entry['content'] ?? null) || strlen($entry['content']) < 1000) {
+            throw new RuntimeException('check_consolidation');
+        }
+        [, $content] = outdoors_clean($entry['content'], 'text/html');
+        return ['text', 'Ontario e-Laws · '.$law.' · '.$entry['title']."\nEffective ".substr($entry['dateFrom'],0,10)."\n".$content];
+    }
+    if ($mode !== 'canada' || str_contains($bytes, '<!') || !str_contains($bytes, '</Regulation>')) {
+        throw new RuntimeException('check_consolidation');
+    }
+    $document = new DOMDocument();
+    if (!@$document->loadXML($bytes, LIBXML_NONET) || $document->documentElement->tagName !== 'Regulation') {
+        throw new RuntimeException('check_consolidation');
+    }
+    $changed = $document->documentElement->getAttribute('lims:lastAmendedDate');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $changed)) throw new RuntimeException('check_consolidation');
+    // Preserve both the visible legislative text and a digest covering table
+    // attributes, dates and other non-text changes to the official XML.
+    $lines = [];
+    foreach ((new DOMXPath($document))->query('//text()') as $node) {
+        $part = trim($node->nodeValue);
+        if ($part !== '') $lines[] = $part;
+    }
+    return outdoors_clean('Justice Canada · '.$law." · amended ".$changed."\nXML SHA-256 ".hash('sha256',$bytes)
+        ."\n".implode("\n",$lines),'text/plain');
 }
 
 /** Fetch only enrolled HTTPS sources. Resolve and pin a public address for every connection. */
 function outdoors_fetch(array $row): array
 {
-    $url = $row['url'];
+    [$url,$mode,$law] = outdoors_publication($row['url']);
     $origin = strtolower((string)parse_url($url, PHP_URL_HOST));
     $common = preg_replace('/^www\./', '', $origin);
     $deadline = microtime(true) + 25;
@@ -77,7 +161,10 @@ function outdoors_fetch(array $row): array
             throw new RuntimeException('dns_unavailable');
         }
         $curl = curl_init($url);
-        $headers = ['Accept: text/html, application/pdf, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+        if (PHP_OS_FAMILY === 'Windows' && defined('CURLSSLOPT_NATIVE_CA')) {
+            curl_setopt($curl, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+        }
+        $headers = ['Accept: text/html, application/pdf, application/json, application/xml, text/plain, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
         foreach (['etag' => 'If-None-Match','modified' => 'If-Modified-Since'] as $key => $header) {
             if ($row[$key] && !preg_match('/[\r\n]/', $row[$key])) $headers[] = $header.': '.$row[$key];
         }
@@ -114,7 +201,7 @@ function outdoors_fetch(array $row): array
             continue;
         }
         if ($status !== 200) throw new RuntimeException('http_'.$status);
-        [$format, $content] = outdoors_clean($bytes, $received['content-type'] ?? '');
+        [$format, $content] = outdoors_publication_text($mode, $law, $bytes, $received['content-type'] ?? '');
         foreach ([$row['url'], $url] as $address) {
             if ((preg_match('/\.pdf(?:\?|$)/i', $address) && $format !== 'pdf')
                 || (preg_match('/\.xlsx?(?:\?|$)/i', $address) && $format !== 'xlsx')) throw new RuntimeException('unexpected_document');
@@ -213,17 +300,8 @@ function outdoors_report(PDO $db, string $root, int $now): array
 {
     return outdoors_transaction($db, function () use ($db, $root, $now) {
         $meta = outdoors_meta($db, $root);
-        $sources = outdoors_data($root, 'sources');
-        $mustCheck = [];
-        foreach ($sources as $source) {
-            if (!str_starts_with($source['scope'], 'local:')) $mustCheck[$source['id']] = true;
-        }
         $release = json_decode(outdoors_bundle($db, $meta['release']), true, 32, JSON_THROW_ON_ERROR);
-        foreach (outdoors_data($root, 'authorities') as $area) {
-            $rules = $release['local'][$area['id']] ?? $area['rules'];
-            foreach ($rules as $rule) $mustCheck[$rule['source']] = true;
-            if ($area['complete'] && !empty($area['research']['source'])) $mustCheck[$area['research']['source']] = true;
-        }
+        $mustCheck = outdoors_required($root, $release);
         $report = ['at'=>$now, 'total'=>0,'paused'=>0,'failed'=>0,'unreviewed'=>0,'stale'=>0,'overdue'=>0,
             'attemptedToday'=>0,'required'=>count($mustCheck),'unready'=>0,'contactsToCheck'=>0,'lastCheck'=>null,
             'urls'=>(int)$db->query('SELECT COUNT(DISTINCT url) FROM sources')->fetchColumn(),

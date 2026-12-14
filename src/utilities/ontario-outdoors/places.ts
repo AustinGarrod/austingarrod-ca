@@ -230,8 +230,8 @@ export class Places {
       if (!authority || !label) continue;
       const area = book.authorities.get(authority);
       if (!area) continue;
-      if (layerKind === "ca-site" || layerKind === "federal-site") {
-        if (normal(name) !== normal(area.name))
+      if (layerKind === "ca-site" || layerKind === "federal-site" || layerKind === "municipal-park") {
+        if (normal(name) !== normal(area.name) && name !== "Unnamed municipal park")
           add(
             {
               key: layerKind + ":" + key,

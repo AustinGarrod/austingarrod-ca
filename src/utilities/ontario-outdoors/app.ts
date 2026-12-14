@@ -231,7 +231,7 @@ export function startOutdoors(file?: {
       element(
         "p",
         "",
-        "This preview is a planning aid. Legal descriptions and current official notices take precedence.",
+        "Use this guide for planning. Legal descriptions and current official notices take precedence.",
       ),
       fine(
         book.units.fishing.length +

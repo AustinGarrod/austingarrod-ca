@@ -115,6 +115,7 @@ export interface Source {
 }
 export interface Check {
   checkedAt: number | null;
+  previouslyReviewed?: boolean;
   pending: boolean;
   approved: boolean;
 }

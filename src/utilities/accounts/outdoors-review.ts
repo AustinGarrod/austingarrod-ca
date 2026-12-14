@@ -9,6 +9,9 @@ interface Entry extends Source {
   pending: number;
   fetched: number;
   hasPrior: number;
+  hasComparison: number;
+  required: boolean;
+  held: number;
   problem: string | null;
 }
 interface Queue {
@@ -71,10 +74,16 @@ const statusOf = (entry: Entry) =>
       : entry.pending
         ? entry.hasPrior
           ? "Changed"
-          : "First review"
+          : entry.hasComparison
+            ? "Changed since first check"
+            : entry.required
+              ? "First review"
+              : "Directory lead"
         : overdue(entry)
           ? "Overdue"
-          : "Approved";
+          : entry.held
+            ? entry.held + (entry.held === 1 ? " entry paused" : " entries paused")
+            : "Approved";
 
 function textPanel(node: HTMLElement, text: string, other?: string | null) {
   const content = el("pre");
@@ -117,7 +126,8 @@ function amendments(form: HTMLElement, info: Comparison, staged: Record<string, 
     form.append(
       el(
         "p",
-        "Resolve and stage each flagged entry before approving this order. " + holds.map((r) => r.id).join(", "),
+        "Keep disputed entries paused until the authority confirms them. Stage any verified resolutions here. " +
+          holds.map((r) => r.id).join(", "),
       ),
     );
   query.type = "search";
@@ -350,12 +360,21 @@ export function attachOutdoorReview(
   }
   function render() {
     if (!queue) return;
+    const directoryChanges = queue.items.filter((r) => !r.required && !r.hasPrior && r.hasComparison).length;
+    const directoryOption = filter.querySelector('option[value="contact-changes"]');
+    if (directoryOption) directoryOption.textContent = "Changed directory leads (" + directoryChanges + ")";
     const term = query.value.toLowerCase().trim();
     const shown = queue.items.filter((r) => {
       if (term && ![r.title, r.id, r.scope].join(" ").toLowerCase().includes(term)) return false;
       switch (filter.value) {
         case "attention":
-          return !!(r.pending || r.problem || overdue(r));
+          return !!((r.required || r.hasPrior) && (r.pending || r.held || r.problem || overdue(r)));
+        case "contacts":
+          return !r.required && !r.hasPrior;
+        case "contact-changes":
+          return !r.required && !r.hasPrior && !!r.hasComparison;
+        case "held":
+          return !!r.held;
         case "changed":
           return !!(r.pending && r.hasPrior);
         case "initial":
@@ -385,6 +404,9 @@ export function attachOutdoorReview(
     status.textContent = shown.length
       ? start + 1 + "–" + (start + rows.length) + " of " + shown.length + " sources"
       : "No matching sources.";
+    if (filter.value === "attention" && !term && directoryChanges) {
+      status.textContent += " · " + directoryChanges + " changed directory leads in a separate list";
+    }
   }
   async function load() {
     const id = identity();
@@ -477,15 +499,21 @@ export function attachOutdoorReview(
         summary = el("pre");
       const changes: Record<string, Amendment> = {},
         local: Record<string, Correction[]> = {};
+      const holds = source.startsWith("order-") ? value.rules.filter((r) => r.review && !r.resolved) : [];
+      const keepPaused = () => holds.filter((r) => !changes[r.id]?.resolved).map((r) => r.id);
       const update = () => {
-        summary.textContent = JSON.stringify({ changes, local }, null, 2);
+        summary.textContent = JSON.stringify(
+          { changes, local, ...(holds.length ? { keepPaused: keepPaused() } : {}) },
+          null,
+          2,
+        );
       };
       form.onsubmit = (e) => e.preventDefault();
       verified.type = "checkbox";
       reason.maxLength = 500;
-      const allow = row.pending && !row.problem && !overdue(row) && row.observed;
+      const allow = (row.pending || holds.length) && !row.problem && !overdue(row) && row.observed;
       if (allow) {
-        amendments(form, value, changes, update);
+        amendments(form, row.pending ? value : { ...value, rules: holds }, changes, update);
         localChanges(form, value, local, update);
         update();
         form.append(
@@ -493,7 +521,9 @@ export function attachOutdoorReview(
           summary,
           el(
             "p",
-            "Only staged edits will publish. Leave both sets empty if the source has no effect on the guide.",
+            holds.length
+              ? "Entries listed under keepPaused will continue to show Check current rules. You can finish them later under Paused entries."
+              : "Only staged edits will publish. Leave both sets empty if the source has no effect on the guide.",
           ),
         );
       }
@@ -503,6 +533,10 @@ export function attachOutdoorReview(
         if (!id || !current()) return;
         if (!reason.value.trim() || !verified.checked) {
           notice.textContent = "Add a note and confirm your review.";
+          return;
+        }
+        if (!rollback && !row.pending && keepPaused().length === holds.length) {
+          notice.textContent = "Stage a verified resolution for at least one paused entry.";
           return;
         }
         actions.inert = true;
@@ -516,6 +550,7 @@ export function attachOutdoorReview(
             release: value.release,
             note: reason.value,
             verified: true,
+            keepPaused: keepPaused(),
             changes,
             local,
             review: last?.id,

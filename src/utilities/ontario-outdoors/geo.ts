@@ -22,7 +22,7 @@ export const layerNames: Record<Kind, string> = {
   municipality: "Local municipalities",
   upper: "Upper-tier municipalities",
   federal: "Federal protected areas",
-  "municipal-park": "Municipal parks",
+  "municipal-park": "Municipal park sites · partial",
   authority: "Conservation authority watersheds",
   preserve: "Crown game preserves",
   "ca-site": "Conservation authority lands · partial",

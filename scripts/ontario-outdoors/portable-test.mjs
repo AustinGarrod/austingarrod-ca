@@ -1,5 +1,6 @@
 /** Check the exact artifact without a web server, external resources, storage or account cookies. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, expect } from "@playwright/test";
@@ -7,6 +8,7 @@ import { chromium, expect } from "@playwright/test";
 const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
 const file = pathToFileURL(resolve(process.argv[2] ?? "output/ontario-outdoors/Ontario Outdoors.html")).href;
 const ledger = pathToFileURL(resolve(process.argv[3] ?? "output/ontario-outdoors/jurisdictions.html")).href;
+const total = JSON.parse(readFileSync("public/utilities/ontario-outdoors/data/authorities.json", "utf8")).length;
 try {
   for (const [width, height] of [
     [1420, 895],
@@ -71,16 +73,16 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2), false);
     await page.goto(ledger);
     const shown = page.locator("#shown");
-    await expect(shown).toHaveText("1178 of 1178 records");
+    await expect(shown).toHaveText(total + " of " + total + " records");
     await page.locator("#kind").selectOption({ label: "Local municipality" });
-    await expect(shown).toHaveText("414 of 1178 records");
+    await expect(shown).toHaveText("414 of " + total + " records");
     await page.locator("#kind").selectOption({ label: "Upper tier" });
-    await expect(shown).toHaveText("30 of 1178 records");
+    await expect(shown).toHaveText("30 of " + total + " records");
     await page.locator("#kind").selectOption({ label: "Provincial park" });
-    await expect(shown).toHaveText("344 of 1178 records");
+    await expect(shown).toHaveText("344 of " + total + " records");
     await page.locator("#state").selectOption({ label: "Local summary" });
     await page.locator("#query").fill("Old Ausable Channel");
-    await expect(shown).toHaveText("1 of 1178 records");
+    await expect(shown).toHaveText("1 of " + total + " records");
     const entry = page.locator("tbody tr:not([hidden])");
     await entry.locator("summary").click();
     await expect(entry).toContainText("Pinery Provincial Park");

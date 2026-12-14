@@ -575,6 +575,31 @@ try {
   const copy = await request(a, 'sync', 'recovery-read', undefined, { id: radiusCopies.data.snapshots[0].id });
   assert.deepEqual(copy.data.snapshot.state, validWrite.state);
 
+  // Exercise the production account handlers and store, including isolation
+  // between signed-in users and the prohibition on saving raw GPS positions.
+  const outdoorsRead = { app: 'ontario-outdoors', document: 'library', clientId };
+  const outdoorsState = {
+    version: 1, zones: ['fmz:20', 'wmu:69A1'], waters: ['17-6715-48930'],
+    species: ['fishing:walleye', 'hunting:moose'],
+    filters: {
+      activity: 'fishing', licence: 'conservation', residency: 'visitor', species: 'fishing:walleye',
+      onlyActive: true, contours: true, showWaters: true, showAccess: false, showParks: true,
+    },
+  };
+  const outdoorsWrite = {
+    ...outdoorsRead, schemaVersion: 1, baseRevision: 0, operationId: randomUUID(), mutationSequence: 1, state: outdoorsState,
+  };
+  assert.equal((await request(a, 'sync', 'read', undefined, outdoorsRead)).data.document, null);
+  const invalidGuide = await request(a, 'sync', 'write', {
+    ...outdoorsWrite, operationId: randomUUID(), state: { ...outdoorsState, position: [44, -78] },
+  });
+  assert.equal(invalidGuide.status, 422);
+  const outdoorsSaved = await request(a, 'sync', 'write', outdoorsWrite);
+  assert.equal(outdoorsSaved.status, 200, JSON.stringify(outdoorsSaved.data));
+  assert.match(outdoorsSaved.headers.get('cache-control'), /no-store/);
+  assert.deepEqual((await request(a, 'sync', 'read', undefined, outdoorsRead)).data.document.state, outdoorsState);
+  assert.equal((await request(b, 'sync', 'read', undefined, outdoorsRead)).data.document, null);
+
   {
     const allowlist = join(temporary, 'utility-admin.json');
     const auditPath = join(temporary, 'utility-admin-audit.jsonl');
@@ -597,6 +622,8 @@ try {
     assert.equal(overview.status, 200, JSON.stringify(overview.data));
     assert.equal(overview.data.apps['radius-map'].accounts, 1);
     assert.equal(overview.data.apps['radius-map'].recentlySynced, 1);
+    assert.equal(overview.data.apps['ontario-outdoors'].accounts, 1);
+    assert.equal(overview.data.apps['ontario-outdoors'].recentlySynced, 1);
     assert.deepEqual(overview.data.pricing, {
       tcgplayer: { status: 'empty', asOf: null }, cardmarket: { status: 'empty', asOf: null },
     });

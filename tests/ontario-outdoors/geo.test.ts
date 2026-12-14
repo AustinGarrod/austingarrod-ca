@@ -125,6 +125,7 @@ it("finds the overlapping zones, two municipal tiers, protected areas and a rive
   const lake = pin(-78.857241, 44.183435);
   expect(lake.zones).toEqual(["17"]);
   expect(lake.areas.map((a) => a.id).sort()).toEqual([
+    "ca-kawartha",
     "on-durham-regional-municipality-of",
     "on-scugog-township-of",
   ]);
@@ -135,7 +136,7 @@ it("finds the overlapping zones, two municipal tiers, protected areas and a rive
   expect(pin(-78.39, 45.7).areas.map((x) => x.id)).toContain("park-algonquin");
   expect(pin(-78.39, 45.7, "hunting").zones).toEqual(["51"]);
   expect(pin(-94.501166, 49.328565).zones).toEqual(["5"]);
-  for (const kind of ["municipality", "upper", "park", "reserve", "preserve"]) {
+  for (const kind of ["municipality", "upper", "park", "reserve", "preserve", "authority"]) {
     const listed = new Set(book.data.authorities.filter((a) => a.kind === kind).map((a) => a.id));
     expect(new Set(atlas.filter((f) => f.properties.kind === kind).map((f) => f.properties.authority))).toEqual(
       listed,

@@ -136,7 +136,7 @@ export class Rulebook {
 
   health(ids: string[], now: number) {
     const checks = ids.map((id) => this.data.bulletin?.checks[id]);
-    const pending = checks.some((c) => c?.pending);
+    const pending = checks.some((c) => c?.pending && c.previouslyReviewed !== false);
     const times = checks.map((c) => c?.checkedAt || 0);
     const checkedAt = times.length ? Math.min(...times) || null : null;
     return { checkedAt, pending, fresh: !!checks.length && checks.every((c) => recent(c, now)) };
@@ -177,7 +177,15 @@ export class Rulebook {
         ...local.map((r) => r.source),
         ...(fishing ? ["fmz-" + zone, "order-" + zone] : []),
         ...(q.local ?? []).flatMap((a) => [
-          ...(a.research?.source ? [a.research.source] : []),
+          // A directory lead is a contact, not an approved rule. An incomplete
+          // location must still show Check local rules. Always include sources
+          // used by actual local rules and pause previously reviewed changes.
+          ...(a.research?.source &&
+          (a.complete ||
+            this.data.bulletin?.checks[a.research.source]?.previouslyReviewed ||
+            this.data.bulletin?.checks[a.research.source]?.approved)
+            ? [a.research.source]
+            : []),
           ...(a.research?.directory && this.sources.has(a.research.directory) ? [a.research.directory] : []),
           ...(directories[a.kind] ?? []),
         ]),

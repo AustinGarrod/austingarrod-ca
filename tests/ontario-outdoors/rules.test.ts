@@ -63,7 +63,9 @@ describe("Ontario rules engine", () => {
     const limit = harbour.rules.find((r) => r.applies.includes("38.0(10)"))!;
     expect(sign.text).toContain("signs");
     expect(limit.text).toContain("harbour limits");
-    expect(wetland.rules.some((r) => r.applies.includes("SWM-400"))).toBe(true);
+    const stormwater = wetland.rules.find((r) => r.applies === "Stormwater management ponds")!;
+    expect(stormwater.text).toContain("prohibits fishing");
+    expect(guide.sources.get(stormwater.source)?.url).toMatch(/eastgwillimbury\.ca\/.*stormwater-management/);
     for (const local of [cambridge, harbour, wetland]) {
       expect(local.complete).toBe(false);
       expect(decide({ local: [local] }).status).toBe("local");
@@ -84,6 +86,23 @@ describe("Ontario rules engine", () => {
     expect(text("2026-12-31", "hunting")).not.toContain("digital tag");
     expect(text("2027-01-01", "hunting")).toContain("digital tag");
     expect(text("2027-01-01", "fishing")).not.toContain("digital tag");
+  });
+  it("applies explicit park prohibitions only to the named parks and activity", () => {
+    for (const id of ["park-gibson-river", "park-hardy-lake", "park-short-hills"]) {
+      const park = guide.authorities.get(id)!;
+      const source = id + "-alerts";
+      const selection = {
+        activity: "hunting" as const,
+        species: "hunting:ruffed-grouse",
+        zone: "46",
+        date: "2026-11-12",
+        local: [park],
+      };
+      expect(decide(selection).status).toBe("closed");
+      expect(decide(selection).sources).toContain(source);
+      expect(decide({ local: [park] }).sources).not.toContain(source);
+      expect(fixture({ [source]: { pending: true } }).decide({ ...q, ...selection }, now).status).toBe("check");
+    }
   });
   it("keeps park access schedules separate from season decisions and scopes changes to affected places", () => {
     const rules = data.authorities.flatMap((a) => a.rules);
@@ -299,6 +318,12 @@ describe("Ontario rules engine", () => {
     const localChanged = fixture({ [town.rules[0].source]: { pending: true } });
     expect(localChanged.decide({ ...q, local: [town] }, now).status).toBe("check");
     expect(localChanged.decide(q, now).status).toBe("open");
+    const contact = guide.authorities.get("on-chatham-kent-municipality-of")!;
+    const candidate = contact.research!.source!;
+    const waiting = fixture({ [candidate]: { approved: false, pending: true, previouslyReviewed: false } });
+    expect(waiting.decide({ ...q, local: [contact] }, now).status).toBe("local");
+    const review = fixture({ [candidate]: { approved: false, pending: true, previouslyReviewed: true } });
+    expect(review.decide({ ...q, local: [contact] }, now).status).toBe("check");
   });
   it("keeps subunits and federal district splits distinct across calendar years", () => {
     expect(applies("69A,72-75", "69A3")).toBe(true);
