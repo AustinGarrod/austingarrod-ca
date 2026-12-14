@@ -9,6 +9,7 @@ const ACCOUNTS_DOCUMENT_LIMITS = [
     'pokedex-binder' => ['binder' => 65536, 'master-sets' => 4194304, 'preferences' => 16384],
     'idle-slayer-companion' => ['progress' => 4194304, 'intentions' => 65536, 'checkpoints' => 4194304, 'comparison' => 4096],
     'radius-map' => ['measurements' => 4194304],
+    'ontario-outdoors' => ['library' => 131072],
 ];
 function accounts_invalid(): never
 {
@@ -106,6 +107,41 @@ function accounts_radius_measurements(mixed $state): void
     }
 }
 
+function accounts_outdoors_library(mixed $state): void
+{
+    if (!accounts_fields($state, ['version', 'zones', 'waters', 'species', 'filters']) || $state->version !== 1) {
+        accounts_invalid();
+    }
+    $patterns = [
+        'zones' => '/^(?:fmz:(?:[1-9]|1[0-9]|20)|wmu:[1-9][0-9]?[A-E]?[1-3]?)$/D',
+        'waters' => '/^[0-9]{2}-[0-9]{4}-[0-9]{5}$/D',
+        'species' => '/^(?:fishing|hunting):[a-z][a-z0-9-]{0,78}$/D',
+    ];
+    foreach ($patterns as $key => $pattern) {
+        if (!is_array($state->$key) || count($state->$key) > 1000) {
+            accounts_invalid();
+        }
+        $seen = [];
+        foreach ($state->$key as $id) {
+            if (!is_string($id) || !preg_match($pattern, $id) || isset($seen[$id])) {
+                accounts_invalid();
+            }
+            $seen[$id] = true;
+        }
+    }
+    $f = $state->filters;
+    if (!accounts_fields($f, ['activity', 'licence', 'residency', 'species', 'onlyActive', 'contours',
+        'showWaters', 'showAccess', 'showParks'])
+        || !is_bool($f->showWaters) || !is_bool($f->showAccess) || !is_bool($f->showParks)
+        || !in_array($f->activity, ['fishing', 'hunting'], true)
+        || !in_array($f->licence, ['sport', 'conservation'], true)
+        || !in_array($f->residency, ['ontario', 'canada', 'visitor'], true)
+        || !is_bool($f->onlyActive) || !is_bool($f->contours) || !is_string($f->species)
+        || ($f->species !== '' && (!str_starts_with($f->species, $f->activity.':') || !preg_match($patterns['species'], $f->species)))) {
+        accounts_invalid();
+    }
+}
+
 function accounts_validate(string $app, string $document, mixed $version, mixed $state, string $webroot): string
 {
     $limit = accounts_registry($app, $document);
@@ -144,6 +180,11 @@ function accounts_validate(string $app, string $document, mixed $version, mixed 
 
     if ($app === 'radius-map') {
         accounts_radius_measurements($state);
+        return $encoded;
+    }
+
+    if ($app === 'ontario-outdoors') {
+        accounts_outdoors_library($state);
         return $encoded;
     }
 

@@ -1,6 +1,6 @@
 # HostPapa accounts and utility sync
 
-The site remains static Astro plus PHP. Accounts, sessions, email-code verification, Google sign-in, app documents, migration archives, and recovery copies live in HostPapa MySQL. Binder and Idle Slayer guest saves and Radius Map drawing are available without the backend.
+The site remains static Astro plus PHP. Accounts, sessions, email-code verification, Google sign-in, app documents, migration archives, and recovery copies live in HostPapa MySQL. Binder and Idle Slayer guest saves, Radius Map drawing and Ontario Outdoors browsing are available without the backend.
 
 ## Setup
 
@@ -74,6 +74,8 @@ Idle Slayer account documents, outboxes, migration journals and recovery records
 Authentication discovery and mutations share a same-origin Web Lock across tabs to prevent a stale response from replacing a newly authenticated cookie. Account sign-in/sync requires a browser with Web Locks on HTTPS; unsupported browsers keep guest saves and backups available.
 
 ## Utility admin
+
+Ontario Outdoors stores saved zone, water and species identifiers and filter preferences in the existing account document system. Its public guide and downloadable maps are separate from these saves. The [field guide runbook](../../docs/ONTARIO_OUTDOORS.md) covers the private review database, source comparisons, corrections and rollbacks.
 
 Open `/account/admin/` with an authorized utility account. The overview shows account and sync activity and the latest available Binder market price snapshot dates. The directory opens an account's sign-in metadata, client counts, current saves, recovery copies, saved retailer preferences, stock-alert settings and send attempts, and public binder link status. The admin response exposes only whether a link is active. The same read-only viewer renders current and historical saves with searchable records and local utility catalogs. Download original JSON retrieves the exact stored save. Guest saves, unsynced edits and Screen Cut Calculator settings remain on their devices.
 

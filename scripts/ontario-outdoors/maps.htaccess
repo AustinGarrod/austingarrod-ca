@@ -1,0 +1,12 @@
+Options -Indexes
+AddType application/vnd.pmtiles .pmtiles
+<IfModule mod_setenvif.c>
+  SetEnvIfNoCase Request_URI "\.pmtiles$" no-gzip=1 no-brotli=1
+</IfModule>
+<IfModule mod_headers.c>
+  <FilesMatch "^[0-9a-f]{64}\.pmtiles$">
+    Header set Cache-Control "public, max-age=31536000, immutable, no-transform"
+    Header set X-Content-Type-Options "nosniff"
+    Header set Cross-Origin-Resource-Policy "same-origin"
+  </FilesMatch>
+</IfModule>

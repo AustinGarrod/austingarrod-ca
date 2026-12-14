@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-13",
+  "sha256": "25bf471e64a276f87634595972971a477d6378a686a4c0c83837660182dfbad7",
+  "bytes": 6116561,
+  "credit": "© OpenStreetMap contributors",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "via": "https://github.com/stefanfal08-hue/Algonquin-Map/tree/8f66567d2e93bf6b1b7f0044d0245ccd3fe02b48",
+  "bounds": [
+    -79.16,
+    45.15,
+    -77.39,
+    46.26
+  ],
+  "features": 8412
+}

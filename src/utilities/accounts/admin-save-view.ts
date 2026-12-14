@@ -7,6 +7,7 @@ import { binderSectionLayout, extraSectionId, setSlots, type MasterState, type S
 import { cardStatus, cardStatusLabel, nationalEnabled, normalizeSearch, record, validateState, type BinderSettings, type Species } from "../pokedex-binder/lib/model";
 import { buyingStores, recommendedStores } from "../pokedex-binder/lib/buying-offers";
 import { readMeasurementsDocument } from "../radius-map/lib/account-measurements";
+import { readLibrary, categories } from "../ontario-outdoors/library";
 import { facts, item, savePanel, saveTable, type SaveRow } from "./admin-save-table";
 
 export interface SavedVersion {
@@ -283,6 +284,15 @@ export async function savedDataView(save: SavedVersion, json: string, context: V
       Array.isArray(value.stores) && value.stores.every(store => typeof store === "string")) {
       return [savePanel("Retailer lookup settings", retailerFields(value.preset === "recommended" ? value.preset : value.mode, value.stores))];
     }
+  }
+  if (save.app === "ontario-outdoors" && save.document === "library" && value.version === 1) {
+    const state = readLibrary(value);
+    return [
+      savePanel("Saved filters", facts(Object.entries(state.filters).map(([key, val]) => [key, String(val) || "All"]))),
+      saveTable({ title: "Favourites", columns: ["Category", "Identifier"],
+        rows: categories.flatMap(category => state[category].map(id => ({ cells: [category, id] }))),
+        search: "Find a favourite", empty: "No saved favourites." }),
+    ];
   }
   if (save.app === "radius-map" && save.document === "measurements" && value.version === 1) {
     const state = readMeasurementsDocument(value);

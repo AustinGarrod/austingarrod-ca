@@ -1,7 +1,8 @@
 ---
-import { ArrowLeft, ArrowRight, BookOpen, Download, MapPin, RefreshCw, ShieldCheck, Swords } from "@lucide/astro";
+import { ArrowLeft, ArrowRight, BookOpen, Download, MapPin, RefreshCw, ShieldCheck, Swords, Trees } from "@lucide/astro";
 import BaseLayout from "@layouts/BaseLayout.astro";
 import AdminRetailerHistory from "../../../components/AdminRetailerHistory.astro";
+import AdminOutdoorReview from "../../../components/AdminOutdoorReview.astro";
 import { accountHref } from "../../../../packages/accounts/client";
 import "@styles/utility-admin.css";
 
@@ -9,6 +10,7 @@ const apps = [
   { id: "pokedex-binder", title: "Pokémon Binder Tracker", Icon: BookOpen },
   { id: "idle-slayer-companion", title: "Idle Slayer Companion", Icon: Swords },
   { id: "radius-map", title: "Radius Map", Icon: MapPin },
+  { id: "ontario-outdoors", title: "Ontario Outdoors", Icon: Trees },
 ];
 const signIn = accountHref("/account/admin/");
 ---
@@ -99,6 +101,7 @@ const signIn = accountHref("/account/admin/");
           <div><dt>Cardmarket · legacy</dt><dd id="admin-pricing-cardmarket"></dd></div>
         </dl>
       </section>
+      <AdminOutdoorReview />
       <AdminRetailerHistory />
       <section class="admin-panel">
         <details id="admin-retailer-directory">

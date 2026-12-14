@@ -8,7 +8,7 @@ const pages = [
   "/utilities/",
   "/contact/",
   ...projects.map(getProjectPath),
-  ...utilities.map(getUtilityPath)
+  ...utilities.filter(utility => utility.status !== "Preview").map(getUtilityPath)
 ];
 
 export function GET() {

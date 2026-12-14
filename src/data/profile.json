@@ -206,6 +206,22 @@
       "lastModified": "2026-08-19"
     },
     {
+      "slug": "ontario-outdoors",
+      "title": "Ontario Outdoors",
+      "label": "Fishing and hunting",
+      "summary": "Look up a lake or wildlife unit, compare seasons across Ontario and check the rules for a specific date.",
+      "capabilities": [
+        "Explore fishing zones and wildlife management units",
+        "Check published dates, limits and local exceptions with official sources",
+        "Keep a field guide on your device for offline use",
+        "Sign in to sync favourite waters, zones, species and filters"
+      ],
+      "stack": ["Astro", "TypeScript", "MapLibre", "PHP"],
+      "status": "Preview",
+      "icon": "trees",
+      "lastModified": "2026-12-13"
+    },
+    {
       "slug": "idle-slayer-companion",
       "title": "Idle Slayer Companion",
       "label": "Game progress and planning",

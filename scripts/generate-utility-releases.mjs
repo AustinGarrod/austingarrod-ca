@@ -24,6 +24,12 @@ const releases = [
     directories: ["utilities/radius-map/icons"],
   },
   { slug: "screen-cut-calculator", pages: ["index.html"], extras: [], directories: [] },
+  {
+    slug: "ontario-outdoors",
+    pages: ["index.html"],
+    extras: ["utilities/ontario-outdoors/manifest.webmanifest"],
+    directories: ["utilities/ontario-outdoors/icons", "utilities/ontario-outdoors/vendor"],
+  },
 ];
 
 async function listFiles(dir) {

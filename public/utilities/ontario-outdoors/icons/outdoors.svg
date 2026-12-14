@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Two pines by a lake">
+  <path fill="#003b37" d="M0 0h512v512H0z"/>
+  <circle fill="#a7e0be" cx="343" cy="159" r="44"/>
+  <path fill="#62c3ab" d="M314 177 257 263h27l-34 54h124l-33-54h27z"/>
+  <path fill="#fff" d="M203 85 129 199h34l-59 90h79v28h40v-28h79l-60-90h35z"/>
+  <path fill="none" stroke="#aad9e7" stroke-width="25" d="M98 347h148m34 0h134m-263 49h89m34 0h87"/>
+</svg>

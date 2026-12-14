@@ -64,7 +64,7 @@
 }
 .admin-metrics dd { margin-top: var(--space-2); font-size: 2rem; font-weight: 700; line-height: 1.2; }
 .admin-apps, .admin-directory, .admin-records { list-style: none; padding: 0; }
-.admin-apps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.admin-apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--space-4); }
 .admin-apps li { display: grid; align-content: start; gap: var(--space-3); padding: var(--space-4); background: var(--surface-low); border: 1px solid var(--line); }
 .admin-apps h3 { display: flex; align-items: center; gap: var(--space-2); font-size: 1rem; line-height: 1.35; }
 .admin-apps dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }

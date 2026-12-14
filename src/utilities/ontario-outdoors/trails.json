@@ -1,0 +1,17 @@
+{
+  "credit": "Contains information licensed under the Open Government Licence – Ontario.",
+  "url": "https://data.ontario.ca/en/dataset/ontario-trail-network",
+  "via": "https://github.com/acnice1/OntarioTrails/blob/ad0cfa452322058a8286978afcef022f920a9012/data/OTN.geojson",
+  "license": "https://www.ontario.ca/page/open-government-licence-ontario",
+  "bounds": [
+    -95.20553,
+    41.90997,
+    -74.34384,
+    51.26451
+  ],
+  "features": 6952,
+  "zoom": 10,
+  "cells": 436,
+  "bytes": 1489351,
+  "sha256": "59d55c460cbc13ca4159a8cdac7ac4f937e55de802b0a9a3ac6ecc9e89733686"
+}

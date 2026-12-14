@@ -1,0 +1,22 @@
+AddType application/manifest+json .webmanifest
+AddType application/geo+json .geojson
+AddType application/vnd.pmtiles .pmtiles
+# The guide and planning boundaries compress well. Keep range-addressed
+# archives out of the filter so their byte offsets stay stable.
+<IfModule mod_deflate.c>
+  <IfModule mod_filter.c>
+    AddOutputFilterByType DEFLATE application/json application/geo+json application/javascript text/javascript text/css application/manifest+json
+  </IfModule>
+</IfModule>
+<IfModule mod_headers.c>
+  Header set Referrer-Policy "no-referrer"
+  Header set Permissions-Policy "camera=(), geolocation=(self), microphone=(), payment=(), usb=()"
+  Header set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
+  <FilesMatch "\.(html|json|geojson|webmanifest|pmtiles)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+  <Files "sw.js">
+    Header set Cache-Control "no-store"
+    Header set Service-Worker-Allowed "/utilities/ontario-outdoors/"
+  </Files>
+</IfModule>

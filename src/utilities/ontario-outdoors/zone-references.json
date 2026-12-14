@@ -1,0 +1,102 @@
+{
+  "1": {
+    "label": "Far North · Hudson Bay",
+    "anchor": "park-polar-bear",
+    "source": "region-fmz-north"
+  },
+  "2": {
+    "label": "Far North · northwest",
+    "anchor": "15-5922-57876",
+    "source": "region-fmz-north"
+  },
+  "3": {
+    "label": "Far North · James Bay region",
+    "anchor": "16-7056-55335",
+    "source": "region-fmz-north"
+  },
+  "4": {
+    "label": "Red Lake and Sioux Lookout",
+    "anchor": "15-4705-56108",
+    "source": "region-fmz-4"
+  },
+  "5": {
+    "label": "Kenora and Fort Frances",
+    "anchor": "15-5081-54510",
+    "source": "region-fmz-5"
+  },
+  "6": {
+    "label": "Thunder Bay area",
+    "anchor": "16-3197-53968",
+    "source": "region-fmz-6"
+  },
+  "7": {
+    "label": "Nipigon to Wawa",
+    "anchor": "16-5830-54434",
+    "source": "region-fmz-7"
+  },
+  "8": {
+    "label": "Timmins and Cochrane",
+    "anchor": "17-5348-53340",
+    "source": "region-fmz-8"
+  },
+  "9": {
+    "label": "Lake Superior",
+    "anchor": "16-5000-53161",
+    "source": "region-fmz-9"
+  },
+  "10": {
+    "label": "Sudbury and Espanola",
+    "anchor": "17-3731-51989",
+    "source": "region-fmz-10"
+  },
+  "11": {
+    "label": "North Bay and Temagami",
+    "anchor": "17-5920-51763",
+    "source": "region-fmz-11"
+  },
+  "12": {
+    "label": "Ottawa River and Lake Temiskaming",
+    "anchor": "18-5481-50460",
+    "source": "region-fmz-12"
+  },
+  "13": {
+    "label": "Lake Huron main basin",
+    "anchor": "17-4006-49280",
+    "source": "region-fmz-13"
+  },
+  "14": {
+    "label": "Georgian Bay and North Channel",
+    "anchor": "17-5196-50105",
+    "source": "region-fmz-14"
+  },
+  "15": {
+    "label": "Central Ontario and Algonquin",
+    "anchor": "17-6962-50147",
+    "source": "region-fmz-15"
+  },
+  "16": {
+    "label": "Southern inland waters",
+    "anchor": "17-5412-49051",
+    "source": "region-fmz-16"
+  },
+  "17": {
+    "label": "Kawarthas and Trent watershed",
+    "anchor": "17-6715-48930",
+    "source": "region-fmz-17"
+  },
+  "18": {
+    "label": "Eastern Ontario",
+    "anchor": "18-4139-49333",
+    "source": "region-fmz-18"
+  },
+  "19": {
+    "label": "Lake Erie and Lake St. Clair",
+    "anchor": "17-5000-46773",
+    "source": "region-fmz-19"
+  },
+  "20": {
+    "label": "Lake Ontario and St. Lawrence River",
+    "anchor": "17-7415-48483",
+    "source": "region-fmz-20"
+  }
+}

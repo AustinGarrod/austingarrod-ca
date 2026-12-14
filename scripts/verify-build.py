@@ -100,6 +100,7 @@ routes = public_routes + unlisted_routes
 for slug, entries in {
     "pokemon-binder": ["index.html", "buy-cards/index.html", "shared/index.html", "settings/index.html"],
     "radius-map": ["index.html"],
+    "ontario-outdoors": ["index.html"],
     "screen-cut-calculator": ["index.html"],
 }.items():
     app = DIST / "utilities" / slug
@@ -147,7 +148,7 @@ for route in routes:
         flags=re.DOTALL,
     )
     ids = re.findall(r'\sid="([^"]+)"', markup)
-    private_view = route.startswith("/account/") or route == shared_binder_route
+    private_view = route.startswith("/account/") or route in (shared_binder_route, "/utilities/ontario-outdoors/")
 
     check(len(re.findall(r"<h1(?:\s|>)", markup)) == 1, f"{route} must contain exactly one h1")
     check(len(re.findall(r"<main(?:\s|>)", markup)) == 1, f"{route} must contain exactly one main")
@@ -157,7 +158,8 @@ for route in routes:
     check(len(ids) == len(set(ids)), f"{route} contains duplicate ids")
     if private_view:
         check(ANALYTICS_SCRIPT not in markup and ANALYTICS_RECORDER not in markup, f"{route} must not load analytics or recordings")
-        check('name="robots" content="noindex"' in markup, f"{route} must not be indexed")
+        if route != "/utilities/ontario-outdoors/" or any(u["slug"] == "ontario-outdoors" and u["status"] == "Preview" for u in utilities):
+            check('name="robots" content="noindex"' in markup, f"{route} must not be indexed")
         check('data-analytics-private' in markup and 'rr-block' in markup, f"{route} must exclude content from recording")
         check('name="portfolio-telemetry" content="disabled"' in markup, f"{route} must disable browser diagnostics")
     else:
@@ -301,8 +303,12 @@ untracked_download_links = re.findall(
 )
 for link in untracked_external_links:
     # The same-site preview is populated with an unlisted URL at runtime.
-    check('id="binder-share-preview"' in link and 'rel="noopener noreferrer"' in link,
-          "Built HTML contains untracked external links")
+    share_preview = 'id="binder-share-preview"' in link and 'rel="noopener noreferrer"' in link
+    # Required map attribution on the private, telemetry-free field guide.
+    map_credit = ('id="od-base-credit"' in link and 'rel="noreferrer noopener"' in link
+                  and 'href="https://www.openstreetmap.org/copyright"' in link
+                  and link in (DIST / "utilities/ontario-outdoors/index.html").read_text(encoding="utf-8"))
+    check(share_preview or map_credit, "Built HTML contains untracked external links")
 expected_private_downloads = {
     f'/account/assistant-skills/{name}{suffix}.zip'
     for name in ("pokedex-binder", "idle-slayer-companion")
@@ -480,6 +486,7 @@ if sitemap_path.is_file():
         if element.text
     }
     expected_urls = {f"{PRODUCTION_ORIGIN}{route}" for route in public_routes}
+    expected_urls -= {f"{PRODUCTION_ORIGIN}/utilities/{u['slug']}/" for u in utilities if u["status"] == "Preview"}
     check(sitemap_urls == expected_urls, "Sitemap URLs do not match the complete public route set")
     check(
         f"{PRODUCTION_ORIGIN}/utilities/screen-cut-calculator/" not in sitemap_urls,

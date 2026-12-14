@@ -46,6 +46,15 @@ try {
     $record = null;
 
     switch ($action) {
+        case 'outdoors-queue':
+        case 'outdoors-compare':
+        case 'outdoors-file':
+        case 'outdoors-approve':
+        case 'outdoors-rollback':
+            require_once __DIR__.'/_outdoors.php';
+            $result = outdoors_admin($webroot, $body, $operator);
+            $record = $body->id ?? null;
+            break;
         case 'retailer-directory':
             $bundle = __DIR__.'/_retailer-qualification.php';
             $ledger = is_file($bundle) ? require $bundle

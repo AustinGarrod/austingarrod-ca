@@ -1,0 +1,57 @@
+<details class="admin-panel source-review" id="outdoors-review">
+  <summary>Ontario Outdoors · Source reviews</summary>
+  <p>Compare official publications, correct affected entries and restore season labels. A pending review pauses status labels even on a recently checked source.</p>
+  <div class="review-controls">
+    <label>Find a source<input type="search" id="review-search" placeholder="Zone, topic or authority" /></label>
+    <label>Show<select id="review-filter">
+      <option value="attention">Needs attention</option><option value="changed">Changed</option>
+      <option value="initial">First review</option><option value="failed">Failed or overdue</option>
+      <option value="active">Approved</option><option value="all">All sources</option>
+    </select></label>
+    <button type="button" class="button secondary" id="review-refresh">Refresh</button>
+  </div>
+  <p role="status" id="review-status"></p>
+  <div id="review-list"></div>
+  <div class="admin-actions">
+    <button type="button" class="button secondary" id="review-prev">Previous</button>
+    <button type="button" class="button secondary" id="review-next">Next</button>
+  </div>
+  <div id="review-detail" tabindex="-1"></div>
+</details>
+<style is:global>
+  .source-review { min-width: 0; }
+  .source-review > summary { cursor: pointer; font-size: 1.25rem; font-weight: 700; }
+  .source-review[open] > * + *, #review-detail > * + * { margin-block-start: 1rem; }
+  .source-review .review-controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+  .source-review label { display: grid; gap: 4px; flex: 1 0 180px; font-size: .88rem; font-weight: 600; }
+  .source-review :is(input:not([type="checkbox"]), select, textarea) {
+    color: var(--ink); background: white; font: inherit; font-weight: 450; width: 100%; min-width: 0;
+    border: 1px solid var(--control-line); padding: .65rem; min-height: 44px;
+  }
+  .source-review textarea { min-height: 92px; resize: vertical; }
+  .source-review .review-check { display: flex; align-items: center; gap: .5rem; }
+  .source-review a { color: var(--secondary); text-decoration: underline; }
+  #review-list > button { display: grid; grid-template-columns: minmax(0,1fr) fit-content(42%); gap: 12px; align-items: center; justify-content: space-between; border: 0;
+    white-space: normal; overflow-wrap: anywhere;
+    border-top: 1px solid var(--line); padding: 12px 8px; background: white; text-align: left; width: 100%; color: var(--ink); }
+  #review-list > button:hover, #review-list > button[aria-current="true"] { background: var(--surface-low); }
+  #review-list span { text-align: right; color: var(--secondary); font-size: .85rem; }
+  .source-review .review-compare { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(350px,100%),1fr)); gap: 12px; }
+  .review-site,.review-site > div,.review-site fieldset { display:grid; gap:10px; min-width:0; }
+  .review-site fieldset { padding:12px; border:1px solid var(--line); }
+  .review-site > *,.review-site fieldset > * { min-width:0; }
+  .review-compare > section { border: 1px solid var(--line); padding: 12px; min-width: 0; }
+  .review-compare pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 330px; overflow-y: auto;
+    font: .8rem/1.6 "JetBrains Mono", monospace; }
+  .review-compare mark { background: #d0f4eb; }
+  .review-compare > section:first-child mark { background: #ffe0cf; }
+  #review-detail { overflow-wrap: anywhere; }
+  #review-detail form { display: grid; gap: 12px; padding: 1rem; background: var(--surface-low); min-width: 0; }
+  #review-detail form > * { min-width: 0; }
+  #review-detail .admin-actions { flex-wrap: wrap; }
+  #review-detail .button, #review-detail form pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+  @media (max-width: 470px) {
+    #review-list > button { grid-template-columns: 1fr; gap: 2px; }
+    #review-list span { text-align: left; }
+  }
+</style>

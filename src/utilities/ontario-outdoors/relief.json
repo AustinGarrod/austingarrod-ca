@@ -1,0 +1,17 @@
+{
+  "credit": "Land elevation · NASA / USGS SRTM30 via Scripps and Jaanga. Land and lake masks · Natural Earth.",
+  "url": "https://github.com/jaanga/terrain-srtm30-plus/blob/654a0d5fb615bbff0f905831bb6cc5c4e1a490e1/srtm-license-copyright/README.V9.0.txt",
+  "via": "https://github.com/jaanga/terrain-srtm30-plus-data-10degree/tree/46eaad165957807c27702b0fe3bd27fbe1a8f89a/images",
+  "bounds": [
+    -95.5,
+    41.5,
+    -74,
+    57.1
+  ],
+  "step": 100,
+  "features": 8981,
+  "zoom": 7,
+  "cells": 39,
+  "bytes": 281005,
+  "sha256": "5f268562e795f966b162c335ae3b626e22554ff3057162f6e6cf23e8a46064e4"
+}

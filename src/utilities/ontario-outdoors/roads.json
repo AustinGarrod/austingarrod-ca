@@ -1,0 +1,16 @@
+{
+  "credit": "Contains information licensed under the Open Government Licence – Ontario.",
+  "url": "https://open.canada.ca/data/en/dataset/f61ce160-e432-4f4d-a06c-508b3da384f9",
+  "via": "https://github.com/asage101/Ontario-Road-Connectivity/tree/f8cce898126cac545b54b55b0e49e0bf9475c271",
+  "bounds": [
+    -95.35,
+    41.55,
+    -74.2,
+    57
+  ],
+  "zoom": 9,
+  "cells": 314,
+  "segments": 1101018,
+  "bytes": 3776124,
+  "sha256": "cf51c977431dcf61b99a0ba47902bd793e01c349e0e1b9c44c0424cb34af4ac9"
+}

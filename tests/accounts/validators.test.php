@@ -55,6 +55,21 @@ check(accounts_validate('radius-map', 'measurements', 1, (object)['version' => 1
     === '{"measurements":[],"version":1}', 'An explicitly empty Radius Map library must be valid');
 reject(fn () => accounts_validate('radius-map', 'measurements', 1, (object)['version' => 1], $webroot), 'Missing Radius Map state accepted');
 check(accounts_return('/utilities/radius-map/') === '/utilities/radius-map/', 'Radius Map return route must be allowed');
+check(accounts_return('/utilities/ontario-outdoors/') === '/utilities/ontario-outdoors/', 'Outdoor account return missing');
+check(accounts_registry('ontario-outdoors', 'library') === 131072, 'Outdoor library size differs from browser');
+$guide = (object)['version'=>1, 'zones'=>['fmz:20','wmu:69A1'], 'waters'=>['17-6715-48930'],
+    'species'=>['fishing:walleye','hunting:moose'], 'filters'=>(object)[
+        'activity'=>'fishing','licence'=>'conservation','residency'=>'visitor','species'=>'fishing:walleye',
+        'onlyActive'=>true,'contours'=>false,'showWaters'=>true,'showAccess'=>false,'showParks'=>true]];
+accounts_validate('ontario-outdoors', 'library', 1, $guide, $webroot);
+foreach (['zones'=>['fmz:21'], 'waters'=>['Scugog'], 'species'=>['hunting:moose','hunting:moose'],
+          'position'=>[44,-78], 'queries'=>[], 'filters'=>(object)['activity'=>'fishing']] as $field=>$value) {
+    $invalid = clone $guide;
+    $invalid->$field = $value;
+    reject(fn()=>accounts_validate('ontario-outdoors', 'library', 1, $invalid, $webroot), 'Unexpected field or format '.$field);
+}
+$guide->filters->species='hunting:moose';
+reject(fn()=>accounts_validate('ontario-outdoors', 'library', 1, $guide, $webroot), 'Mismatched species accepted');
 check(accounts_return('/utilities/pokemon-binder/buy-cards/?alerts=1') === '/utilities/pokemon-binder/buy-cards/?alerts=1', 'Buy Cards stock alert return route must be allowed');
 check(accounts_return('/utilities/pokemon-binder/?view=buy-cards&alerts=1') === '/utilities/pokemon-binder/buy-cards/?alerts=1', 'Legacy stock alert returns must be updated');
 check(accounts_return('//external.example/') === '/account/', 'External return accepted');

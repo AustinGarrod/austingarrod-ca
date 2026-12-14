@@ -4,3 +4,8 @@
 *.jpg binary
 *.jpeg binary
 *.webp binary
+*.pmtiles binary
+# Checksummed byte-for-byte, including vendored licence text and line endings.
+public/utilities/ontario-outdoors/vendor/** -text
+public/utilities/ontario-outdoors/data/** -text
+public/utilities/ontario-outdoors/reference/** -text

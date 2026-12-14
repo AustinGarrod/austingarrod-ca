@@ -22,6 +22,7 @@ try {
         ["pokemon-binder", "buy-cards/"],
         ["pokemon-binder", "shared/"],
         ["radius-map", ""],
+        ["ontario-outdoors", ""],
         ["screen-cut-calculator", ""],
       ]) {
         const path = `/utilities/${slug}/`;
@@ -65,6 +66,10 @@ try {
 
         if (shareToken) {
           await expect(page.locator("#shared-read-only")).toBeVisible();
+        } else if (slug === "ontario-outdoors") {
+          await page.locator("#od-zone").selectOption("17");
+          await page.locator("#od-species").selectOption("fishing:walleye");
+          await expect(page.locator("#od-results")).toContainText("Walleye");
         } else if (slug === "screen-cut-calculator") {
           await page.locator("#opening-width").fill("815");
           await page.locator("#opening-height").fill("536");
@@ -144,6 +149,9 @@ try {
         if (shareToken) {
           expect(new URL(page.url()).hash).toBe(`#${shareToken}`);
           await expect(page.locator("#shared-read-only")).toBeVisible();
+        } else if (slug === "ontario-outdoors") {
+          await expect(page.locator('#od-zone option[value="17"]')).toHaveCount(1);
+          await expect(page.locator("#od-results")).toBeVisible();
         } else if (slug === "screen-cut-calculator") {
           await expect(page.locator("#opening-width")).toHaveValue("815");
           await expect(page.locator("#opening-height")).toHaveValue("536");

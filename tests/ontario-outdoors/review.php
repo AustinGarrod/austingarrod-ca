@@ -1,0 +1,211 @@
+<?php
+declare(strict_types=1);
+$base = dirname(__DIR__, 2);
+$root = $base.'/public';
+require_once $root.'/api/v1/_outdoors.php';
+require_once $base.'/server/ontario-outdoors/monitor.php';
+
+function insist(bool $test, string $why): void
+{
+    if (!$test) throw new RuntimeException($why);
+}
+function rejected(callable $fn, int $status): void
+{
+    try { $fn(); } catch (AccountsError $e) {
+        insist($e->status === $status, 'Wrong response '.$e->getMessage());
+        return;
+    }
+    throw new RuntimeException('Expected rejection.');
+}
+function observe(string $id, string $text, int $time): array
+{
+    global $db, $root;
+    $row = outdoors_source($db, $root, $id);
+    $page = ['format'=>'text','content'=>$text, 'hash'=>hash('sha256',$text)];
+    outdoors_record($db, $row, $page, null, $time);
+    return outdoors_source($db, $root, $id);
+}
+function review(string $id, array $changes = [], array $local = []): stdClass
+{
+    global $db, $root;
+    $meta = outdoors_meta($db, $root);
+    $row = outdoors_source($db, $root, $id);
+    return (object)['id'=>$id, 'action'=>'outdoors-approve', 'verified'=>true, 'changes'=>(object)$changes,
+        'previous'=>outdoors_query($db, 'SELECT previous FROM alerts WHERE source=?', [$id])->fetchColumn() ?: null,
+        'local'=>(object)$local, 'note'=>'Test-only source comparison', 'approved'=>$row['approved'],
+        'observed'=>$row['observed'], 'edition'=>$meta['edition'], 'release'=>$meta['release']];
+}
+function action(stdClass $body): array
+{
+    global $root;
+    return outdoors_admin($root, $body, 'test-operator');
+}
+function status(string $id): array
+{
+    global $db, $root;
+    return ((array)outdoors_status($db,$root)['checks'])[$id];
+}
+$dir = $base.'/tmp/review-'.bin2hex(random_bytes(6));
+if (!is_dir(dirname($dir))) mkdir(dirname($dir), 0700, true);
+mkdir($dir, 0700);
+putenv('OUTDOORS_HOME='.$root);
+rejected(fn()=>outdoors_home($root),503);
+putenv('OUTDOORS_HOME='.$dir);
+try {
+    $db = outdoors_store($root, true);
+    $count = outdoors_initialize($db, $root);
+    insist($count >= 1100 && count(outdoors_due($db, time(), 25)) === 25, 'Missing sources');
+    $row = outdoors_due($db,time(),1)[0];
+    insist($row['priority'] === 0, 'Prioritize province-wide sources');
+    insist(!outdoors_valid_url('http://example.com') && !outdoors_valid_url('https://127.0.0.1/')
+        && !outdoors_valid_url('https://user@a.ca') && !outdoors_valid_url('file:///tmp/read'), 'Unexpected URL accepted');
+    $html = '<main><script>alert(1)</script><h2>Fishing summary</h2><p>'.str_repeat('Rule ', 30)
+        .'</p><a href="/order.pdf">Order</a></main>';
+    [, $text] = outdoors_clean($html,'text/html; charset=UTF-8');
+    insist(!str_contains($text, 'alert') && str_contains($text,'order.pdf'), 'Comparison includes unsafe HTML or omits links');
+    insist($text === outdoors_clean('<nav>Date</nav>'.$html,'text/html')[1], 'Navigation should be ignored');
+    $now = time();
+    $id = 'fmz-17';
+    $first = observe($id,'first', $now-100);
+    insist(status($id)['pending'] && !status($id)['approved'], 'First review must be explicit');
+    $blank = review($id);
+    $blank->verified = false;
+    rejected(fn()=>action($blank),422);
+    $initial = action(review($id));
+    insist(!status($id)['pending'] && status($id)['approved'], 'Could not approve first observation');
+    observe($id,'first',$now-90);
+    insist(!status($id)['pending'], 'Unchanged source must stay current');
+    $same = outdoors_source($db, $root, $id);
+    outdoors_record($db, $same, ['hash'=>$same['observed']], null, $now-85);
+    insist(status($id)['checkedAt'] === $now-85, 'Conditional revalidation did not update source time');
+    outdoors_record($db, outdoors_source($db,$root,$id), null,'http_503',$now-80);
+    insist(status($id)['checkedAt'] === $now-85, 'Failed check extended freshness');
+    $changed = observe($id,'renumbered', $now-70);
+    $old = review($id);
+    observe($id,'first', $now-65);
+    insist(status($id)['pending'], 'Reversion must not bypass review');
+    outdoors_prune($db);
+    $reverted = action((object)['action'=>'outdoors-compare','id'=>$id]);
+    insist($reverted['previous']['content']==='renumbered' && $reverted['before']===$reverted['after'],
+        'Earlier change must be available for comparison after a reversion');
+    $missing = review($id);
+    unset($missing->previous);
+    rejected(fn()=>action($missing),409);
+    rejected(fn()=>action($old),409);
+    observe($id,'third', $now-50);
+    $comp = action((object)['action'=>'outdoors-compare','id'=>$id]);
+    insist($comp['before']['content']==='first' && $comp['after']['content']==='third', 'Missing comparison');
+    $zone = array_values(array_filter($comp['rules'],fn($r)=>$r['kind']==='zone'))[0];
+    rejected(fn()=>action(review($id,['not-from-fmz-17'=>(object)['limits'=>['C - 1']]])),422);
+    rejected(fn()=>action(review($id,[$zone['id']=>(object)['season'=>'changed']])),422);
+    rejected(fn()=>action(review($id,[$zone['id']=>(object)['mode'=>'open','season'=>'invalid',
+        'windows'=>[['2026-02-30','2026-04-10']]]])),422);
+    rejected(fn()=>action(review($id,[],['fake-site'=>[]])),422);
+    $fixed = review($id,[$zone['id']=>(object)['limits'=>['Test-only limit']]]);
+    $receipt = action($fixed);
+    rejected(fn()=>action($fixed),409);
+    $release = json_decode(outdoors_bundle($db,$receipt['release']),true);
+    insist($release['changes'][$zone['id']]['limits'][0]==='Test-only limit', 'Missing structured change');
+    insist(!str_contains(json_encode(outdoors_status($db,$root)),'test-operator'), 'Operator leaked');
+    $undo = review($id);
+    $undo->action = 'outdoors-rollback';
+    $undo->review = $initial['review'];
+    rejected(fn()=>action($undo),409);
+    $undo->review = $receipt['review'];
+    insist(action($undo)['release'] === $initial['release'] && status($id)['pending'], 'Rollback must restore and pause');
+    $local = 'local-park-quetico-1';
+    observe($local,'park update',$now-20);
+    $record = (object)['activity'=>'fishing','effect'=>'restricted','applies'=>'Whole park','text'=>'Test only.'];
+    rejected(fn()=>action(review($local,[],['park-algonquin'=>[$record]])),422);
+    $approved = action(review($local,[],['park-quetico'=>[$record]]));
+    $localData = json_decode(outdoors_bundle($db,$approved['release']),true);
+    $localIds = array_column($localData['local']['park-quetico'],'source');
+    insist(in_array($local,$localIds,true) && in_array('protected-areas-act',$localIds,true),
+        'Editing one source must preserve restrictions from other sources');
+    observe('fmz-1','old',$now-172800);
+    rejected(fn()=>action(review('fmz-1')),409);
+    $before = outdoors_meta($db, $root);
+    outdoors_initialize($db, $root);
+    insist($before === outdoors_meta($db,$root), 'Re-running setup discarded approved state');
+    $queue = action((object)['action'=>'outdoors-queue']);
+    insist(count($queue['items'])===$count && $queue['last']['id']===$approved['review'], 'Queue incomplete');
+    $report = outdoors_report($db, $root, $now);
+    insist($report['total']===$count && $report['unready']>0 && $report['contactsToCheck']>0,
+        'Report must distinguish contacts and sources behind published rules');
+    $hold = 'fish-2026-1-507';
+    $order = observe('order-18','Zone order test',$now-10);
+    $chapter = observe('fmz-18','Zone guide test',$now-10);
+    $rules = outdoors_scope($root,$order,['changes'=>[]])[0];
+    insist(isset($rules[$hold]['review']) && !isset($rules['fish-2026-1-523']), 'Check the order scope');
+    rejected(fn()=>action(review('order-18')),422);
+    rejected(fn()=>action(review('order-18',[$hold=>(object)['resolved'=>true]])),422);
+    $change = (object)array_intersect_key($rules[$hold], array_flip(['season','windows','mode','limits','requirements']));
+    $change->resolved = true;
+    rejected(fn()=>action(review('fmz-18',[$hold=>$change])),422);
+    $resolution = action(review('order-18',[$hold=>$change]));
+    $corrected = json_decode(outdoors_bundle($db,$resolution['release']),true);
+    insist($corrected['changes'][$hold]['resolved'] === true && status('order-18')['approved'],
+        'Verified full resolution must travel with the approval');
+    $restore=review('order-18');
+    $restore->review=$resolution['review'];
+    $restore->action='outdoors-rollback';
+    $rolled = action($restore);
+    insist($rolled['release']===$approved['release'] && status('order-18')['pending'], 'Rollback must reopen conflict');
+    $shared = observe('fmz-15','changed shared page',$now-4);
+    $other = outdoors_query($db,'SELECT * FROM sources WHERE url=? AND id<>?',[$shared['url'],$shared['id']])->fetch();
+    insist($other && $other['observed']===$shared['observed'], 'A shared URL must pause each affected scope');
+    action(review('fmz-15'));
+    insist(!status('fmz-15')['pending'] && status($other['id'])['pending'], 'Separate approvals required for shared URLs');
+    $binary = '%PDF-'.str_repeat("\x00\xfe", OUTDOORS_PART_SIZE+1).'%%EOF';
+    [$format,$content]=outdoors_clean($binary,'application/pdf');
+    $hash=hash('sha256',$content);
+    $page=compact('format','content','hash');
+    $pdf='fish-pdf';
+    outdoors_record($db,outdoors_source($db,$root,$pdf),$page,null,$now-3);
+    $after=action((object)['id'=>$pdf,'action'=>'outdoors-compare'])['after'];
+    insist($after['content']===null && $after['parts']===3 && $after['bytes']===strlen($binary),'Large file leaked into comparison');
+    $download=(object)['id'=>$pdf,'action'=>'outdoors-file','hash'=>$hash];
+    rejected(fn()=>action($download),422);
+    $download->part=0;
+    $download->id='hunt-pdf';
+    rejected(fn()=>action($download),422);
+    $download->id=$pdf;
+    $actual=hash_init('sha256');
+    for ($i=0;$i<$after['parts'];$i++) {
+        $download->part=$i;
+        hash_update($actual,base64_decode(action($download)['file'],true));
+    }
+    insist(hash_final($actual)===$hash,'Binary digest mismatch');
+    $download->part=3;
+    rejected(fn()=>action($download),422);
+    observe($pdf,'different document',$now-2);
+    outdoors_prune($db);
+    insist(outdoors_page($db,$hash)['parts']===3,'Intervening file must survive until reviewed');
+    observe($pdf,'next document',$now-1);
+    outdoors_prune($db);
+    insist(!$db->query('SELECT COUNT(*) FROM document_parts')->fetchColumn(),'Unreferenced file parts remain');
+    insist(outdoors_page($db,hash('sha256','third'))['content']==='third', 'Rollback evidence was discarded');
+    // Simulate an entire day at half-hour intervals, including failed high priority checks.
+    // This is a scheduling test, with no real requests or timing assumptions about the host.
+    $db->exec('UPDATE sources SET attempted=NULL, checked=NULL, problem=NULL');
+    $start=$now-86400;
+    $broken=array_column(outdoors_due($db,$start,18),'id');
+    for($step=0; $step<48; $step++){
+        $time=$start + 1800*$step;
+        $due=outdoors_due($db,$time,60);
+        outdoors_transaction($db,function()use($db,$due,$time,$broken){
+            foreach($due as $record) {
+                $success=!in_array($record['id'],$broken,true);
+                outdoors_query($db,'UPDATE sources SET checked=?,attempted=?,problem=? WHERE url=?',
+                    [$success?$time:null,$time,$success?null:'unavailable',$record['url']]);
+            }
+        });
+    }
+    $report=outdoors_report($db,$root,$now-1);
+    insist($report['attemptedToday']===$count && $report['failed']===count($broken), 'Failed sites starved daily checks');
+    echo "Source checks, comparison, scoped edits, freshness, operator audit, daily rotation and rollback passed.\n";
+} finally {
+    unset($db);
+    foreach (['review.sqlite','review.sqlite-journal'] as $name) if (is_file($dir.'/'.$name)) unlink($dir.'/'.$name);
+    rmdir($dir);
+}

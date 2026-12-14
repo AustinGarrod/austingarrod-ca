@@ -3,8 +3,8 @@ import profileData from "./profile.json";
 export type ProjectStatus = "Public" | "Public preview" | "Private case study" | "Private prototype" | "Archived public";
 export type ProjectVisual = "portfolio" | "cadence" | "spools" | "charity" | "nfc" | "civic" | "campaign" | "screenshot";
 export type ProjectIcon = "blocks" | "radio" | "database" | "cpu" | "map" | "globe" | "layers";
-export type UtilityStatus = "Available";
-export type UtilityIcon = "map-pinned" | "swords" | "book-open";
+export type UtilityStatus = "Available" | "Preview";
+export type UtilityIcon = "map-pinned" | "swords" | "book-open" | "trees";
 
 export type Profile = {
   name: string;

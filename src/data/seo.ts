@@ -298,7 +298,8 @@ export function createUtilityApplicationSchema(utility: Utility): JsonLd {
     url: getUtilityUrl(utility),
     applicationCategory: "UtilitiesApplication",
     operatingSystem: "Any modern web browser",
-    browserRequirements: utility.slug === "radius-map" ? "Requires JavaScript; location access is optional" : "Requires JavaScript; browser storage enables saved progress",
+    browserRequirements: ["radius-map", "ontario-outdoors"].includes(utility.slug)
+      ? "JavaScript is required. Location access is optional." : "JavaScript and browser storage enable saved progress.",
     creator: {
       "@id": PERSON_ID
     },

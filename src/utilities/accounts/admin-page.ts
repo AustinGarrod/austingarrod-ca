@@ -1,6 +1,7 @@
 import { attachRetailerHistory } from "./admin-retailer-history";
 import { APIError, refreshSession, requestUtilityAdmin, subscribeSession, type AccountSession } from "../../../packages/accounts/client";
 import { createRetailerDirectory } from "./admin-retailer-directory";
+import { attachOutdoorReview } from "./outdoors-review";
 import { item, saveTable } from "./admin-save-table";
 import type { BinderStockCard } from "../../../packages/accounts/client";
 import { retailerFields, savedDataView, type BinderShare, type SavedVersion } from "./admin-save-view";
@@ -66,6 +67,7 @@ const appNames = new Map(appCards.map(card => [card.dataset.adminApp!, card.data
 const documentNames: Record<string, string> = {
   binder: "National Dex binder", "master-sets": "Named set binders", preferences: "Retailer preferences", progress: "Progress",
   intentions: "Intentions", checkpoints: "Checkpoints", comparison: "Saved comparison", measurements: "Measurements",
+  library: "Favourites and filters",
 };
 const number = new Intl.NumberFormat();
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -73,6 +75,7 @@ const time = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle
 
 let viewer: AccountSession | null = null;
 const retailerDirectory = createRetailerDirectory(() => viewer?.user?.id, handleAccess);
+const outdoorReview = attachOutdoorReview(() => viewer?.user?.id, handleAccess, messageFor);
 let overviewGeneration = 0;
 let directoryGeneration = 0;
 let detailGeneration = 0;
@@ -156,6 +159,7 @@ function showGate(message: string, action?: "sign-in" | "retry" | "switch"): voi
   viewer = null;
   resetHistory();
   retailerDirectory.reset();
+  outdoorReview.reset();
   ++overviewGeneration;
   ++directoryGeneration;
   clearDetail();
@@ -215,6 +219,7 @@ async function loadOverview(session: AccountSession, initial = false): Promise<v
     gate.hidden = true;
     dashboard.hidden = selectedAccount !== null;
     if (!initial) retailerDirectory.refresh();
+    if (!initial) outdoorReview.refresh();
     await loadDirectory();
   } catch (error) {
     if (generation !== overviewGeneration || handleAccess(error)) return;
