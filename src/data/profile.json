@@ -13,13 +13,13 @@
   },
   "pageMetadata": {
     "/": {
-      "lastModified": "2026-10-22"
+      "lastModified": "2026-12-18"
     },
     "/about/": {
       "lastModified": "2026-10-17"
     },
     "/projects/": {
-      "lastModified": "2026-11-13"
+      "lastModified": "2026-12-18"
     },
     "/utilities/": {
       "lastModified": "2026-11-13"
@@ -372,46 +372,46 @@
     {
       "slug": "cadence",
       "title": "Cadence",
-      "label": "Minimalist podcast player",
-      "summary": "An independent, account-free podcast player for Android, built with Kotlin Multiplatform around local-first libraries, flexible playback, offline listening, and portable backups.",
-      "role": "Independent developer across the Kotlin Multiplatform app, Cloudflare services, and product website",
+      "label": "Podcast player for Android",
+      "summary": "Cadence is on Google Play. Listen offline without an account. Adults in supported regions can turn on ad skipping for downloaded English-language episodes.",
+      "role": "Independent developer of the Kotlin Multiplatform app, Cloudflare services and product website",
       "details": [
-        "Built Cadence as an account-free Android podcast player, with subscriptions, playback state, playlists, bookmarks, history, and preferences kept on the device.",
-        "Supports public-directory search, direct RSS entry, offline downloads, adjustable playback, chapters and transcripts, OPML, Pocket Casts imports, and Cadence backup and restore.",
-        "Keeps crash reporting and sanitized diagnostics transparent and user-disableable, with exact app and website data boundaries documented publicly.",
-        "Uses repeatable Android build and release checks alongside a React and TypeScript website for the waitlist, privacy policy, and support."
+        "Published Cadence on Google Play with offline downloads, per-show playback controls, chapters and publisher transcripts.",
+        "Kept followed shows, queues, listening history and playback positions on the device. Listeners can bring over a library with OPML or a Pocket Casts import and move it again with a Cadence backup.",
+        "Added optional episode analysis with a verified account. Listeners can skip ads, promotions or both, then tap Undo to hear a skipped segment.",
+        "Built the account and analysis services on Cloudflare and integrated monthly subscriptions through Google Play."
       ],
       "cardHighlights": [
-        "Account-free, local-first listening covers queues, playlists, bookmarks, history, downloads, and flexible playback.",
-        "Public RSS support, portable imports and backups, and user-disableable diagnostics keep listeners in control."
+        "Shipped a Kotlin Multiplatform podcast player with on-device libraries and portable backups.",
+        "Listeners choose whether to skip ads, promotions or both. A single tap brings a skipped segment back."
       ],
       "caseStudySections": [
         {
           "title": "Problem",
           "points": [
-            "Podcast apps often tie core listening to accounts, cloud services, advertising, or busy discovery surfaces.",
-            "The product needed imports, downloads, and playback state to remain reliable through offline use and interrupted operations."
+            "A listener who downloads a show before a commute needs the episode and their place in it, even when the connection drops.",
+            "Some listeners want to skip sponsor reads and still hear the host’s own announcements. A single skip setting would lose that distinction."
           ]
         },
         {
           "title": "Approach",
           "points": [
-            "Center the product around local application state and explicit user control instead of accounts or remote synchronization.",
-            "Build broad listening features behind a quiet interface, then make diagnostics and data handling visible, documented, and user-disableable."
+            "Keep the library and playback position on the device. Support OPML and Pocket Casts imports, and let listeners move to another phone with a Cadence backup.",
+            "Make analysis optional and separate ads from show promotions. Put Undo in the player immediately after a skip so listeners can recover a missed sentence."
           ]
         },
         {
           "title": "System shape",
           "points": [
-            "Kotlin Multiplatform models subscriptions, episodes, playback state, queues, playlists, bookmarks, history, and import state across the app.",
-            "Native Android media integration, device-harness workflows, Android Auto checks, and release builds support repeatable validation."
+            "Kotlin Multiplatform manages the library, queue and listening progress. Android handles playback, downloads and Android Auto controls.",
+            "When a listener opts in, Cadence temporarily uploads completed downloads for analysis and saves skip times on the device. Streaming follows the ordinary playback path."
           ]
         },
         {
           "title": "Current state",
           "points": [
-            "The product website, waitlist, privacy policy, and support documentation are live at cadenceplayer.com while the Android app remains in development.",
-            "The app is actively versioned and validated across shared code, Android devices, Android Auto, and release builds."
+            "Listening is free. On Cadence 2.0.39 or later for Android, listeners aged 18 or older in supported regions can try three hours of episode analysis free, once per verified email address.",
+            "The trial can cover several English-language downloads, each up to two hours long. Replaying an episode with saved skips uses no additional time. Google Play handles monthly subscriptions for more hours."
           ]
         }
       ],
@@ -423,20 +423,20 @@
         "TypeScript",
         "Vinext",
         "Cloudflare",
-        "Sentry",
+        "GlitchTip",
         "PowerShell"
       ],
-      "status": "Public preview",
+      "status": "Public",
       "visual": "screenshot",
       "icon": "radio",
       "href": "https://cadenceplayer.com/",
       "screenshot": {
-        "path": "/images/projects/cadence.webp",
-        "alt": "Cadence product website with its podcast player introduction and Android Now Playing interface.",
-        "width": 1425,
-        "height": 1000
+        "path": "/images/projects/cadence-android.jpg",
+        "alt": "Cadence homepage with the Android player, Google Play download link and optional ad skipping for adults in supported regions.",
+        "width": 1410,
+        "height": 990
       },
-      "lastModified": "2026-10-22"
+      "lastModified": "2026-12-18"
     },
     {
       "slug": "idle-slayer-companion",
