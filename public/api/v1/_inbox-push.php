@@ -7,23 +7,27 @@ use Minishlink\WebPush\WebPush;
 const INBOX_EVENTS = ["question", "permission", "complete", "blocked", "progress"];
 
 // Keep the pilot key with the private account configuration, outside dist.
-function inbox_vapid(array $c, bool $create = false): array
+function inbox_vapid(array $c, bool $create = false, ?string $root = null): array
 {
     if (isset($c["inboxVapid"])) {
         return $c;
     }
-    $home = getenv("HOME") ?: getenv("USERPROFILE");
-    $dir = dirname(getenv("ACCOUNTS_CONFIG") ?: $home . "/private/accounts.php");
+    $root ??= dirname(__DIR__, 2);
+    // LiteSpeed may omit HOME for web requests while cron provides it.
+    $dir = dirname(accounts_config_path($root));
     $path = $dir . "/agent-inbox-vapid.json";
-    if (!accounts_private_path($dir, dirname(__DIR__, 2)) || is_link($path) || (!$create && !is_file($path))) {
+    if (!accounts_private_path($dir, $root) || is_link($path) || (!$create && !is_file($path))) {
+        $c["inboxPushStatus"] = "storage";
         return $c;
     }
     $fp = @fopen($path, $create ? "c+" : "r");
     if (!$fp) {
+        $c["inboxPushStatus"] = "storage";
         return $c;
     }
     try {
         if (!flock($fp, $create ? LOCK_EX : LOCK_SH)) {
+            $c["inboxPushStatus"] = "busy";
             return $c;
         }
         $raw = fread($fp, 4096);
@@ -39,8 +43,11 @@ function inbox_vapid(array $c, bool $create = false): array
         $keys = json_decode($raw, true);
         if (isset($keys["publicKey"], $keys["privateKey"], $keys["subject"])) {
             $c["inboxVapid"] = $keys;
+        } else {
+            $c["inboxPushStatus"] = "keys";
         }
     } catch (Throwable) {
+        $c["inboxPushStatus"] = "setup";
         error_log("Inbox VAPID key unavailable.");
     } finally {
         fclose($fp);

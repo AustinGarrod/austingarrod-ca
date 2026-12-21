@@ -17,6 +17,33 @@ function expect_push(bool $ok, string $label): void
     }
 }
 $db = accounts_database($c);
+$configFile = getenv("ACCOUNTS_CONFIG");
+$home = getenv("HOME");
+$profile = getenv("USERPROFILE");
+$testHome = dirname($configFile) . "/host";
+$root = $testHome . "/public_html";
+mkdir($root, 0700, true);
+mkdir($testHome . "/private", 0700);
+try {
+    // Model the same account under a web SAPI without a home variable and
+    // the scheduled worker with a home directory. Neither may rotate the key.
+    putenv("ACCOUNTS_CONFIG");
+    putenv("HOME");
+    putenv("USERPROFILE");
+    expect_push(accounts_config_path($root) === $testHome . "/private/accounts.php", "web configuration path");
+    $web = inbox_vapid($c, true, $root);
+    expect_push(!empty($web["inboxVapid"]["publicKey"]), "web key without home environment");
+    putenv("HOME=" . $testHome);
+    $cron = inbox_vapid($c, false, $root);
+    expect_push($web["inboxVapid"] === $cron["inboxVapid"], "worker sees the web key");
+    putenv("ACCOUNTS_CONFIG=" . $root . "/accounts.php");
+    $denied = inbox_vapid($c, true, $root);
+    expect_push(!isset($denied["inboxVapid"]) && !is_file($root . "/agent-inbox-vapid.json"), "no webroot key");
+} finally {
+    putenv("ACCOUNTS_CONFIG=" . $configFile);
+    putenv($home === false ? "HOME" : "HOME=" . $home);
+    putenv($profile === false ? "USERPROFILE" : "USERPROFILE=" . $profile);
+}
 $c = inbox_vapid($c, true);
 expect_push(strlen($c["inboxVapid"]["publicKey"] ?? "") === 87, "VAPID bootstrap");
 $user = $db->query("SELECT user_id,token_hash FROM accounts_sessions WHERE user_id IS NOT NULL LIMIT 1")->fetch();

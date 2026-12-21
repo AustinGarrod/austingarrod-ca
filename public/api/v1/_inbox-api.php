@@ -59,6 +59,7 @@ function inbox_list(PDO $db, array $c, array $session): array
         "pairs" => $pairs,
         "devices" => $devices,
         "vapid" => $c["inboxVapid"]["publicKey"] ?? null,
+        "pushStatus" => $c["inboxPushStatus"] ?? null,
     ];
 }
 

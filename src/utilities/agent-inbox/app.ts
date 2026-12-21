@@ -58,6 +58,7 @@ interface Inbox {
   pairs: Pair[];
   more: boolean;
   vapid: string | null;
+  pushStatus: "storage" | "busy" | "keys" | "setup" | null;
   devices: (Entry & { currentSession: number; prefs: string })[];
 }
 type Result = { permit: string; pem: string; keyId: string; signature?: string };
@@ -527,8 +528,15 @@ function renderSettings(data: Inbox) {
   el<HTMLButtonElement>("push").disabled = !data.vapid;
   const steps = el("steps");
   steps.replaceChildren();
+  const pushIssues = {
+    storage: "The server could not open its private notification settings.",
+    busy: "The notification service is busy. Try again in a moment.",
+    keys: "The server needs a notification key.",
+    setup: "The server could not finish setting up notifications.",
+  };
   el("setup-description").textContent = !data.vapid
-    ? "Push delivery is unavailable on the server. You can still check this inbox and reply with a passkey."
+    ? (data.pushStatus ? pushIssues[data.pushStatus] : "Push delivery is unavailable on the server.") +
+      " You can still check this inbox and reply with a passkey."
     : !data.keys.length
       ? "Add a passkey to verify each reply with your fingerprint, face or PIN."
       : !device

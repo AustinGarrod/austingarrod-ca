@@ -164,10 +164,15 @@ function accounts_private_path(string $path, string $webroot): bool
     return $real !== $root && !str_starts_with($real, $root.'/');
 }
 
-function accounts_config(string $webroot, ?string $explicit = null): ?array
+function accounts_config_path(string $webroot): string
 {
     $home = getenv('HOME') ?: getenv('USERPROFILE') ?: dirname($webroot);
-    $path = $explicit ?? (getenv('ACCOUNTS_CONFIG') ?: $home.'/private/accounts.php');
+    return getenv('ACCOUNTS_CONFIG') ?: $home.'/private/accounts.php';
+}
+
+function accounts_config(string $webroot, ?string $explicit = null): ?array
+{
+    $path = $explicit ?? accounts_config_path($webroot);
     clearstatcache(true, $path);
     $real = realpath($path);
     if ($real === false || !is_file($real)) {
