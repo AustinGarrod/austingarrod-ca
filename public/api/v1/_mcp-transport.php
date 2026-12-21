@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__.'/_mcp-write.php';
+require_once __DIR__.'/_inbox.php';
 require_once __DIR__.'/_mcp-vendor/autoload.php';
 
 use Mcp\Schema\Content\TextContent;
@@ -18,7 +19,7 @@ use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7Server\ServerRequestCreator;
 
 const MCP_TOOL_BODY_LIMIT = 65536;
-const MCP_WRITE_TOOLS = ['preview_change', 'apply_change'];
+const MCP_WRITE_TOOLS = ['preview_change', 'apply_change', 'notify', 'ask', 'cancel_question'];
 
 function mcp_change_schema(string $app): array
 {
@@ -84,6 +85,7 @@ function mcp_change_schema(string $app): array
 
 function mcp_tools(string $app): array
 {
+    if ($app === 'agent-inbox') return inbox_tools();
     $query = ['query' => ['type' => 'string', 'maxLength' => 120]];
     $limit = ['limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]];
     $page = $limit + ['offset' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 1000000]];
@@ -169,6 +171,7 @@ function mcp_call(PDO $db, array $config, array $grant, string $root, string $to
     if (in_array($tool, MCP_WRITE_TOOLS, true) && !$grant['can_write']) {
         accounts_fail(403, 'insufficient_scope', 'Reconnect with permission to edit this utility.');
     }
+    if ($grant['app'] === 'agent-inbox') return inbox_call($db, $config, $grant, $tool, $args);
     $app = $grant['app'];
     $user = $grant['user_id'];
     return match ($tool) {
@@ -184,6 +187,7 @@ function mcp_call(PDO $db, array $config, array $grant, string $root, string $to
 
 function mcp_run_transport(PDO $db, array $config, array $grant, string $root): void
 {
+    if ($grant['app'] === 'agent-inbox' && inbox_skill_request()) return;
     $factory = new Psr17Factory();
     $request = (new ServerRequestCreator($factory, $factory, $factory, $factory))->fromGlobals();
     $chatgpt = $grant['client_id'] === MCP_CHATGPT_CLIENT;
@@ -204,6 +208,13 @@ function mcp_run_transport(PDO $db, array $config, array $grant, string $root): 
         $request = $request->withBody($factory->createStream($raw));
     }
     $server = Server::builder()->setServerInfo($grant['app'], '1.0.0');
+    if ($grant['app']==='agent-inbox') {
+        $server->setCapabilities(new \Mcp\Schema\ServerCapabilities(prompts:false,
+            extensions:['io.modelcontextprotocol/skills'=>(object)[]]));
+        $server->setInstructions('Follow the installed Agent Inbox skill for completed tasks and questions. Verify the exact question and passkey receipt before acting.');
+        $server->addResource(static fn():string => file_get_contents(__DIR__.'/_mcp-data/agent-inbox.md'),
+            'skill://agent-inbox/SKILL.md', 'agent-inbox', mimeType:'text/markdown');
+    }
     $tools = mcp_tools($grant['app']);
     if ($chatgpt) {
         $tools = array_diff_key($tools, array_fill_keys(MCP_WRITE_TOOLS, true));

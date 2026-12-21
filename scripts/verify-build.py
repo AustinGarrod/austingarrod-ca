@@ -148,7 +148,7 @@ for route in routes:
         flags=re.DOTALL,
     )
     ids = re.findall(r'\sid="([^"]+)"', markup)
-    private_view = route.startswith("/account/") or route in (shared_binder_route, "/utilities/ontario-outdoors/")
+    private_view = route.startswith("/account/") or route in (shared_binder_route, "/utilities/ontario-outdoors/", "/utilities/agent-inbox/")
 
     check(len(re.findall(r"<h1(?:\s|>)", markup)) == 1, f"{route} must contain exactly one h1")
     check(len(re.findall(r"<main(?:\s|>)", markup)) == 1, f"{route} must contain exactly one main")
@@ -158,7 +158,7 @@ for route in routes:
     check(len(ids) == len(set(ids)), f"{route} contains duplicate ids")
     if private_view:
         check(ANALYTICS_SCRIPT not in markup and ANALYTICS_RECORDER not in markup, f"{route} must not load analytics or recordings")
-        if route != "/utilities/ontario-outdoors/" or any(u["slug"] == "ontario-outdoors" and u["status"] == "Preview" for u in utilities):
+        if route.startswith("/account/") or route == shared_binder_route or any(route == f"/utilities/{u['slug']}/" and u["status"] == "Preview" for u in utilities):
             check('name="robots" content="noindex"' in markup, f"{route} must not be indexed")
         check('data-analytics-private' in markup and 'rr-block' in markup, f"{route} must exclude content from recording")
         check('name="portfolio-telemetry" content="disabled"' in markup, f"{route} must disable browser diagnostics")
@@ -311,7 +311,7 @@ for link in untracked_external_links:
     check(share_preview or map_credit, "Built HTML contains untracked external links")
 expected_private_downloads = {
     f'/account/assistant-skills/{name}{suffix}.zip'
-    for name in ("pokedex-binder", "idle-slayer-companion")
+    for name in ("pokedex-binder", "idle-slayer-companion", "agent-inbox")
     for suffix in ("", "-plugin")
 }
 for link in untracked_download_links:
@@ -699,12 +699,16 @@ for required in [
     "api/v1/_mcp-data/.htaccess",
     "api/v1/_mcp-data/companion-reset-rules.json",
     "api/v1/_mcp-data/wiki-priorities.json",
+    "utilities/agent-inbox/manifest.webmanifest", "utilities/agent-inbox/sw.js",
+    "utilities/agent-inbox/icon-192.png", "utilities/agent-inbox/icon-512.png",
+    "account/assistant-skills/agent-inbox-helper.zip", "api/v1/_mcp-data/agent-inbox.md",
+    "api/v1/inbox.php", "api/v1/_inbox.php", "api/v1/_inbox-push.php", "api/v1/_inbox-verify.php", "api/v1/_inbox-api.php",
     "api/v1/_mcp-vendor/.htaccess",
     "api/v1/_mcp-vendor/autoload.php",
 ]:
     check((DIST / required).is_file(), f"Missing utility MCP release file {required}")
 
-for name in ("pokedex-binder", "idle-slayer-companion"):
+for name in ("pokedex-binder", "idle-slayer-companion", "agent-inbox"):
     source = ROOT / "plugins" / name
     skill = f"{name}/SKILL.md"
     for filename, bundle_source, entries in (

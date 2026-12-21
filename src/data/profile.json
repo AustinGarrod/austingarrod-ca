@@ -168,6 +168,21 @@
   ],
   "utilities": [
     {
+      "slug": "agent-inbox",
+      "title": "Agent Inbox",
+      "label": "AI notifications",
+      "summary": "Get a notification when Codex or Claude finishes a task or needs your input. Reply from your phone with a passkey.",
+      "capabilities": [
+        "See pending questions and completed work in one private inbox",
+        "Answer with a quick choice or a short message",
+        "Pair a browser to review encrypted permission requests"
+      ],
+      "stack": ["Web Push", "Passkeys", "MCP"],
+      "status": "Preview",
+      "icon": "inbox",
+      "lastModified": "2026-12-21"
+    },
+    {
       "slug": "pokemon-binder",
       "title": "Pokémon Binder Tracker",
       "label": "Pokémon collection planner",

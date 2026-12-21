@@ -1,5 +1,7 @@
 # HostPapa utility MCP
 
+[Agent Inbox](agent-inbox.md) uses a separate OAuth resource for messages, passkey replies and optional encrypted native prompts. Review the pilot and key setup before deploying.
+
 Pokémon Binder Tracker and Idle Slayer Companion each expose a Streamable HTTP endpoint under
 `/api/v1/mcp/`. They share the existing HostPapa account sign-in and MySQL documents.
 The public installation instructions are at `/account/assistants/`. Codex and Claude
@@ -17,7 +19,7 @@ ChatGPT web uses the same URLs with OAuth and Client Identifier Metadata Documen
    `php server/mcp/migrate.php /absolute/private/accounts-setup.php` as the
    schema setup user after the account schema exists. The additive DDL can run
    twice. Grant the account runtime its ordinary DML privileges on the four
-   `accounts_mcp_*` tables. The runtime needs no DDL.
+   `accounts_mcp_*` tables and the six `inbox_*` tables. The runtime needs no DDL.
 3. Use the current HostPapa FTPS workflow to deploy with both utility entries
    disabled. Keep production switches in a private sibling file named
    \`utility-mcp.json\` beside \`accounts.php\`. Its utility objects use the same

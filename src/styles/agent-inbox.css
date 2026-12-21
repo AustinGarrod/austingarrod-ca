@@ -1,0 +1,292 @@
+.inbox-app {
+  min-height: 100dvh;
+  font:
+    16px/1.55 "Inter",
+    sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.inbox-app [hidden] {
+  display: none !important;
+}
+.inbox-app :is(p, h1, h2, h3, ol) {
+  margin: 0;
+  letter-spacing: 0;
+}
+.inbox-app h1 {
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  line-height: 1.12;
+  font-weight: 700;
+}
+.inbox-app h2 {
+  font-size: 1.28rem;
+  line-height: 1.35;
+}
+.inbox-app h3 {
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+.inbox-app p {
+  color: var(--muted);
+  max-width: 66ch;
+}
+.inbox-app .frame {
+  width: min(1024px, 92%);
+  margin-inline: auto;
+}
+.inbox-app main {
+  padding-bottom: 5rem;
+}
+.inbox-app header {
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.inbox-app .top,
+.inbox-app .heading,
+.inbox-app .line,
+.inbox-app .actions,
+.inbox-app nav,
+.inbox-app #steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.inbox-app .top,
+.inbox-app .heading,
+.inbox-app .line {
+  justify-content: space-between;
+}
+.inbox-app .top {
+  min-height: 60px;
+  padding-block: 8px;
+}
+.inbox-app .heading {
+  padding: clamp(24px, 5vw, 52px) 0 24px;
+}
+.inbox-app :is(.eyebrow, .meta, legend) {
+  font:
+    600 0.8rem/1.5 "JetBrains Mono",
+    monospace;
+  color: var(--secondary);
+  text-transform: uppercase;
+}
+.inbox-app a,
+.inbox-app button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font:
+    600 0.94rem/1.4 "Inter",
+    sans-serif;
+  color: var(--ink);
+}
+.inbox-app a:not(.button) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  min-height: 40px;
+}
+.inbox-app .top a {
+  text-decoration: none;
+}
+.inbox-app button {
+  cursor: pointer;
+  background: white;
+  min-height: 46px;
+  padding: 10px 16px;
+  border: 1px solid var(--control-line);
+}
+.inbox-app button:hover {
+  background: var(--surface-low);
+}
+.inbox-app .dark,
+.inbox-app .primary,
+.inbox-app button[aria-pressed="true"] {
+  color: white;
+  background: black;
+  border-color: black;
+}
+.inbox-app .dark:hover,
+.inbox-app .primary:hover {
+  background: var(--secondary);
+}
+.inbox-app button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.inbox-app :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.inbox-app .welcome,
+.inbox-app .setting {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 36px;
+  border: 1px solid var(--line);
+  background: white;
+  padding: clamp(20px, 4vw, 42px);
+}
+.inbox-app .symbol {
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  color: white;
+  background: var(--secondary);
+  margin-bottom: 24px;
+}
+.inbox-app .welcome h2 {
+  font-size: clamp(1.6rem, 3vw, 2rem);
+}
+.inbox-app .welcome p,
+.inbox-app .setting p,
+.inbox-app #setup p {
+  margin: 8px 0 18px;
+}
+.inbox-app ol {
+  list-style: none;
+  padding: 0;
+}
+.inbox-app li {
+  display: flex;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.inbox-app li svg {
+  color: var(--secondary);
+  flex: none;
+}
+.inbox-app nav {
+  border-bottom: 1px solid var(--ink);
+  gap: 0;
+  margin-bottom: 24px;
+}
+.inbox-app nav button {
+  border: 0;
+  background: transparent;
+}
+.inbox-app #setup,
+.inbox-app #status:not(:empty),
+.inbox-app .notice {
+  background: var(--surface-low);
+  padding: 20px;
+  margin: 0 0 20px;
+  border-left: 3px solid var(--secondary);
+}
+.inbox-app #feed h2 {
+  margin: 26px 0 14px;
+}
+.inbox-app article {
+  background: white;
+  padding: 20px;
+  border: 1px solid var(--line);
+  margin: 0 0 12px;
+}
+.inbox-app article.pending {
+  border-left: 4px solid var(--secondary);
+}
+.inbox-app article:target {
+  outline: 2px solid var(--secondary);
+}
+.inbox-app .line {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.inbox-app .setting .line {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  margin-bottom: 12px;
+}
+.inbox-app article h3 {
+  margin: 12px 0 6px;
+}
+.inbox-app .message,
+.inbox-app pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  unicode-bidi: plaintext;
+}
+.inbox-app .actions {
+  margin-top: 16px;
+}
+.inbox-app .setting {
+  margin-bottom: 12px;
+  grid-template-columns: 2fr 3fr;
+}
+.inbox-app fieldset {
+  padding: 0;
+  border: 0;
+  margin: 0 0 16px;
+}
+.inbox-app label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+}
+.inbox-app input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--secondary);
+}
+.inbox-app textarea,
+.inbox-app pre {
+  width: 100%;
+  font: inherit;
+  padding: 12px;
+  border: 1px solid var(--line);
+  margin-block: 12px;
+}
+.inbox-app pre {
+  background: var(--surface-low);
+  font:
+    500 0.9rem/1.55 "JetBrains Mono",
+    monospace;
+}
+.inbox-app dialog {
+  position: fixed;
+  margin: auto;
+  padding: 24px;
+  width: min(600px, 94%);
+  max-height: 90dvh;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+}
+.inbox-app dialog::backdrop {
+  background: rgb(11 28 48 / 50%);
+}
+.inbox-app dialog p {
+  margin-top: 12px;
+}
+.inbox-app #review-status {
+  color: var(--danger);
+}
+@media (max-width: 680px) {
+  .inbox-app .welcome,
+  .inbox-app .setting {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .inbox-app .top {
+    font-size: 0.85rem;
+  }
+  .inbox-app .top #account {
+    max-width: 60%;
+  }
+  .inbox-app article.pending .actions button,
+  .inbox-app dialog .actions button,
+  .inbox-app #steps > * {
+    flex: 1 1 auto;
+  }
+  .inbox-app nav button {
+    flex: 1;
+  }
+  .inbox-app article {
+    padding: 16px;
+  }
+}

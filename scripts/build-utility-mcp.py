@@ -27,8 +27,13 @@ def write_bundle(filename, source, entries):
             archive.writestr(entry, (source / path).read_bytes(), compress_type=ZIP_DEFLATED)
 
 
-for name in ("pokedex-binder", "idle-slayer-companion"):
+copyfile(root / "plugins/agent-inbox/skills/agent-inbox/SKILL.md", data / "agent-inbox.md")
+for name in ("pokedex-binder", "idle-slayer-companion", "agent-inbox"):
     plugin = root / "plugins" / name
     skill = f"{name}/SKILL.md"
     write_bundle(f"{name}.zip", plugin / "skills", [skill])
     write_bundle(f"{name}-plugin.zip", plugin, [".claude-plugin/plugin.json", ".mcp.json", f"skills/{skill}"])
+
+helper = root / "tmp/inbox-helper"
+copyfile(root / "apps/agent-inbox-helper/README.md", helper / "README.md")
+write_bundle("agent-inbox-helper.zip", helper, ["agent-inbox.cjs", "README.md"])

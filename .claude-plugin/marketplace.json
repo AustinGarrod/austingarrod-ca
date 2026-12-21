@@ -8,6 +8,11 @@
   },
   "plugins": [
     {
+      "name": "agent-inbox",
+      "source": "./plugins/agent-inbox",
+      "description": "Get task alerts and answer agent questions with a passkey."
+    },
+    {
       "name": "pokedex-binder",
       "source": "./plugins/pokedex-binder",
       "description": "Find Pokémon and card printings, review a synced collection, or update owned National Dex entries."

@@ -1,0 +1,10 @@
+{
+  "name": "agent-inbox",
+  "version": "1.0.0",
+  "description": "Get task alerts and answer agent questions with a passkey.",
+  "author": {
+    "name": "Austin Garrod"
+  },
+  "homepage": "https://austingarrod.ca/account/assistants/",
+  "displayName": "Agent Inbox"
+}

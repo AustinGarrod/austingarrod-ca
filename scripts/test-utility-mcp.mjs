@@ -12,7 +12,7 @@ const php = process.env.PHP_BINARY || 'php';
 const extensions = execFileSync(php, ['-r', 'echo implode(",", get_loaded_extensions());'], { encoding: 'utf8' }).split(',');
 const phpDir = execFileSync(php, ['-r', 'echo dirname(PHP_BINARY);'], { encoding: 'utf8' }).trim();
 const flags = process.platform === 'win32' ? ['-d', 'extension_dir=' + join(phpDir, 'ext')] : [];
-for (const ext of ['mbstring', 'pdo_mysql']) if (!extensions.includes(ext)) flags.push('-d', 'extension=' + ext);
+for (const ext of ['mbstring', 'pdo_mysql', 'openssl', 'curl']) if (!extensions.includes(ext)) flags.push('-d', 'extension=' + ext);
 const dsn = process.env.ACCOUNTS_TEST_DSN;
 assert.ok(dsn?.startsWith('mysql:host=127.0.0.1;'), 'Set a loopback ACCOUNTS_TEST_DSN.');
 assert.ok(existsSync(join(root, 'dist/api/v1/_mcp-vendor/autoload.php')), 'Install the SDK and build dist first.');
@@ -20,6 +20,7 @@ const name = 'accounts_test_mcp_' + randomBytes(8).toString('hex');
 mkdirSync(join(root, 'tmp'), { recursive: true });
 const scratch = mkdtempSync(join(root, 'tmp/mcp-test-'));
 const env = { ...process.env, ACCOUNTS_TEST_DATABASE: name, ACCOUNTS_CONFIG: join(scratch, 'accounts.php'), REPORTING_DSN: '' };
+if (process.platform==='win32' && !env.OPENSSL_CONF) env.OPENSSL_CONF=join(phpDir,'extras/ssl/openssl.cnf');
 const phpRun = (path, ...args) => execFileSync(php, [...flags, join(root, path), ...args], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const fixture = action => phpRun('tests/mcp/fixtures.php', action);
 const socket = createServer();
@@ -39,7 +40,7 @@ const config = {
   dsn: dsn.replace(/;?dbname=[^;]*/i, '').replace(/;$/, '') + ';dbname=' + name,
   username: process.env.ACCOUNTS_TEST_USER || 'root', password: process.env.ACCOUNTS_TEST_PASSWORD || '',
   secret: randomBytes(32).toString('hex'),
-  mcp: { [binder]: { enabled: true }, [slayer]: { enabled: true } },
+  mcp: { 'agent-inbox': {enabled:true}, [binder]: { enabled: true }, [slayer]: { enabled: true } },
 };
 function writeConfig() {
   writeFileSync(env.ACCOUNTS_CONFIG, "<?php return json_decode(base64_decode('" + Buffer.from(JSON.stringify(config)).toString('base64') + "'), true);");
@@ -330,8 +331,8 @@ try {
   stage = 'assistant setup layout';
   await page.goto(origin + '/account/assistants/');
   assert.ok(await page.getByRole('heading', { name: 'ChatGPT web', exact: true }).isVisible());
-  assert.equal(await page.getByRole('link', { name: 'Download skill ZIP' }).count(), 2);
-  assert.equal(await page.getByRole('link', { name: 'Download Claude plugin ZIP' }).count(), 2);
+  assert.equal(await page.getByRole('link', { name: 'Download skill ZIP' }).count(), 3);
+  assert.equal(await page.getByRole('link', { name: 'Download Claude plugin ZIP' }).count(), 3);
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     assert.ok(await page.evaluate(() => {
@@ -345,6 +346,14 @@ try {
         });
     }), 'Assistant setup needs separation without overflow at ' + width + 'px');
   }
+
+  stage = 'Agent Inbox';
+  await (await import('./test-agent-inbox.mjs')).testInbox({
+    connect, users, browser, rpc, rpcBody, tool, origin, request, browserHeaders, config, writeConfig, root
+  });
+
+  stage = 'Web Push encryption, delivery and retention';
+  phpRun('tests/mcp/inbox-push.php');
 
   stage = 'expiry, refresh replay and rollback';
   fixture('expire');

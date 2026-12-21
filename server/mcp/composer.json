@@ -2,7 +2,10 @@
   "name": "austingarrod/utility-mcp",
   "require": {
     "php": "~8.4.0",
+    "guzzlehttp/guzzle": "^8.8",
+    "lbuchs/webauthn": "^2.2",
     "mcp/sdk": "^0.10.0",
+    "minishlink/web-push": "^11.0",
     "nyholm/psr7": "^1.8",
     "nyholm/psr7-server": "^1.1",
     "symfony/polyfill-intl-normalizer": "^1.43"

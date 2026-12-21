@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__.'/_sync.php';
 
 const MCP_APPS = [
+    'agent-inbox' => 'Agent Inbox',
     'pokedex-binder' => 'Pokémon Binder Tracker',
     'idle-slayer-companion' => 'Idle Slayer Companion',
 ];
@@ -29,7 +30,7 @@ function mcp_runtime_config(array $config, string $root): array
     $path = dirname($accounts).'/utility-mcp.json';
     clearstatcache(true, $path);
     if (!is_file($path) && !is_link($path)) {
-        return $config;
+        return mcp_inbox_preview($config,$root);
     }
     $config['mcp'] = [];
     if (!accounts_private_path($path, $root)) {
@@ -53,6 +54,18 @@ function mcp_runtime_config(array $config, string $root): array
                     fn($id) => is_string($id) && preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $id)) : [],
             ];
         }
+    }
+    return is_array($flags) && !array_key_exists('agent-inbox',$flags) ? mcp_inbox_preview($config,$root) : $config;
+}
+
+// Only an existing sole private operator can bootstrap a pilot. Explicit MCP flags always win.
+function mcp_inbox_preview(array $config, string $root): array
+{
+    if (isset($config['mcp']['agent-inbox']) || $config['allowedOrigin']!=='https://austingarrod.ca') return $config;
+    require_once __DIR__.'/_admin.php';
+    $admin=accounts_admin_config($root);
+    if (count($admin['operators']??[])===1) {
+        $config['mcp']['agent-inbox']=['enabled'=>false,'previewAccounts'=>$admin['operators']];
     }
     return $config;
 }
@@ -129,7 +142,8 @@ function mcp_metadata(array $config, ?string $app): array
         'authorization_response_iss_parameter_supported' => true,
         'scopes_supported' => [
             mcp_scope('pokedex-binder', false), mcp_scope('pokedex-binder', true),
-            mcp_scope('idle-slayer-companion', false), mcp_scope('idle-slayer-companion', true), 'offline_access',
+            mcp_scope('idle-slayer-companion', false), mcp_scope('idle-slayer-companion', true),
+            mcp_scope('agent-inbox', false), mcp_scope('agent-inbox', true), 'offline_access',
         ],
     ];
 }
@@ -139,7 +153,7 @@ function mcp_challenge(array $config, string $app, bool $needWrite = false, bool
     $meta = $config['allowedOrigin'].'/.well-known/oauth-protected-resource'.MCP_ROOT.'/'.$app;
     $error = $needWrite ? ', error="insufficient_scope", scope="'.mcp_scopes($app, true).'"' : ($invalid ? ', error="invalid_token"' : '');
     header('WWW-Authenticate: Bearer resource_metadata="'.$meta.'"'.$error);
-    accounts_fail($needWrite ? 403 : 401, $needWrite ? 'insufficient_scope' : 'invalid_token', $needWrite ? 'Connect this assistant with permission to edit your saves.' : 'Connect your utility account to continue.');
+    accounts_fail($needWrite ? 403 : 401, $needWrite ? 'insufficient_scope' : 'invalid_token', $needWrite ? 'Reconnect with write permission for this utility.' : 'Connect your utility account to continue.');
 }
 
 function mcp_invalid_request(): never
@@ -426,6 +440,7 @@ function mcp_revoke_user(PDO $db, string $user): void
     try {
         accounts_lock_user($db, $user);
         accounts_query($db, 'UPDATE accounts_mcp_grants SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL', [time(), $user]);
+        accounts_query($db, 'DELETE FROM inbox_pairs WHERE user_id=?', [$user]);
     } catch (PDOException $error) {
         // Accounts continue to operate during deployment before the additive MCP migration.
         if ($error->getCode() !== '42S02') {

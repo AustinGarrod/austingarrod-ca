@@ -18,7 +18,7 @@ try {
         throw new RuntimeException();
     }
     $db = accounts_database($config);
-    foreach (explode(';', file_get_contents(__DIR__.'/schema.sql')) as $sql) {
+    foreach (explode(';', file_get_contents(__DIR__.'/schema.sql').file_get_contents(__DIR__.'/inbox.sql')) as $sql) {
         if (trim($sql) !== '') {
             $db->exec($sql);
         }

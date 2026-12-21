@@ -1,5 +1,5 @@
 ---
-import { ArrowRight, BookOpen, MapPinned, Swords, Trees } from "@lucide/astro";
+import { ArrowRight, Inbox, BookOpen, MapPinned, Swords, Trees } from "@lucide/astro";
 import { getUtilityPath } from "@data/seo";
 import type { Utility } from "@data/profile";
 
@@ -9,7 +9,7 @@ interface Props {
 
 const { utility } = Astro.props;
 const href = getUtilityPath(utility);
-const icons = { "map-pinned": MapPinned, swords: Swords, "book-open": BookOpen, trees: Trees } as const;
+const icons = { "map-pinned": MapPinned, swords: Swords, "book-open": BookOpen, trees: Trees, inbox: Inbox } as const;
 const Icon = icons[utility.icon];
 ---
 

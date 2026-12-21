@@ -1,0 +1,92 @@
+---
+import { ArrowLeft, Bell, CheckCheck, ChevronRight, Inbox, Settings2, ShieldCheck } from "@lucide/astro";
+import BaseLayout from "@layouts/BaseLayout.astro";
+import { utilities } from "@data/profile";
+import { createUtilityApplicationSchema } from "@data/seo";
+import "@styles/agent-inbox.css";
+const tool = utilities.find(u => u.slug === "agent-inbox")!;
+---
+<BaseLayout shell="utility" title="Agent Inbox | Austin Garrod" description={tool.summary}
+  breadcrumbLabel={tool.title} structuredData={createUtilityApplicationSchema(tool)}
+  manifestPath="/utilities/agent-inbox/manifest.webmanifest" themeColor="#006a61"
+  bodyClass="inbox-app" privatePage noIndex={tool.status === "Preview"}>
+  <Fragment slot="head">
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+  </Fragment>
+  <div class="rr-block" data-analytics-private>
+    <header>
+      <div class="frame top">
+        <a href="/utilities/"><ArrowLeft size={17}/> Utilities</a>
+        <a id="account" href="/account/?returnTo=/utilities/agent-inbox/">Account</a>
+      </div>
+    </header>
+    <div class="frame">
+      <div class="heading">
+        <div><p class="eyebrow">AustinGarrod.ca</p><h1>Agent Inbox</h1></div>
+        <button id="install" hidden>Install app</button>
+      </div>
+      <p id="status" role="status">Checking your account…</p>
+      <section class="welcome" id="welcome" hidden>
+        <div>
+          <span class="symbol"><Inbox size={34}/></span>
+          <h2>Take your tasks with you.</h2>
+          {tool.status === "Preview" && <p class="meta">Private preview</p>}
+          <p>Get a notification when Codex or Claude finishes work or needs an answer. Check the details and reply from your phone.</p>
+          <a class="button primary" id="sign-in" href="/account/?returnTo=/utilities/agent-inbox/">Sign in to open inbox <ChevronRight size={17}/></a>
+        </div>
+        <ol>
+          <li><ShieldCheck/> <div><strong>Add a passkey</strong><p>Verify each answer with your fingerprint, face or PIN.</p></div></li>
+          <li><Bell/> <div><strong>Enable notifications</strong><p>Only the agent and event type appear on your lock screen.</p></div></li>
+          <li><CheckCheck/> <div><strong>Connect an agent</strong><p>Install the plugin and choose which assistants can reach you.</p></div></li>
+        </ol>
+      </section>
+      <section id="workspace" hidden>
+        <nav aria-label="Inbox">
+          <button id="messages" aria-pressed="true"><Inbox size={19}/> Inbox <span id="count"></span></button>
+          <button id="settings" aria-pressed="false"><Settings2 size={19}/> Settings</button>
+        </nav>
+        <section id="setup" hidden>
+          <h2>Set up your inbox</h2>
+          <p>Enable notifications on each device you use. You’ll need a passkey to reply.</p>
+          <div id="steps"></div>
+        </section>
+        <section id="feed"></section>
+        <section id="preferences" hidden>
+          <div class="setting">
+            <div><h2>Passkeys</h2><p>Verify each reply with a passkey. Removing a passkey also disconnects its paired helpers.</p></div>
+            <div><div id="keys"></div><button id="add">Add passkey</button></div>
+          </div>
+          <div class="setting">
+            <div><h2>Notifications</h2><p>Choose what arrives on this device. You can still read all messages in the inbox.</p></div>
+            <div>
+              <fieldset id="events"><legend>Alert me about</legend></fieldset>
+              <div class="actions">
+                <button id="push">Enable notifications</button>
+                <button id="test-push" hidden>Send a test</button>
+              </div>
+              <div id="devices"></div>
+            </div>
+          </div>
+          <div class="setting">
+            <div><h2>Connected agents</h2><p>Manage access for Codex and Claude. Connections can only check their own questions.</p></div>
+            <div><div id="connections"></div><a href="/account/assistants/">Connect an agent →</a></div>
+          </div>
+          <div class="setting">
+            <div><h2>Native approvals</h2><p>Pair this browser with the local helper to review encrypted permission requests. Each pairing belongs to one browser and passkey.</p></div>
+            <div><div id="pairs"></div><a href="/account/assistant-skills/agent-inbox-helper.zip">Download helper and instructions ↓</a></div>
+          </div>
+          <p><a href="/account/privacy/">Account privacy</a></p>
+        </section>
+      </section>
+      <dialog id="review" aria-labelledby="review-title">
+        <h2 id="review-title"></h2><div id="review-body"></div>
+        <p id="review-status" role="alert"></p>
+        <div class="actions"><button id="confirm" class="dark">Verify and send</button><button id="dismiss">Cancel</button></div>
+      </dialog>
+      <noscript>Enable JavaScript to open your inbox.</noscript>
+    </div>
+    <script>import "../../../utilities/agent-inbox/app";</script>
+  </div>
+</BaseLayout>

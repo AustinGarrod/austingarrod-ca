@@ -1,0 +1,16 @@
+{
+  "name": "agent-inbox",
+  "version": "1.0.0",
+  "description": "Get task alerts and answer agent questions with a passkey.",
+  "author": {
+    "name": "Austin Garrod"
+  },
+  "homepage": "https://austingarrod.ca/account/assistants/",
+  "hooks": "./hooks/codex.json",
+  "skills": "./skills",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Agent Inbox",
+    "shortDescription": "Get task alerts and answer agent questions with a passkey."
+  }
+}

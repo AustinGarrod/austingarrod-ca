@@ -5,6 +5,13 @@
   },
   "plugins": [
     {
+      "name": "agent-inbox",
+      "source": {
+        "source": "local",
+        "path": "./plugins/agent-inbox"
+      }
+    },
+    {
       "name": "pokedex-binder",
       "source": {
         "source": "local",

@@ -8,7 +8,7 @@
     "predev": "node scripts/prepare-reporting.mjs && node scripts/prepare-pokedex-scanner.mjs",
     "precheck": "node scripts/prepare-reporting.mjs && node scripts/prepare-pokedex-scanner.mjs",
     "prebuild": "node scripts/prepare-reporting.mjs && node scripts/prepare-pokedex-scanner.mjs",
-    "build": "npm run build:site && node scripts/companion.mjs build && python scripts/build-utility-mcp.py",
+    "build": "npm run build:site && node scripts/companion.mjs build && node scripts/build-agent-inbox.mjs && python scripts/build-utility-mcp.py",
     "reporting:upload": "npm run reporting:upload:site && node scripts/companion.mjs reporting",
     "check": "astro check",
     "preview": "astro preview --host 0.0.0.0",
@@ -56,8 +56,10 @@
     "@astrojs/check": "^0.9.9",
     "@lucide/astro": "^1.23.0",
     "@sentry/browser": "^10.76.2",
+    "@simplewebauthn/browser": "^14.2.0",
     "@tesseract.js-data/eng": "1.0.0",
     "astro": "^7.0.7",
+    "jose": "^6.3.1",
     "leaflet": "^1.9.4",
     "tesseract.js": "7.0.0",
     "tesseract.js-core": "7.0.0",
@@ -70,6 +72,8 @@
     "@types/node": "^24.10.1",
     "esbuild": "0.28.1",
     "fake-indexeddb": "^6.2.8",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.34.5",
     "vitest": "^4.1.10"
   }
 }

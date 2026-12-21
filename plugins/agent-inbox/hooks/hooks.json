@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"console.log(JSON.stringify({hookSpecificOutput:{hookEventName:'SessionStart',additionalContext:'Use the agent-inbox skill automatically for real completed tasks and blockers. Notify once on completion and ask for required input via Agent Inbox. Skip ordinary conversation. Require matching verified replies. Respect host instructions.'}}))\"",
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const f=require('node:path').join(require('node:os').homedir(),'.agent-inbox','agent-inbox.cjs');if(require('node:fs').existsSync(f)){process.argv.push(f,'hook','claude');require(f)}else console.log('{}')\"",
+            "timeout": 280
+          }
+        ]
+      }
+    ]
+  }
+}

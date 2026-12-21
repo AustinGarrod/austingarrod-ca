@@ -1,0 +1,603 @@
+import {
+  startAuthentication,
+  startRegistration,
+  type PublicKeyCredentialCreationOptionsJSON,
+  type PublicKeyCredentialRequestOptionsJSON,
+} from "@simplewebauthn/browser";
+import {
+  accountHref,
+  refreshSession,
+  subscribeSession,
+  type AccountSession,
+} from "../../../packages/accounts/client";
+import { assistantRequest, type AssistantConnection } from "../accounts/assistant-client";
+import { forget, pairBrowser, parseInvite, readPrompt, type Pair } from "./native";
+
+const events = {
+  question: "Questions",
+  permission: "Permission requests",
+  complete: "Completed tasks",
+  blocked: "Blocked tasks",
+  progress: "Progress updates",
+};
+const labels = {
+  test: "Test notification",
+  question: "Question",
+  permission: "Permission request",
+  complete: "Task complete",
+  blocked: "Blocked",
+  progress: "Progress",
+};
+interface Message {
+  id: string;
+  source: string;
+  agent: string;
+  created: number;
+  deadline: number;
+  kind: keyof typeof labels;
+  state: string;
+  answer?: string;
+  data: {
+    project: string;
+    task: string;
+    message: string;
+    mode: string;
+    choices?: string[];
+    envelope?: string;
+    requestId: string;
+  };
+}
+interface Entry {
+  id: string;
+  created: number;
+}
+interface Inbox {
+  items: Message[];
+  keys: Entry[];
+  pairs: Pair[];
+  more: boolean;
+  vapid: string | null;
+  devices: (Entry & { currentSession: number; prefs: string })[];
+}
+type Result = { permit: string; pem: string; keyId: string };
+const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const review = el<HTMLDialogElement>("review"),
+  confirm = el<HTMLButtonElement>("confirm"),
+  feed = el("feed");
+const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = "") => {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  element.className = cls;
+  return element;
+};
+const date = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const status = (s: string) => {
+  el("status").textContent = s;
+};
+const errorText = (error: unknown) =>
+  error instanceof Error && error.name === "Error"
+    ? error.message
+    : "Could not complete that action. Check your connection and try again.";
+let session: AccountSession,
+  snapshot: Inbox | undefined,
+  connected: AssistantConnection[] = [],
+  serial = 0,
+  offset = 0;
+let busy = false,
+  currentDevice = "",
+  activeUser = "",
+  registration: ServiceWorkerRegistration | undefined;
+let invitation = location.hash.startsWith("#pair=") ? location.hash.slice(6) : "";
+if (invitation) history.replaceState(null, "", location.pathname);
+const focusId = () => (/^#[0-9a-f-]{36}$/.test(location.hash) ? location.hash.slice(1) : "");
+function ensure(user: string) {
+  if (!user || activeUser !== user) throw new Error("Your account changed. Reload the inbox.");
+}
+async function api<T>(body?: object, query = ""): Promise<T> {
+  const user = activeUser;
+  ensure(user);
+  const response = await fetch("/api/v1/inbox.php" + query, {
+    cache: "no-store",
+    credentials: "same-origin",
+    method: body ? "POST" : "GET",
+    headers: {
+      "X-Account-ID": user,
+      ...(body ? { "X-CSRF-Token": session.csrfToken, "Content-Type": "application/json" } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await response.json();
+  ensure(user);
+  if (!response.ok) {
+    if (response.status === 401 || data.error?.code === "account_changed") {
+      clear();
+      void refreshSession().catch(() => {});
+    }
+    throw new Error(data.error?.message ?? "Inbox unavailable.");
+  }
+  return data;
+}
+async function act(work: () => Promise<void> | void) {
+  if (busy) return;
+  busy = true;
+  status("");
+  try {
+    await work();
+  } catch (error) {
+    if (review.open) el("review-status").textContent = errorText(error);
+    else status(errorText(error));
+  } finally {
+    busy = false;
+  }
+}
+function button(label: string, click: () => void | Promise<void>, cls = "") {
+  const b = node("button", label, cls);
+  b.type = "button";
+  b.onclick = () => void act(click);
+  return b;
+}
+function modal(title: string, details: HTMLElement[], action: string, send: () => Promise<void>) {
+  const user = activeUser;
+  el("review-title").textContent = title;
+  el("review-body").replaceChildren(...details);
+  el("review-status").textContent = "";
+  confirm.hidden = false;
+  confirm.textContent = action;
+  confirm.onclick = () =>
+    void act(async () => {
+      ensure(user);
+      confirm.disabled = true;
+      try {
+        await send();
+        ensure(user);
+        if (!confirm.hidden) review.close();
+        await refresh();
+      } finally {
+        confirm.disabled = false;
+      }
+    });
+  if (!review.open) review.showModal();
+}
+el("dismiss").onclick = () => {
+  if (!busy) review.close();
+};
+review.oncancel = (event) => {
+  if (busy) event.preventDefault();
+};
+review.onclose = () => {
+  el("review-body").replaceChildren();
+  confirm.onclick = null;
+  el("dismiss").textContent = "Cancel";
+};
+async function verify(action: string, fields: object = {}, expected?: string): Promise<Result> {
+  const user = activeUser;
+  if (!window.PublicKeyCredential)
+    throw new Error("This browser cannot verify passkeys. Use a supported browser.");
+  const { challengeId, options } = await api<{
+    challengeId: string;
+    options: PublicKeyCredentialCreationOptionsJSON | PublicKeyCredentialRequestOptionsJSON;
+  }>({ action, ...fields });
+  if (expected && options.challenge !== expected)
+    throw new Error("Request changed. Close this prompt and refresh.");
+  const credential =
+    action === "register"
+      ? await startRegistration({ optionsJSON: options as PublicKeyCredentialCreationOptionsJSON })
+      : await startAuthentication({ optionsJSON: options as PublicKeyCredentialRequestOptionsJSON });
+  ensure(user);
+  return api({ action: "finish", challengeId, credential });
+}
+async function addKey() {
+  const permit = snapshot?.keys.length ? (await verify("add-key")).permit : undefined;
+  await verify("register", { permit });
+  await refresh();
+  status("Passkey added.");
+}
+el("add").onclick = () => void act(addKey);
+function pairing() {
+  const text = invitation;
+  invitation = "";
+  const info = parseInvite(text);
+  const user = activeUser;
+  modal(
+    "Pair " + info.agent + "?",
+    [
+      node(
+        "p",
+        "Only continue if you started this pairing on your own computer. It can send encrypted permission requests to this browser.",
+      ),
+    ],
+    "Verify pairing",
+    async () => {
+      const code = await pairBrowser(user, info, (pair) => verify("pair", { pair }));
+      ensure(user);
+      el("review-body").replaceChildren(
+        node("p", "Enter these groups in your local helper. Do not share them."),
+        node("pre", code),
+      );
+      confirm.hidden = true;
+      el("dismiss").textContent = "Done";
+    },
+  );
+}
+async function showNative(item: Message) {
+  const user = activeUser;
+  const native = await readPrompt(user, item);
+  ensure(user);
+  function choose(allow: boolean) {
+    modal(
+      allow ? "Allow this action once?" : "Deny this action?",
+      [node("p", item.agent + " · " + date(item.deadline)), node("pre", native.display)],
+      allow ? "Verify and allow once" : "Verify and deny",
+      async () => {
+        const { answer, challenge } = await native.decide(allow ? "allow" : "deny");
+        ensure(user);
+        await verify("reply", { id: item.id, answer }, challenge);
+        status("Decision sent to the paired helper. Check the client for the outcome.");
+      },
+    );
+  }
+  const controls = node("div", "", "actions");
+  controls.append(
+    button("Deny", () => choose(false)),
+    button("Allow once", () => choose(true), "dark"),
+  );
+  modal(
+    "Review permission",
+    [node("p", item.agent + " · Expires " + date(item.deadline)), node("pre", native.display), controls],
+    "",
+    async () => {},
+  );
+  confirm.hidden = true;
+}
+function reply(item: Message, answer?: string) {
+  const { data } = item;
+  const text = node("textarea");
+  text.maxLength = 1000;
+  text.rows = 4;
+  text.setAttribute("aria-label", "Your reply");
+  modal(
+    "Reply to " + item.agent,
+    [
+      node("p", data.project + " / " + data.task),
+      node("p", data.message, "message"),
+      answer ? node("strong", answer) : text,
+    ],
+    "Verify and send",
+    async () => {
+      const value = answer ?? text.value.trim();
+      if (!value) throw new Error("Enter a reply first.");
+      text.readOnly = true;
+      try {
+        await verify("reply", { id: item.id, answer: value });
+      } finally {
+        text.readOnly = false;
+      }
+      status("Verified reply saved. The agent can now retrieve it.");
+    },
+  );
+}
+function card(item: Message) {
+  const { data, kind, state } = item,
+    pending = state === "pending";
+  const article = node("article", "", state);
+  article.id = item.id;
+  const line = node("div", "", "line");
+  line.append(node("span", item.agent + " / " + labels[kind], "meta"), node("time", date(item.created)));
+  article.append(line);
+  const actions = node("div", "", "actions");
+  if (kind === "permission") {
+    article.append(
+      node("h3", "Encrypted request"),
+      node("p", "Review on the paired browser by " + date(item.deadline) + "."),
+    );
+    actions.append(button("Review request", () => showNative(item), "dark"));
+  } else {
+    article.append(node("h3", data.project + " / " + data.task), node("p", data.message, "message"));
+    if (pending) {
+      const choices =
+        data.mode === "approval" ? ["Approve", "Reject"] : data.mode === "yes-no" ? ["Yes", "No"] : data.choices;
+      if (choices) for (const choice of choices) actions.append(button(choice, () => reply(item, choice)));
+      else actions.append(button("Reply", () => reply(item), "dark"));
+    } else {
+      if (item.answer) article.append(node("p", "Verified reply · " + item.answer, "message"));
+      if (state === "cancelled") article.append(node("p", "Cancelled"));
+      actions.append(
+        button("Delete", () =>
+          modal(
+            "Delete this message?",
+            [
+              node(
+                "p",
+                "This also removes the saved reply. An agent that has not checked yet will lose access to it.",
+              ),
+            ],
+            "Delete",
+            async () => {
+              await api({ action: "delete", id: item.id });
+              history.replaceState(null, "", location.pathname);
+            },
+          ),
+        ),
+      );
+    }
+  }
+  article.append(actions);
+  return article;
+}
+function renderFeed(data: Inbox) {
+  const pending = data.items.filter((m) => m.state === "pending");
+  el("count").textContent = pending.length
+    ? String(pending.length) + (pending.length === 30 && data.more ? "+" : "")
+    : "";
+  const parts: HTMLElement[] = [];
+  const page = (n: number) => {
+    offset = n;
+    history.replaceState(null, "", location.pathname);
+    return refresh();
+  };
+  if (focusId()) parts.push(button("All messages", () => page(0)));
+  parts.push(node("h2", "Needs your input"));
+  if (!pending.length)
+    parts.push(
+      node(
+        "p",
+        focusId() && !data.items.length ? "This request is no longer available." : "No questions waiting for you.",
+        "notice",
+      ),
+    );
+  parts.push(...pending.map(card));
+  if (!pending.length || data.items.length > pending.length) {
+    parts.push(node("h2", "Activity"));
+    if (!data.items.length) parts.push(node("p", "Task updates and verified replies will appear here."));
+    parts.push(...data.items.filter((m) => m.state !== "pending").map(card));
+  }
+  const pager = node("div", "", "actions");
+  if (offset) pager.append(button("Previous", () => page(Math.max(0, offset - 30))));
+  if (data.more) pager.append(button("Next", () => page(offset + 30)));
+  feed.replaceChildren(...parts, pager);
+}
+
+function settingRow(title: string, action: string, work: () => Promise<unknown>) {
+  const line = node("div", "", "line");
+  line.append(
+    node("span", title),
+    button(action, () =>
+      modal(action + "?", [node("p", title)], action, async () => {
+        await work();
+      }),
+    ),
+  );
+  return line;
+}
+function renderSettings(data: Inbox) {
+  el("keys").replaceChildren(
+    ...data.keys.map((key, i) =>
+      settingRow("Passkey " + (i + 1) + " · " + date(key.created), "Remove passkey", () =>
+        verify("remove-key", { id: key.id }),
+      ),
+    ),
+  );
+  el("pairs").replaceChildren(
+    ...data.pairs.map((pair) =>
+      settingRow(pair.agent + " · " + date(pair.created), "Unpair", async () => {
+        const user = activeUser;
+        await api({ action: "unpair", id: pair.id });
+        await forget(user, pair.id);
+      }),
+    ),
+  );
+  el("connections").replaceChildren(
+    ...connected.map((c) =>
+      settingRow(c.client + (c.canWrite ? " · Can send" : " · Read only"), "Disconnect", () =>
+        assistantRequest("connections", session, { id: c.id }),
+      ),
+    ),
+  );
+  el("devices").replaceChildren(
+    ...data.devices.map((d) =>
+      settingRow(
+        (d.id === currentDevice ? "This browser" : "Device") + " · " + date(d.created),
+        "Remove device",
+        async () => {
+          await api({ action: "remove-device", id: d.id });
+          if (d.id === currentDevice) {
+            await (await registration?.pushManager.getSubscription())?.unsubscribe();
+            currentDevice = "";
+          }
+        },
+      ),
+    ),
+  );
+  const device = data.devices.find(
+    (d) =>
+      d.id === currentDevice &&
+      Number(d.currentSession) === 1 &&
+      "Notification" in window &&
+      Notification.permission === "granted",
+  );
+  const enabled: string[] = device ? JSON.parse(device.prefs) : Object.keys(events);
+  el("events").replaceChildren(
+    node("legend", "Alert me about"),
+    ...Object.entries(events).map(([value, title]) => {
+      const label = node("label", title),
+        box = node("input");
+      box.type = "checkbox";
+      box.value = value;
+      box.checked = enabled.includes(value);
+      label.prepend(box);
+      return label;
+    }),
+  );
+  el("push").textContent = device ? "Save notification settings" : "Enable notifications";
+  const steps = el("steps");
+  steps.replaceChildren();
+  if (!data.keys.length) steps.append(button("Add passkey", addKey, "dark"));
+  if (!device) steps.append(button("Enable notifications", enablePush));
+  el("test-push").hidden = !device;
+  if (!connected.some((c) => c.canWrite)) {
+    const a = node("a", "Connect an agent →");
+    a.href = "/account/assistants/";
+    steps.append(a);
+  }
+  el("setup").hidden = !steps.childElementCount || feed.hidden;
+}
+async function enablePush() {
+  const user = activeUser;
+  if (!snapshot?.vapid) throw new Error("Push delivery is not configured on this server yet.");
+  if (!registration || !("PushManager" in window) || !("Notification" in window))
+    throw new Error("Install this app or use a browser with Web Push.");
+  if ((await Notification.requestPermission()) !== "granted")
+    throw new Error("Allow notifications in your browser’s site settings.");
+  const existing = await registration.pushManager.getSubscription();
+  if (existing && !snapshot.devices.some((d) => d.id === currentDevice)) await existing.unsubscribe();
+  const subscription = await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: snapshot.vapid,
+  });
+  ensure(user);
+  const selected = Array.from(
+    document.querySelectorAll<HTMLInputElement>("#events input:checked"),
+    (input) => input.value,
+  );
+  const result = await api<{ id: string }>({
+    action: "subscribe",
+    subscription: subscription.toJSON(),
+    events: selected,
+  });
+  currentDevice = result.id;
+  localStorage.setItem("agent-inbox-device", currentDevice);
+  await refresh();
+  status("Notification settings saved.");
+}
+el("push").onclick = () => void act(enablePush);
+el("test-push").onclick = () =>
+  void act(async () => {
+    await api({ action: "test-push", id: currentDevice });
+    status("Test notification queued for this browser.");
+  });
+function tab(settings: boolean) {
+  feed.hidden = settings;
+  el("preferences").hidden = !settings;
+  el("messages").setAttribute("aria-pressed", String(!settings));
+  el("settings").setAttribute("aria-pressed", String(settings));
+  el("setup").hidden = settings || !el("steps").childElementCount;
+}
+el("settings").onclick = () => tab(true);
+el("messages").onclick = () => {
+  tab(false);
+  history.replaceState(null, "", location.pathname);
+  offset = 0;
+  void act(refresh);
+};
+async function refresh() {
+  const seq = ++serial;
+  const [data, access] = await Promise.all([
+    api<Inbox>(undefined, focusId() ? "?id=" + focusId() : "?offset=" + offset),
+    assistantRequest<{ connections: AssistantConnection[] }>("connections", session),
+  ]);
+  if (seq !== serial) return;
+  connected = access.connections.filter((c) => c.utility === "Agent Inbox");
+  snapshot = data;
+  el("workspace").hidden = false;
+  renderSettings(data);
+  renderFeed(data);
+  if (invitation && !review.open) {
+    if (!data.keys.length) status("Add a passkey to finish pairing.");
+    else pairing();
+  }
+}
+function clear() {
+  serial++;
+  activeUser = "";
+  snapshot = undefined;
+  connected = [];
+  offset = 0;
+  review.close();
+  el("workspace").hidden = true;
+  for (const id of ["feed", "keys", "pairs", "connections", "devices", "steps", "review-body"])
+    el(id).replaceChildren();
+  el("account").textContent = "Account";
+  el("count").textContent = "";
+  status("");
+  tab(false);
+}
+subscribeSession((value) => {
+  session = value;
+  if (value.user && activeUser === value.user.id) return;
+  clear();
+  el("welcome").hidden = !!value.user;
+  if (!value.user) {
+    el<HTMLAnchorElement>("sign-in").href = accountHref(location.pathname);
+    return;
+  }
+  activeUser = value.user.id;
+  el("account").textContent = value.user.email;
+  currentDevice = localStorage.getItem("agent-inbox-device") ?? "";
+  void refresh().catch((error) => status(errorText(error)));
+});
+void refreshSession().catch(() => {
+  el("welcome").hidden = false;
+  status("Could not reach accounts. Reconnect and reload.");
+});
+if ("serviceWorker" in navigator) {
+  void navigator.serviceWorker
+    .register("./sw.js", { scope: "./" })
+    .then(() => navigator.serviceWorker.ready)
+    .then((r) => {
+      registration = r;
+    })
+    .catch(() => {});
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (/^#[a-f0-9-]{36}$/.test(event.data?.open) && !busy) {
+      if (review.open) review.close();
+      history.replaceState(null, "", location.pathname + event.data.open);
+      tab(false);
+      if (activeUser) void act(refresh);
+    }
+  });
+}
+window.addEventListener("hashchange", () => {
+  if (location.hash.startsWith("#pair=")) {
+    invitation = location.hash.slice(6);
+    history.replaceState(null, "", location.pathname);
+  }
+  if (activeUser) {
+    tab(false);
+    void act(refresh);
+  }
+});
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  el("install").hidden = false;
+  el("install").onclick = async () => {
+    await (event as Event & { prompt(): Promise<void> }).prompt();
+    el("install").hidden = true;
+  };
+});
+window.addEventListener("pagehide", clear);
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) location.reload();
+});
+setInterval(() => {
+  if (
+    !activeUser ||
+    !snapshot ||
+    busy ||
+    document.hidden ||
+    review.open ||
+    feed.hidden ||
+    feed.contains(document.activeElement)
+  )
+    return;
+  const seq = serial;
+  void api<Inbox>(undefined, focusId() ? "?id=" + focusId() : "?offset=" + offset)
+    .then((data) => {
+      if (seq !== serial || review.open || busy) return;
+      if (JSON.stringify(data.items) !== JSON.stringify(snapshot?.items)) {
+        snapshot = data;
+        renderFeed(data);
+      }
+    })
+    .catch(() => status("Unable to refresh. Check your connection."));
+}, 12000);

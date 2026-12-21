@@ -51,6 +51,17 @@ try {
         if ($focus !== null) fwrite($lock, json_encode($focus, JSON_THROW_ON_ERROR));
         fflush($lock);
         if (function_exists('pcntl_alarm')) pcntl_alarm(0);
+        // Reuse the cPanel tick only after the stock checkpoint is committed.
+        try {
+            require_once __DIR__.'/_inbox.php';
+            $inboxConfig=mcp_runtime_config($config,$root);
+            if (mcp_available($inboxConfig,'agent-inbox')) {
+                inbox_clean($db);
+                inbox_deliver($db,$inboxConfig);
+            }
+        } catch (Throwable) {
+            error_log('Inbox maintenance unavailable.');
+        }
         echo gmdate(DATE_ATOM).' Stock alerts: '.($counts ? json_encode($counts, JSON_THROW_ON_ERROR) : 'idle').".\n";
     } finally {
         fclose($lock);

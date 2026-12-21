@@ -62,6 +62,13 @@ async function show(session: AccountSession): Promise<void> {
     document.querySelector<HTMLElement>("#assistant-destination")!.textContent = data.destination;
     document.querySelector<HTMLButtonElement>('#assistant-permissions button[value="write"]')!.hidden = !data.mayWrite;
     document.querySelector<HTMLElement>("#assistant-write-description")!.hidden = !data.mayWrite;
+    const inbox = data.utility === "Agent Inbox";
+    document.querySelector<HTMLElement>("#assistant-read-description")!.textContent = inbox
+      ? "The assistant can check verified replies to its own questions. It cannot see your other conversations or approve actions."
+      : "Read access lets the assistant see catalog entries and your synced data. The assistant receives the information it uses to answer your requests.";
+    document.querySelector<HTMLElement>("#assistant-write-description")!.textContent = inbox
+      ? "Choose read and write to let it send notifications, ask questions and cancel pending requests."
+      : "Write access also lets it edit your synced saves.";
     shownAccount = session;
     status.textContent = "";
     details.hidden = false;
