@@ -11,7 +11,8 @@ import {
   type AccountSession,
 } from "../../../packages/accounts/client";
 import { assistantRequest, type AssistantConnection } from "../accounts/assistant-client";
-import { forget, pairBrowser, parseInvite, readPrompt, type Pair } from "./native";
+import { forget, pairBrowser, parseInvite, readPrompt, visibleText, type Pair } from "./native";
+import { claudeAnswers, type Selection } from "./claude";
 
 const events = {
   question: "Questions",
@@ -59,10 +60,11 @@ interface Inbox {
   vapid: string | null;
   devices: (Entry & { currentSession: number; prefs: string })[];
 }
-type Result = { permit: string; pem: string; keyId: string };
+type Result = { permit: string; pem: string; keyId: string; signature?: string };
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const review = el<HTMLDialogElement>("review"),
   confirm = el<HTMLButtonElement>("confirm"),
+  dismiss = el<HTMLButtonElement>("dismiss"),
   feed = el("feed");
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = "") => {
   const element = document.createElement(tag);
@@ -148,6 +150,7 @@ function modal(title: string, details: HTMLElement[], action: string, send: () =
     void act(async () => {
       ensure(user);
       confirm.disabled = true;
+      dismiss.disabled = true;
       try {
         await send();
         ensure(user);
@@ -155,11 +158,13 @@ function modal(title: string, details: HTMLElement[], action: string, send: () =
         await refresh();
       } finally {
         confirm.disabled = false;
+        dismiss.disabled = false;
       }
     });
   if (!review.open) review.showModal();
+  review.scrollTop = 0;
 }
-el("dismiss").onclick = () => {
+dismiss.onclick = () => {
   if (!busy) review.close();
 };
 review.oncancel = (event) => {
@@ -168,7 +173,7 @@ review.oncancel = (event) => {
 review.onclose = () => {
   el("review-body").replaceChildren();
   confirm.onclick = null;
-  el("dismiss").textContent = "Cancel";
+  dismiss.textContent = "Cancel";
 };
 async function verify(action: string, fields: object = {}, expected?: string): Promise<Result> {
   const user = activeUser;
@@ -185,7 +190,14 @@ async function verify(action: string, fields: object = {}, expected?: string): P
       ? await startRegistration({ optionsJSON: options as PublicKeyCredentialCreationOptionsJSON })
       : await startAuthentication({ optionsJSON: options as PublicKeyCredentialRequestOptionsJSON });
   ensure(user);
-  return api({ action: "finish", challengeId, credential });
+  const result = await api<Result>({ action: "finish", challengeId, credential });
+  if (action === "pair") {
+    if (result.keyId !== credential.id || !("signature" in credential.response))
+      throw new Error("Passkey changed. Start a new pairing.");
+    // Use the signature from this browser for the comparison code.
+    return { ...result, signature: credential.response.signature };
+  }
+  return result;
 }
 async function addKey() {
   const permit = snapshot?.keys.length ? (await verify("add-key")).permit : undefined;
@@ -209,14 +221,14 @@ function pairing() {
     ],
     "Verify pairing",
     async () => {
-      const code = await pairBrowser(user, info, (pair) => verify("pair", { pair }));
+      const code = await pairBrowser(user, info, (pair, expected) => verify("pair", { pair }, expected));
       ensure(user);
       el("review-body").replaceChildren(
         node("p", "Enter these groups in your local helper. Do not share them."),
         node("pre", code),
       );
       confirm.hidden = true;
-      el("dismiss").textContent = "Done";
+      dismiss.textContent = "Done";
     },
   );
 }
@@ -224,27 +236,99 @@ async function showNative(item: Message) {
   const user = activeUser;
   const native = await readPrompt(user, item);
   ensure(user);
-  function choose(allow: boolean) {
+  const { questions, plan } = native;
+  const details = () => {
+    const args = node("pre", native.display);
+    if (!questions && !plan) return [args];
+    const full = node("details");
+    full.append(node("summary", "Exact tool arguments"), args);
+    return plan ? [node("pre", plan), full] : [full];
+  };
+  function choose(allow: boolean, selections?: Selection[]) {
+    const answers = allow && questions ? claudeAnswers(questions, selections ?? []) : null;
+    const preview = answers
+      ? Object.entries(answers).flatMap(([q, a]) => [
+          node("p", visibleText(q), "message"),
+          node("strong", visibleText(a), "message"),
+        ])
+      : [];
     modal(
-      allow ? "Allow this action once?" : "Deny this action?",
-      [node("p", item.agent + " · " + date(item.deadline)), node("pre", native.display)],
-      allow ? "Verify and allow once" : "Verify and deny",
+      !allow
+        ? "Deny this action?"
+        : questions
+          ? "Send these answers?"
+          : plan
+            ? "Approve this plan?"
+            : "Allow this action once?",
+      [node("p", item.agent + " · " + date(item.deadline)), ...preview, ...details()],
+      !allow
+        ? "Verify and deny"
+        : questions
+          ? "Verify and send"
+          : plan
+            ? "Verify and approve plan"
+            : "Verify and allow once",
       async () => {
-        const { answer, challenge } = await native.decide(allow ? "allow" : "deny");
+        const { answer, challenge } = await native.decide(allow ? "allow" : "deny", selections);
         ensure(user);
         await verify("reply", { id: item.id, answer }, challenge);
         status("Decision sent to the paired helper. Check the client for the outcome.");
       },
     );
   }
+  const fields: HTMLElement[] = [];
+  const readSelections = questions?.map((q, index) => {
+    const group = node("fieldset");
+    group.append(node("legend", visibleText(q.question)));
+    if (q.multiSelect) group.append(node("p", "Choose one or more."));
+    const other = node("textarea");
+    other.rows = 2;
+    other.maxLength = 240;
+    other.setAttribute("aria-label", "Custom answer " + (index + 1));
+    const inputs = q.options.map((option) => {
+      const label = node("label");
+      const input = node("input");
+      input.type = q.multiSelect ? "checkbox" : "radio";
+      input.name = "question-" + index;
+      input.onchange = () => {
+        other.value = "";
+        el("review-status").textContent = "";
+      };
+      const body = node("span");
+      body.append(node("strong", visibleText(option.label)));
+      if (option.description) body.append(node("span", visibleText(option.description)));
+      label.append(input, body);
+      group.append(label);
+      return input;
+    });
+    other.oninput = () => {
+      el("review-status").textContent = "";
+      if (other.value.trim())
+        inputs.forEach((input) => {
+          input.checked = false;
+        });
+    };
+    other.placeholder = "Or enter a short answer";
+    group.append(other);
+    fields.push(group);
+    return () => other.value.trim() || inputs.flatMap((input, i) => (input.checked ? [i] : []));
+  });
   const controls = node("div", "", "actions");
   controls.append(
     button("Deny", () => choose(false)),
-    button("Allow once", () => choose(true), "dark"),
+    button(
+      questions ? "Review answers" : plan ? "Approve plan" : "Allow once",
+      () =>
+        choose(
+          true,
+          readSelections?.map((get) => get()),
+        ),
+      "dark",
+    ),
   );
   modal(
-    "Review permission",
-    [node("p", item.agent + " · Expires " + date(item.deadline)), node("pre", native.display), controls],
+    questions ? "Answer Claude Code" : plan ? "Review plan" : "Review permission",
+    [node("p", item.agent + " · Expires " + date(item.deadline)), ...fields, ...details(), controls],
     "",
     async () => {},
   );
@@ -296,7 +380,11 @@ function card(item: Message) {
     article.append(node("h3", data.project + " / " + data.task), node("p", data.message, "message"));
     if (pending) {
       const choices =
-        data.mode === "approval" ? ["Approve", "Reject"] : data.mode === "yes-no" ? ["Yes", "No"] : data.choices;
+        data.mode === "approval"
+          ? ["Approve", "Reject"]
+          : data.mode === "yes-no"
+            ? ["Yes", "No"]
+            : data.choices;
       if (choices) for (const choice of choices) actions.append(button(choice, () => reply(item, choice)));
       else actions.append(button("Reply", () => reply(item), "dark"));
     } else {
@@ -342,7 +430,9 @@ function renderFeed(data: Inbox) {
     parts.push(
       node(
         "p",
-        focusId() && !data.items.length ? "This request is no longer available." : "No questions waiting for you.",
+        focusId() && !data.items.length
+          ? "This request is no longer available."
+          : "No questions waiting for you.",
         "notice",
       ),
     );
@@ -429,18 +519,30 @@ function renderSettings(data: Inbox) {
       return label;
     }),
   );
-  el("push").textContent = device ? "Save notification settings" : "Enable notifications";
+  el("push").textContent = !data.vapid
+    ? "Push unavailable"
+    : device
+      ? "Save notification settings"
+      : "Enable notifications";
+  el<HTMLButtonElement>("push").disabled = !data.vapid;
   const steps = el("steps");
   steps.replaceChildren();
+  el("setup-description").textContent = !data.vapid
+    ? "Push delivery is unavailable on the server. You can still check this inbox and reply with a passkey."
+    : !data.keys.length
+      ? "Add a passkey to verify each reply with your fingerprint, face or PIN."
+      : !device
+        ? "Enable notifications on this device. Only the agent and event type appear on your lock screen."
+        : "Connect Codex or Claude with read and write access to start receiving messages.";
   if (!data.keys.length) steps.append(button("Add passkey", addKey, "dark"));
-  if (!device) steps.append(button("Enable notifications", enablePush));
+  if (!device && data.vapid) steps.append(button("Enable notifications", enablePush));
   el("test-push").hidden = !device;
   if (!connected.some((c) => c.canWrite)) {
     const a = node("a", "Connect an agent →");
     a.href = "/account/assistants/";
     steps.append(a);
   }
-  el("setup").hidden = !steps.childElementCount || feed.hidden;
+  el("setup").hidden = (Boolean(data.vapid) && !steps.childElementCount) || feed.hidden;
 }
 async function enablePush() {
   const user = activeUser;
@@ -481,7 +583,7 @@ function tab(settings: boolean) {
   el("preferences").hidden = !settings;
   el("messages").setAttribute("aria-pressed", String(!settings));
   el("settings").setAttribute("aria-pressed", String(settings));
-  el("setup").hidden = settings || !el("steps").childElementCount;
+  el("setup").hidden = settings || (Boolean(snapshot?.vapid) && !el("steps").childElementCount);
 }
 el("settings").onclick = () => tab(true);
 el("messages").onclick = () => {

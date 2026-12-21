@@ -77,5 +77,10 @@ expect_push(
     "expired subscription",
 );
 accounts_query($db, "UPDATE inbox_messages SET resolved=0 WHERE id=?", [$id]);
+$orphan = inbox_put($db, $c, $u, accounts_uuid(), "Codex", "question", ["requestId" => accounts_uuid()]);
 inbox_clean($db);
 expect_push(!accounts_query($db, "SELECT 1 FROM inbox_messages WHERE id=?", [$id])->fetchColumn(), "retention");
+expect_push(
+    accounts_query($db, "SELECT state FROM inbox_messages WHERE id=?", [$orphan["id"]])->fetchColumn() === "cancelled",
+    "questions with deleted grants expire",
+);

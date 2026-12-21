@@ -183,8 +183,9 @@ function inbox_clean(PDO $db): void
     );
     accounts_query(
         $db,
-        "UPDATE inbox_messages m JOIN accounts_mcp_grants g ON g.id=m.source_id SET m.state='cancelled',m.resolved=?
-        WHERE m.kind='question' AND m.state='pending' AND (g.revoked_at IS NOT NULL OR g.expires_at<=?)",
+        "UPDATE inbox_messages m LEFT JOIN accounts_mcp_grants g ON g.id=m.source_id AND g.user_id=m.user_id
+        SET m.state='cancelled',m.resolved=? WHERE m.kind='question' AND m.state='pending'
+        AND (g.id IS NULL OR g.revoked_at IS NOT NULL OR g.expires_at<=?)",
         [time(), time()],
     );
     accounts_query(

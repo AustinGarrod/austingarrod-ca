@@ -19,6 +19,8 @@ Agents must verify matching structured receipts from their configured server. Th
 
 For native prompts see the helper README. The helper signs each full request with ES256 and encrypts it to the browser with ECDH-ES and A256GCM. The browser pins the helper keys from the QR link. The operator compares the browser and passkey fingerprint at the computer. Each decision is encrypted to the helper and the passkey signs a challenge covering both encrypted envelopes and the message ID. The helper verifies the passkey signature, user presence, user verification, RP ID, exact origin, pairing, request and deadline. The relay sees encrypted envelopes and routing metadata. A compromised local OS, the software supplying the browser code or a malicious plugin can still undermine this model. Declines and timeouts never grant permission. Never authorize an action outside the displayed scope.
 
+The initial passkey assertion covers both parties' public keys, the helper credential hash and the per-invitation identifier. The local helper verifies this assertion before it asks for the comparison code. The browser derives that code from its own passkey signature and public key together with the returned credential identity. A mismatch aborts pairing. The helper checks each decision only once against a live in-memory request. Browser responses use fixed-size encrypted plaintext.
+
 ## Local evidence
 
 Run `npm run test:mcp` after building with an isolated loopback ACCOUNTS_TEST_DSN and Playwright Chromium installed. The test creates and drops its own database. It uses synthetic push events, a local HTTP client fixture and a virtual authenticator. It cannot establish actual vendor delivery, live account eligibility, native host execution or phone lock-screen behavior.

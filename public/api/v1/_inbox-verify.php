@@ -85,6 +85,24 @@ function inbox_challenge(PDO $db, array $c, array $session, stdClass $body): arr
                     inbox_invalid();
                 }
             }
+            // The invite contains a fresh, random helper token hash. Bind both
+            // endpoints' public keys to the user-verified assertion as well.
+            $challenge = inbox_b64(
+                mcp_hash(
+                    implode("\n", [
+                        "agent-inbox/pair/1",
+                        $pair->id,
+                        $pair->agent,
+                        $pair->tokenHash,
+                        $pair->helper->sign->x,
+                        $pair->helper->sign->y,
+                        $pair->helper->encrypt->x,
+                        $pair->helper->encrypt->y,
+                        $pair->browser->x,
+                        $pair->browser->y,
+                    ]),
+                ),
+            );
             $intent["pair"] = $pair;
             break;
         case "reply":
@@ -101,7 +119,9 @@ function inbox_challenge(PDO $db, array $c, array $session, stdClass $body): arr
                 }
                 $keys = [$row["key"]];
                 // A signed assertion commits to the exact encrypted prompt and encrypted decision.
-                $challenge = inbox_b64(mcp_hash("agent-inbox/1\n" . $id . "\n" . $data["envelope"] . "\n" . $answer));
+                $challenge = inbox_b64(
+                    mcp_hash("agent-inbox/1\n" . $id . "\n" . $data["envelope"] . "\n" . $answer),
+                );
             } else {
                 $options = match ($data["mode"]) {
                     "choice" => $data["choices"],
@@ -257,6 +277,11 @@ function inbox_finish(PDO $db, array $c, array $session, stdClass $body): array
             return ["removed" => true];
         case "pair":
             $pair = $intent["pair"];
+            $pair["helper"]["proof"] = [
+                "clientDataJSON" => $response->clientDataJSON,
+                "authenticatorData" => $response->authenticatorData,
+                "signature" => $response->signature,
+            ];
             accounts_query(
                 $db,
                 "INSERT INTO inbox_pairs(id,user_id,key_id,token,agent,helper,browser,created) VALUES(?,?,?,?,?,?,?,?)",

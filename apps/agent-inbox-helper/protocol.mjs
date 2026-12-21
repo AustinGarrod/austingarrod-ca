@@ -1,12 +1,22 @@
 import { createHash, randomBytes, randomUUID, verify } from "node:crypto";
 import { CompactEncrypt, CompactSign, compactDecrypt, exportJWK, generateKeyPair, importJWK } from "jose";
+import { claudeAnswers, claudeQuestions } from "../../src/utilities/agent-inbox/claude.ts";
+import { binding } from "../../src/utilities/agent-inbox/pairing.ts";
+
+// Keep interactive tool inputs only in this process. There is no plaintext
+// property to accidentally serialize into the relay request.
+const pending = new WeakMap();
 
 const hash = (value) => createHash("sha256").update(value).digest();
 export const endpoint = "https://austingarrod.ca";
 export const encode = (value) => Buffer.from(JSON.stringify(value));
 const fingerprint = (value) => hash(value).toString("hex").slice(0, 20).match(/.{4}/g).join(" ");
-export const browserCode = ({ browser, pem, keyId }) =>
-  fingerprint([browser.x, browser.y, pem.trim(), keyId].join("|"));
+export function browserCode({ id, browser, pem, keyId, proof }, invite, origin = endpoint) {
+  if (id !== invite.id || invite.expires <= Date.now()) throw Error("Expired pairing");
+  const expected = hash(binding(invite, browser)).toString("base64url");
+  verifyAssertion(pem, proof, expected, origin);
+  return fingerprint([browser.x, browser.y, pem.trim(), keyId, proof.signature].join("|"));
+}
 
 export async function pairing(agent) {
   const keys = {},
@@ -48,12 +58,20 @@ export async function permission(pair, input, now = Date.now()) {
     pair: pair.id,
     agent: pair.agent,
     tool: input.tool_name,
-    arguments: input.tool_input,
+    arguments: structuredClone(input.tool_input),
     cwd: input.cwd,
     session: input.session_id,
     turn: input.turn_id ?? null,
     server: input.mcp_server?.name ?? null,
   };
+  if (pair.agent === "Claude Code") {
+    if (prompt.tool === "AskUserQuestion") claudeQuestions(prompt.arguments);
+    if (
+      prompt.tool === "ExitPlanMode" &&
+      (typeof prompt.arguments.plan !== "string" || !prompt.arguments.plan.trim())
+    )
+      throw Error("Cannot verify the complete plan");
+  }
   if (encode(prompt).length > 48000) throw Error("Too large");
   const signature = await new CompactSign(encode(prompt))
     .setProtectedHeader({ alg: "ES256" })
@@ -61,15 +79,15 @@ export async function permission(pair, input, now = Date.now()) {
   const envelope = await new CompactEncrypt(Buffer.from(signature))
     .setProtectedHeader({ alg: "ECDH-ES", enc: "A256GCM" })
     .encrypt(await importJWK(pair.browser, "ECDH-ES"));
-  return { action: "permission", requestId, deadline, envelope };
+  const request = Object.freeze({ action: "permission", requestId, deadline, envelope });
+  pending.set(request, prompt);
+  return request;
 }
 
-// This check is independent of the PHP service. Only the paired passkey can authorize the exact decision.
-export async function decision(pair, request, id, receipt, origin = endpoint) {
+function verifyAssertion(pem, receipt, expected, origin) {
   const raw = Buffer.from(receipt.clientDataJSON, "base64url"),
     client = JSON.parse(raw);
   const auth = Buffer.from(receipt.authenticatorData, "base64url");
-  const expected = hash(["agent-inbox/1", id, request.envelope, receipt.answer].join("\n")).toString("base64url");
   if (
     client.type !== "webauthn.get" ||
     client.origin !== origin ||
@@ -78,9 +96,19 @@ export async function decision(pair, request, id, receipt, origin = endpoint) {
     auth.length < 37 ||
     !auth.subarray(0, 32).equals(hash(new URL(origin).hostname)) ||
     (auth[32] & 5) !== 5 ||
-    !verify("sha256", Buffer.concat([auth, hash(raw)]), pair.pem, Buffer.from(receipt.signature, "base64url"))
+    !verify("sha256", Buffer.concat([auth, hash(raw)]), pem, Buffer.from(receipt.signature, "base64url"))
   )
     throw Error("Unverified reply");
+}
+
+// This check is independent of the PHP service. Only the paired passkey can authorize the exact decision.
+export async function decision(pair, request, id, receipt, origin = endpoint) {
+  const prompt = pending.get(request);
+  if (!prompt || prompt.pair !== pair.id || prompt.agent !== pair.agent) throw Error("Unknown request");
+  const expected = hash(["agent-inbox/1", id, request.envelope, receipt.answer].join("\n")).toString(
+    "base64url",
+  );
+  verifyAssertion(pair.pem, receipt, expected, origin);
   const { plaintext } = await compactDecrypt(receipt.answer, await importJWK(pair.keys.encrypt, "ECDH-ES"), {
     keyManagementAlgorithms: ["ECDH-ES"],
     contentEncryptionAlgorithms: ["A256GCM"],
@@ -94,5 +122,17 @@ export async function decision(pair, request, id, receipt, origin = endpoint) {
     !["allow", "deny"].includes(answer.behavior)
   )
     throw Error("Stale reply");
-  return { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: answer.behavior } } };
+  // The browser never supplies updated tool input. Only these two native
+  // Claude interactions need the original input returned to the host.
+  const result = { behavior: answer.behavior };
+  if (result.behavior === "allow" && prompt.agent === "Claude Code") {
+    if (prompt.tool === "AskUserQuestion") {
+      const answers = claudeAnswers(claudeQuestions(prompt.arguments), answer.selections);
+      result.updatedInput = { ...prompt.arguments, answers };
+    } else if (prompt.tool === "ExitPlanMode") {
+      result.updatedInput = prompt.arguments;
+    }
+  }
+  if (!pending.delete(request)) throw Error("Already answered");
+  return { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: result } };
 }

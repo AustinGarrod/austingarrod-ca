@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pairing, permission, decision, browserCode, encode } from "../apps/agent-inbox-helper/protocol.mjs";
+import { claudeAnswers, claudeQuestions } from "../src/utilities/agent-inbox/claude.ts";
 
 export async function testInbox({
   connect,
@@ -50,10 +51,51 @@ export async function testInbox({
   assert.ok(discovery.result.capabilities.extensions["io.modelcontextprotocol/skills"]);
   assert.ok(discovery.result.capabilities.resources);
   const uri = "skill://agent-inbox/SKILL.md";
-  const skill = (await methods("skills/get", { uri })).skill;
-  assert.deepEqual(skill, (await methods("skills/list")).skills[0]);
-  assert.match((await methods("resources/read", { uri })).contents[0].text, /verified/);
-  assert.equal((await rpc(app, reader.access_token, "tools/call", { name: "notify", arguments: {} })).status, 403);
+  const modern = async (method, params = {}) =>
+    rpcBody(
+      await rpc(
+        app,
+        writer.access_token,
+        method,
+        {
+          ...params,
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+        },
+        {
+          "MCP-Protocol-Version": "2026-07-28",
+          "Mcp-Method": method,
+          ...(method === "resources/read" ? { "Mcp-Name": params.uri } : {}),
+        },
+      ),
+    );
+  const { result: direct } = await modern("skills/get", { uri });
+  const { result: list } = await modern("skills/list");
+  const { result: read, error: readError } = await modern("resources/read", { uri });
+  assert.ok(read, JSON.stringify(readError));
+  for (const result of [direct, list, read]) {
+    assert.equal(result.resultType, "complete");
+    assert.equal(result.ttlMs, 0);
+    assert.equal(result.cacheScope, "private");
+  }
+  assert.deepEqual(direct.skill, list.skills[0]);
+  assert.equal((await modern("skills/get", { uri: "skill://other/SKILL.md" })).error.code, -32602);
+  const text = read.contents[0].text;
+  assert.match(text, /verified/);
+  assert.equal(text, (await methods("resources/read", { uri })).contents[0].text);
+  assert.deepEqual(direct.skill.resources, [
+    {
+      uri,
+      size: Buffer.byteLength(text),
+      digest: "sha256:" + createHash("sha256").update(text).digest("hex"),
+    },
+  ]);
+  assert.equal(
+    (await rpc(app, reader.access_token, "tools/call", { name: "notify", arguments: {} })).status,
+    403,
+  );
   const input = {
     requestId: randomUUID(),
     project: "Sandbox",
@@ -89,7 +131,10 @@ export async function testInbox({
     mode: "choice",
     choices: ["First", "Second"],
   });
-  assert.equal((await call("cancel_question", { id: second.id, requestId: second.requestId })).state, "cancelled");
+  assert.equal(
+    (await call("cancel_question", { id: second.id, requestId: second.requestId })).state,
+    "cancelled",
+  );
   await call("notify", {
     project: "Sandbox",
     task: "Local build",
@@ -109,10 +154,11 @@ export async function testInbox({
   assert.equal((await post({ action: "register" }, users.one, "bad")).status, 403);
   assert.equal((await post({ action: "reply", id: question.id, answer: "Unexpected" })).status, 422);
   assert.equal(
-    (await post({ action: "subscribe", events: [], subscription: { endpoint: "https://localhost/" } })).status,
+    (await post({ action: "subscribe", events: [], subscription: { endpoint: "https://localhost/" } }))
+      .status,
     422,
   );
-  const helper = await pairing("Codex");
+  let helper = await pairing("Codex");
   const relay = async (body) => {
     const result = await request(endpoint, {
       method: "POST",
@@ -125,9 +171,11 @@ export async function testInbox({
 
   const local = origin.replace("127.0.0.1", "localhost");
   const path = local + "/utilities/agent-inbox/";
-  const ctx = await browser
-    .browserType()
-    .launchPersistentContext("", { channel: "chromium", headless: true, viewport: { width: 390, height: 844 } });
+  const ctx = await browser.browserType().launchPersistentContext("", {
+    channel: "chromium",
+    headless: true,
+    viewport: { width: 390, height: 844 },
+  });
   const out = join(root, "output/agent-inbox");
   mkdirSync(out, { recursive: true });
   const page = await ctx.newPage();
@@ -188,7 +236,12 @@ export async function testInbox({
     await cdp.send("ServiceWorker.deliverPushMessage", {
       origin: local,
       registrationId: registration.registrationId,
-      data: JSON.stringify({ agent: "Codex", event: "question", id: question.id, message: "private-message" }),
+      data: JSON.stringify({
+        agent: "Codex",
+        event: "question",
+        id: question.id,
+        message: "private-message",
+      }),
     });
     const alert = await worker.evaluate(async () => {
       for (let i = 0; i < 80; i++) {
@@ -233,8 +286,17 @@ export async function testInbox({
     await click("Verify pairing");
     await page.locator("dialog pre").waitFor();
     const linked = await relay({ action: "paired" });
-    assert.equal(await page.locator("dialog pre").textContent(), browserCode(linked));
+    assert.equal(await page.locator("dialog pre").textContent(), browserCode(linked, helper.invite, local));
+    assert.throws(() =>
+      browserCode({ ...linked, browser: helper.invite.helper.encrypt }, helper.invite, local),
+    );
+    assert.throws(() =>
+      browserCode({ ...linked, proof: { ...linked.proof, signature: "bad" } }, helper.invite, local),
+    );
+    assert.throws(() => browserCode(linked, { ...helper.invite, tokenHash: "different" }, local));
+    assert.throws(() => browserCode(linked, helper.invite, "https://example.com"));
     await click("Done");
+    assert.equal(await page.locator("dialog").isVisible(), false);
     const pair = { ...linked, agent: "Codex", keys: helper.keys };
     const prompt = await permission(pair, {
       hook_event_name: "PermissionRequest",
@@ -253,11 +315,12 @@ export async function testInbox({
     await click("Verify and allow once");
     await page.getByText(/Decision sent/).waitFor();
     const { receipt } = await relay({ action: "check", id });
-    const approved = await decision(pair, prompt, id, receipt, local);
-    assert.equal(approved.hookSpecificOutput.decision.behavior, "allow");
     await assert.rejects(decision(pair, { ...prompt, envelope: prompt.envelope + "X" }, id, receipt, local));
     await assert.rejects(decision(pair, prompt, id, { ...receipt, signature: "invalid" }, local));
     await assert.rejects(decision(pair, { ...prompt, deadline: 0 }, id, receipt, local));
+    const approved = await decision(pair, prompt, id, receipt, local);
+    assert.deepEqual(approved.hookSpecificOutput.decision, { behavior: "allow" });
+    await assert.rejects(decision(pair, prompt, id, receipt, local), /Unknown request/);
     await relay({ action: "close", id });
     const denyPrompt = await permission(pair, {
       hook_event_name: "PermissionRequest",
@@ -273,8 +336,10 @@ export async function testInbox({
     await click("Verify and deny");
     await page.getByText(/Decision sent/).waitFor();
     const deniedReceipt = (await relay({ action: "check", id: denied.id })).receipt;
+    assert.equal(deniedReceipt.answer.length, receipt.answer.length);
     assert.equal(
-      (await decision(pair, denyPrompt, denied.id, deniedReceipt, local)).hookSpecificOutput.decision.behavior,
+      (await decision(pair, denyPrompt, denied.id, deniedReceipt, local)).hookSpecificOutput.decision
+        .behavior,
       "deny",
     );
     await relay({ action: "close", id: denied.id });
@@ -293,6 +358,81 @@ export async function testInbox({
       ).status,
       401,
     );
+    await page.setViewportSize({ width: 390, height: 844 });
+    helper = await pairing("Claude Code");
+    await page.goto(path + "#pair=" + encode(helper.invite).toString("base64url"));
+    await click("Verify pairing");
+    await page.locator("dialog pre").waitFor();
+    const claude = { ...(await relay({ action: "paired" })), agent: "Claude Code", keys: helper.keys };
+    assert.equal(await page.locator("dialog pre").textContent(), browserCode(claude, helper.invite, local));
+    await click("Done");
+    assert.equal(await page.locator("dialog").isVisible(), false);
+    async function interactive(tool_name, tool_input, respond) {
+      const message = await permission(claude, {
+        hook_event_name: "PermissionRequest",
+        tool_name,
+        tool_input,
+        session_id: "test",
+        cwd: "C:/sandbox",
+      });
+      assert.ok(!JSON.stringify(message).includes("Local-only"));
+      const { id } = await relay(message);
+      await page.goto(path + "#" + id);
+      await click("Review request");
+      await respond();
+      await page.getByText(/Decision sent/).waitFor();
+      const { receipt } = await relay({ action: "check", id });
+      assert.equal(receipt.answer.length, deniedReceipt.answer.length);
+      const outcome = await decision(claude, message, id, receipt, local);
+      await relay({ action: "close", id });
+      return outcome.hookSpecificOutput.decision;
+    }
+    const questions = [
+      { question: "Local-only colour?", header: "Colour", options: [{ label: "Blue" }, { label: "Red" }] },
+      {
+        question: "Which days?",
+        header: "Days",
+        options: [{ label: "Monday" }, { label: "Friday" }],
+        multiSelect: true,
+      },
+      { question: "Where?", header: "Location", options: [{ label: "Home" }, { label: "Office" }] },
+    ];
+    assert.throws(() => claudeQuestions({ questions: [questions[0], questions[0]] }));
+    for (const bad of [[2], [0, 1], [0, 0], [-1], [], " "]) {
+      assert.throws(() => claudeAnswers(questions, [bad, [0], [0]]));
+    }
+    const interaction = await interactive("AskUserQuestion", { questions }, async () => {
+      await click("Review answers");
+      await page.getByText("Select an answer for each question.").waitFor();
+      for (const label of ["Red", "Monday", "Friday"]) await page.getByLabel(label, { exact: true }).check();
+      await page.getByLabel("Custom answer 3").fill("Library");
+      await page.screenshot({ path: join(out, "claude-questions.png") });
+      await click("Review answers");
+      await page.getByText("Monday, Friday", { exact: true }).waitFor();
+      await click("Verify and send");
+    });
+    assert.deepEqual(interaction, {
+      behavior: "allow",
+      updatedInput: {
+        questions,
+        answers: {
+          "Local-only colour?": "Red",
+          "Which days?": "Monday, Friday",
+          "Where?": "Library",
+        },
+      },
+    });
+    const fullPlan = { plan: "Local-only example\n\nRun the tests.", planFilePath: "C:/sandbox/plan.md" };
+    await assert.rejects(
+      interactive("ExitPlanMode", {}, () => {}),
+      /complete plan/,
+    );
+    const planResult = await interactive("ExitPlanMode", fullPlan, async () => {
+      await page.locator("dialog > #review-body > pre").filter({ hasText: "Local-only example" }).waitFor();
+      await click("Approve plan");
+      await click("Verify and approve plan");
+    });
+    assert.deepEqual(planResult, { behavior: "allow", updatedInput: fullPlan });
   } catch (error) {
     console.error(
       "Inbox browser status",

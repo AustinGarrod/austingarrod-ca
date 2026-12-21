@@ -43,13 +43,16 @@ async function api(token, body) {
 async function connect() {
   const { keys, invite, token } = await pairing(agent);
   const url = endpoint + "/utilities/agent-inbox/#pair=" + encode(invite).toString("base64url");
-  console.log("Sign in and add a passkey in Agent Inbox first. Scan this private QR code within five minutes.");
+  console.log(
+    "Sign in and add a passkey in Agent Inbox first. Scan this private QR code within five minutes.",
+  );
   console.log(await QRCode.toString(url, { type: "terminal", small: true, errorCorrectionLevel: "L" }));
   console.log("Or open this link in your approval browser\n" + url);
   while (Date.now() < invite.expires) {
     await wait(2500);
     const linked = await api(token, { action: "paired" }).catch(() => null);
     if (!linked || linked.id !== invite.id) continue;
+    const code = browserCode(linked, invite);
     const reader = createInterface({ input: process.stdin, output: process.stdout });
     let answer;
     try {
@@ -57,8 +60,7 @@ async function connect() {
     } finally {
       reader.close();
     }
-    if (Date.now() > invite.expires || answer.trim().toLowerCase() !== browserCode(linked))
-      throw Error("Unconfirmed");
+    if (Date.now() > invite.expires || answer.trim().toLowerCase() !== code) throw Error("Unconfirmed");
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await writeFile(
       file,

@@ -170,12 +170,12 @@ function inbox_skill_request(): bool
         ],
     ];
     $result = $method === "skills/list" ? ["skills" => [$skill]] : ["skill" => $skill];
-    $missing = $method === "skills/get" && ($rpc->params->uri ?? "") !== $uri;
+    $invalid = ($method === "skills/get" && ($rpc->params->uri ?? "") !== $uri) || isset($rpc->params->cursor);
     accounts_json(
         ["jsonrpc" => "2.0", "id" => $rpc->id] +
-            ($missing
-                ? ["error" => ["code" => -32002, "message" => "Unknown resource"]]
-                : ["result" => ["resultType" => "complete"] + $result]),
+            ($invalid
+                ? ["error" => ["code" => -32602, "message" => "Unknown skill or cursor"]]
+                : ["result" => ["resultType" => "complete", "ttlMs" => 0, "cacheScope" => "private"] + $result]),
     );
     return true;
 }

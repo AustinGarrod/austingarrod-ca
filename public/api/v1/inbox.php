@@ -33,9 +33,14 @@ try {
         if ($method !== "POST" || !preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/D', $auth, $match)) {
             inbox_invalid();
         }
-        $response = inbox_helper($db, $config, mcp_hash($match[1]), accounts_body());
+        $body = accounts_body();
+        $response = inbox_helper($db, $config, mcp_hash($match[1]), $body);
         if (isset($response["requestId"])) {
             inbox_deliver($db, $config, $response["id"]);
+        } elseif ($body->action === "check" && $response["receipt"] === null) {
+            // Native requests can expire before the next scheduled retry. The authenticated
+            // helper has just confirmed it owns this pending request. Only retry when due.
+            inbox_deliver($db, $config, $body->id);
         }
         accounts_json($response);
         exit();

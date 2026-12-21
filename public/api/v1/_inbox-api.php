@@ -6,7 +6,7 @@ function inbox_list(PDO $db, array $c, array $session): array
     $user = $session["user_id"];
     $query = fn($sql) => accounts_query($db, $sql, [$user])->fetchAll();
     $keys = $query("SELECT id,created FROM inbox_keys WHERE user_id=? ORDER BY created");
-    $pairs = $query("SELECT id,agent,created,helper,browser FROM inbox_pairs WHERE user_id=? ORDER BY created");
+    $pairs = $query("SELECT id,agent,created FROM inbox_pairs WHERE user_id=? ORDER BY created");
     $devices = accounts_query(
         $db,
         "SELECT id,created,prefs,session_hash=? AS currentSession FROM inbox_devices WHERE user_id=?",
@@ -158,6 +158,7 @@ function inbox_helper(PDO $db, array $c, string $token, stdClass $body): array
                     "browser" => json_decode($pair["browser"]),
                     "pem" => $pair["pem"],
                     "keyId" => $pair["key_id"],
+                    "proof" => json_decode($pair["helper"])->proof ?? null,
                 ];
             case "permission":
                 if (
