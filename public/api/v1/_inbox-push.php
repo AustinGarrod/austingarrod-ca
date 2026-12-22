@@ -109,12 +109,15 @@ function inbox_subscribe(PDO $db, array $c, array $session, stdClass $body): arr
     return ["id" => $id];
 }
 
-function inbox_deliver(PDO $db, array $c, ?string $id = null, ?Psr\Http\Client\ClientInterface $client = null): void
+// Only a single-message caller can use these per-device outcomes. Acceptance
+// by a push service does not tell us whether a browser displayed the alert.
+function inbox_deliver(PDO $db, array $c, ?string $id = null, ?Psr\Http\Client\ClientInterface $client = null): array
 {
     $c = inbox_vapid($c);
     if (empty($c["inboxVapid"])) {
-        return;
+        return [];
     }
+    $outcomes = [];
     $stop = microtime(true) + ($id ? 6 : 18);
     try {
         $rows = accounts_query(
@@ -161,18 +164,24 @@ function inbox_deliver(PDO $db, array $c, ?string $id = null, ?Psr\Http\Client\C
                 );
                 if ($report->isSubscriptionExpired()) {
                     accounts_query($db, "DELETE FROM inbox_devices WHERE id=?", [$ids[0]]);
+                    $outcomes[$ids[0]] = "expired";
                 }
                 $done = $report->isSuccess();
+                if ($done) {
+                    $outcomes[$ids[0]] = "accepted";
+                }
             } catch (Throwable) {
                 error_log("Inbox push attempt failed.");
             }
             if ($done || $attempt >= 5) {
                 accounts_query($db, "DELETE FROM inbox_delivery WHERE device_id=? AND message_id=?", $ids);
             }
+            $outcomes[$ids[0]] ??= $attempt >= 5 ? "failed" : "retry";
         }
     } catch (Throwable) {
         error_log("Inbox push queue unavailable.");
     }
+    return $outcomes;
 }
 
 function inbox_clean(PDO $db): void

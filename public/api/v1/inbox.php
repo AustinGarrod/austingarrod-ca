@@ -71,7 +71,8 @@ try {
         return inbox_mutate($db, $config, $session, $body);
     });
     if (($body->action ?? null) === "test-push") {
-        inbox_deliver($db, $config, $result["id"]);
+        $outcomes = inbox_deliver($db, $config, $result["id"]);
+        $result["delivery"] = $outcomes[accounts_id($body->id)] ?? "queued";
     }
     accounts_json($result);
 } catch (Throwable $e) {

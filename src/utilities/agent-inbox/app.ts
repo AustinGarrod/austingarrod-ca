@@ -420,11 +420,7 @@ function renderFeed(data: Inbox) {
     ? String(pending.length) + (pending.length === 30 && data.more ? "+" : "")
     : "";
   const parts: HTMLElement[] = [];
-  const page = (n: number) => {
-    offset = n;
-    history.replaceState(null, "", location.pathname);
-    return refresh();
-  };
+  const page = (n: number) => openMessages(n);
   if (focusId()) parts.push(button("All messages", () => page(0)));
   parts.push(node("h2", "Needs your input"));
   if (!pending.length)
@@ -495,6 +491,8 @@ function renderSettings(data: Inbox) {
           if (d.id === currentDevice) {
             await (await registration?.pushManager.getSubscription())?.unsubscribe();
             currentDevice = "";
+            localStorage.removeItem("agent-inbox-device");
+            el("test-status").textContent = "";
           }
         },
       ),
@@ -544,7 +542,7 @@ function renderSettings(data: Inbox) {
         : "Connect Codex or Claude with read and write access to start receiving messages.";
   if (!data.keys.length) steps.append(button("Add passkey", addKey, "dark"));
   if (!device && data.vapid) steps.append(button("Enable notifications", enablePush));
-  el("test-push").hidden = !device;
+  el("test-push").hidden = !device || !data.vapid;
   if (!connected.some((c) => c.canWrite)) {
     const a = node("a", "Connect an agent →");
     a.href = "/account/assistants/";
@@ -554,6 +552,7 @@ function renderSettings(data: Inbox) {
 }
 async function enablePush() {
   const user = activeUser;
+  el("test-status").textContent = "";
   if (!snapshot?.vapid) throw new Error("Push delivery is not configured on this server yet.");
   if (!registration || !("PushManager" in window) || !("Notification" in window))
     throw new Error("Install this app or use a browser with Web Push.");
@@ -583,8 +582,27 @@ async function enablePush() {
 el("push").onclick = () => void act(enablePush);
 el("test-push").onclick = () =>
   void act(async () => {
-    await api({ action: "test-push", id: currentDevice });
-    status("Test notification queued for this browser.");
+    const user = activeUser;
+    const output = el("test-status");
+    const messages = {
+      accepted: "The push service accepted the test. Check this device for the notification.",
+      retry: "The push service has not accepted the test yet. We’ll retry automatically.",
+      expired: "This subscription expired. Enable notifications again on this device.",
+      failed: "The test could not be sent. Check your notification settings and try again.",
+      queued: "Test notification queued for this browser.",
+    };
+    output.textContent = "Sending a test…";
+    try {
+      const { delivery } = await api<{ delivery?: keyof typeof messages }>({
+        action: "test-push",
+        id: currentDevice,
+      });
+      if (delivery === "expired") await refresh();
+      ensure(user);
+      output.textContent = messages[delivery ?? "queued"];
+    } catch (error) {
+      if (activeUser === user) output.textContent = errorText(error);
+    }
   });
 function tab(settings: boolean) {
   feed.hidden = settings;
@@ -594,12 +612,22 @@ function tab(settings: boolean) {
   el("setup").hidden = settings || (Boolean(snapshot?.vapid) && !el("steps").childElementCount);
 }
 el("settings").onclick = () => tab(true);
-el("messages").onclick = () => {
+el("messages").onclick = () => void act(() => openMessages());
+async function openMessages(start = 0, hash = "") {
+  const user = activeUser;
+  offset = start;
+  history.replaceState(null, "", location.pathname + hash);
   tab(false);
-  history.replaceState(null, "", location.pathname);
-  offset = 0;
-  void act(refresh);
-};
+  // A tap during navigation must never target a card from the previous view.
+  el("setup").hidden = true;
+  feed.replaceChildren(node("p", "Loading messages…", "notice"));
+  try {
+    await refresh();
+  } catch (error) {
+    if (user === activeUser) feed.replaceChildren(button("Try again", () => openMessages(start, hash)));
+    throw error;
+  }
+}
 async function refresh() {
   const seq = ++serial;
   const [data, access] = await Promise.all([
@@ -625,7 +653,7 @@ function clear() {
   offset = 0;
   review.close();
   el("workspace").hidden = true;
-  for (const id of ["feed", "keys", "pairs", "connections", "devices", "steps", "review-body"])
+  for (const id of ["feed", "keys", "pairs", "connections", "devices", "steps", "review-body", "test-status"])
     el(id).replaceChildren();
   el("account").textContent = "Account";
   el("count").textContent = "";
@@ -661,21 +689,18 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("message", (event) => {
     if (/^#[a-f0-9-]{36}$/.test(event.data?.open) && !busy) {
       if (review.open) review.close();
-      history.replaceState(null, "", location.pathname + event.data.open);
-      tab(false);
-      if (activeUser) void act(refresh);
+      if (activeUser) void act(() => openMessages(0, event.data.open));
+      else history.replaceState(null, "", location.pathname + event.data.open);
     }
   });
 }
 window.addEventListener("hashchange", () => {
+  if (location.hash === "#main") return;
   if (location.hash.startsWith("#pair=")) {
     invitation = location.hash.slice(6);
     history.replaceState(null, "", location.pathname);
   }
-  if (activeUser) {
-    tab(false);
-    void act(refresh);
-  }
+  if (activeUser) void act(() => openMessages(0, focusId() ? location.hash : ""));
 });
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();

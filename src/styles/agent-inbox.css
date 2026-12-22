@@ -72,7 +72,7 @@
   color: var(--secondary);
   text-transform: uppercase;
 }
-.inbox-app a,
+.inbox-app :where(main) a,
 .inbox-app button {
   display: inline-flex;
   align-items: center;
@@ -83,7 +83,7 @@
     sans-serif;
   color: var(--ink);
 }
-.inbox-app a:not(.button) {
+.inbox-app :where(main) a:not(.button) {
   text-decoration: underline;
   text-underline-offset: 4px;
   min-height: 40px;
@@ -171,6 +171,7 @@
 }
 .inbox-app #setup,
 .inbox-app #status:not(:empty),
+.inbox-app #test-status:not(:empty),
 .inbox-app .notice {
   background: var(--surface-low);
   padding: 20px;

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once dirname(__DIR__, 2) . "/public/api/v1/_inbox.php";
+require_once dirname(__DIR__, 2) . "/public/api/v1/_inbox-api.php";
 $c = accounts_config(dirname(__DIR__, 2) . "/public");
 if (
     PHP_SAPI !== "cli" ||
@@ -84,20 +85,27 @@ $client = new class implements Psr\Http\Client\ClientInterface {
         return new GuzzleHttp\Psr7\Response(array_shift($this->responses));
     }
 };
-inbox_deliver($db, $c, $id, $client);
+expect_push(inbox_deliver($db, $c, $id, $client) === [$device["id"] => "retry"], "temporary delivery failure");
 expect_push(count($client->responses) === 2, "first send");
 expect_push(
     (int) accounts_query($db, "SELECT attempts FROM inbox_delivery WHERE message_id=?", [$id])->fetchColumn() === 1,
     "retry",
 );
 accounts_query($db, "UPDATE inbox_delivery SET due=0 WHERE message_id=?", [$id]);
-inbox_deliver($db, $c, $id, $client);
+expect_push(inbox_deliver($db, $c, $id, $client) === [$device["id"] => "accepted"], "vendor acceptance");
 expect_push(
     !accounts_query($db, "SELECT 1 FROM inbox_delivery WHERE message_id=?", [$id])->fetchColumn(),
     "accepted",
 );
-$new = inbox_put($db, $c, $u, $source, "Claude", "complete", ["requestId" => accounts_uuid()]);
-inbox_deliver($db, $c, $new["id"], $client);
+$test = (object) ["action" => "test-push", "id" => $device["id"]];
+try {
+    inbox_mutate($db, $c, array_replace($user, ["token_hash" => random_bytes(32)]), $test);
+    throw new RuntimeException("Another session could trigger a push test.");
+} catch (AccountsError $e) {
+    expect_push($e->status === 409, "test must target the current session");
+}
+$new = inbox_mutate($db, $c, $user, $test);
+expect_push(inbox_deliver($db, $c, $new["id"], $client) === [$device["id"] => "expired"], "expired device");
 expect_push(
     !$client->responses &&
         !accounts_query($db, "SELECT 1 FROM inbox_devices WHERE id=?", [$device["id"]])->fetchColumn(),

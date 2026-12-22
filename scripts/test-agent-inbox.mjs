@@ -5,6 +5,84 @@ import { join } from "node:path";
 import { pairing, permission, decision, browserCode, encode } from "../apps/agent-inbox-helper/protocol.mjs";
 import { claudeAnswers, claudeQuestions } from "../src/utilities/agent-inbox/claude.ts";
 
+// Use the real settings UI and account database, with a local stand-in for the
+// browser's push provider. PHP delivery is exercised separately with a PSR mock.
+async function checkPushControls(page, click, user, fixture) {
+  await page.evaluate(async () => {
+    const encodeKey = (buffer) =>
+      btoa(String.fromCharCode(...new Uint8Array(buffer)))
+        .replaceAll("+", "-")
+        .replaceAll("/", "_")
+        .replaceAll("=", "");
+    const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+    const data = {
+      endpoint: "https://fcm.googleapis.com/fcm/send/local-inbox-fixture",
+      expirationTime: null,
+      keys: {
+        auth: encodeKey(crypto.getRandomValues(new Uint8Array(16))),
+        p256dh: encodeKey(await crypto.subtle.exportKey("raw", pair.publicKey)),
+      },
+    };
+    let subscription = null;
+    PushManager.prototype.getSubscription = async () => subscription;
+    PushManager.prototype.subscribe = async (options) => {
+      if (!options.userVisibleOnly || !/^[\w-]{87}$/.test(options.applicationServerKey))
+        throw new Error("Missing Web Push key");
+      subscription = {
+        toJSON: () => data,
+        unsubscribe: async () => {
+          subscription = null;
+          return true;
+        },
+      };
+      return subscription;
+    };
+  });
+  const devices = () =>
+    page.evaluate(async (id) => {
+      const res = await fetch("/api/v1/inbox.php", { headers: { "X-Account-ID": id } });
+      return (await res.json()).devices;
+    }, user.id);
+  await click("Enable notifications");
+  await page.getByText("Notification settings saved.").waitFor();
+  const first = await devices();
+  assert.equal(first.length, 1);
+  assert.ok(JSON.parse(first[0].prefs).includes("progress"));
+  await click("Settings");
+  await page.getByRole("checkbox", { name: "Progress updates" }).uncheck();
+  await click("Save notification settings");
+  await page.getByText("Notification settings saved.").waitFor();
+  const saved = await devices();
+  assert.equal(saved.length, 1);
+  assert.deepEqual(JSON.parse(saved[0].prefs), ["question", "permission", "complete", "blocked"]);
+  await click("Send a test");
+  await page.getByText(/retry automatically/).waitFor();
+  await click("Send a test");
+  await page.getByText(/push service accepted the test/).waitFor();
+  assert.deepEqual(fixture.targets, [saved[0].id, saved[0].id]);
+  await click("Remove device");
+  await page.locator("dialog #confirm").click();
+  await page.locator("dialog").waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Enable notifications" }).waitFor();
+  assert.deepEqual(await devices(), []);
+  assert.equal(
+    await page.evaluate(async () => (await navigator.serviceWorker.ready).pushManager.getSubscription()),
+    null,
+  );
+  // Hold the next read so a fast tap can never hit a stale approval button.
+  const pending = Promise.withResolvers();
+  fixture.pause = pending.promise;
+  try {
+    await page.getByRole("button", { name: /^Inbox/ }).click();
+    await page.getByText("Loading messages…").waitFor();
+    assert.equal(await page.locator("#feed button").count(), 0);
+  } finally {
+    fixture.pause = null;
+    pending.resolve();
+  }
+  await page.getByRole("button", { name: "Approve", exact: true }).waitFor();
+}
+
 export async function testInbox({
   connect,
   users,
@@ -187,16 +265,18 @@ export async function testInbox({
   await cdp.send("ServiceWorker.enable");
   await ctx.grantPermissions(["notifications"], { origin: local });
   await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: {
-      protocol: "ctap2",
-      transport: "internal",
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
+  const addAuthenticator = () =>
+    cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    });
+  const { authenticatorId } = await addAuthenticator();
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).filter({ visible: true }).first().click();
   let lastFinish;
@@ -204,9 +284,28 @@ export async function testInbox({
     if (req.url().endsWith(endpoint) && req.method() === "POST" && req.postDataJSON().action === "finish")
       lastFinish = req.postDataJSON();
   });
-  await ctx.route("**/*", (route) =>
-    new URL(route.request().url()).origin === local ? route.continue() : route.abort(),
-  );
+  const fixture = { targets: [], pause: null, secondKey: false };
+  await ctx.route("**/*", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin !== local) return route.abort();
+    if (url.pathname === endpoint) {
+      if (req.method() === "GET" && fixture.pause) await fixture.pause;
+      if (req.method() === "POST") {
+        const body = req.postDataJSON();
+        if (body.action === "test-push") {
+          fixture.targets.push(body.id);
+          return route.fulfill({ json: { delivery: fixture.targets.length === 1 ? "retry" : "accepted" } });
+        }
+        if (body.action === "register" && body.permit) {
+          await cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
+          await addAuthenticator();
+          fixture.secondKey = true;
+        }
+      }
+    }
+    return route.continue();
+  });
   config.allowedOrigin = local;
   writeConfig();
   try {
@@ -268,11 +367,21 @@ export async function testInbox({
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({ path: join(out, "feed-" + width + ".png"), fullPage: true });
     }
+    await checkPushControls(page, click, users.one, fixture);
     await click("Approve");
     await click("Verify and send");
     await page.getByText("Verified reply · Approve").waitFor();
     const replay = await post(lastFinish);
     assert.equal(replay.status, 409);
+    assert.equal((await post({ action: "register" })).status, 403);
+    // Add a second authenticator only after the original passkey verifies the
+    // enrollment. All remaining replies must work with this new passkey alone.
+    await click("Settings");
+    await click("Add passkey");
+    await page.getByRole("button", { name: "Remove passkey" }).nth(1).waitFor();
+    assert.ok(fixture.secondKey);
+    await page.getByRole("button", { name: /^Inbox/ }).click();
+    await page.locator("#feed").waitFor({ state: "visible" });
     for (const { mode, answer } of choices) {
       if (mode === "text") {
         await click("Reply");
