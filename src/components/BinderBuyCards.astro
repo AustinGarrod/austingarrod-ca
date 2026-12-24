@@ -2,7 +2,7 @@
 import { binderViewPaths } from "../utilities/pokedex-binder/lib/view-routes";
 import BinderCatalogSearch from "./BinderCatalogSearch.astro";
 import BinderStockAlerts from "./BinderStockAlerts.astro";
-import { Bell, SlidersHorizontal } from "@lucide/astro";
+import { Bell, Copy, ExternalLink, ShoppingCart, SlidersHorizontal } from "@lucide/astro";
 import "../styles/pokedex-buying.css";
 
 interface Props {
@@ -89,6 +89,32 @@ const { active } = Astro.props;
       <p><span id="buy-cards-check-status" role="status"></span> <span id="buy-cards-countdown" role="timer"></span></p>
     </div>
     <p id="buy-cards-empty" hidden><a href={binderViewPaths.binders} data-binder-view="binders">Go to Binders</a> to set up or connect a set binder.</p>
+    <details id="buy-cards-cart" class="dex-buying-cart" hidden>
+      <summary><ShoppingCart size={17} aria-hidden="true" /> Build a cart <small id="buy-cards-cart-count"></small></summary>
+      <div class="dex-cart-body">
+        <div class="dex-cart-options">
+          <label>Cart store <select id="buy-cards-cart-store"></select></label>
+          <p>Choose from matching offers across all pages. The cart includes one copy of each missing printing.</p>
+        </div>
+        <label class="dex-cart-all"><input id="buy-cards-cart-all" type="checkbox" /> Select all</label>
+        <ul id="buy-cards-cart-items" aria-label="Available cards for this cart"></ul>
+        <div class="dex-cart-footer">
+          <div>
+            <strong id="buy-cards-cart-total" role="status"></strong>
+            <p id="buy-cards-cart-note">Opening this link may replace your existing cart at the store. Check stock and prices before you order.</p>
+          </div>
+          <div class="dex-actions">
+            <a id="buy-cards-cart-open" target="_blank" rel="noopener noreferrer" aria-describedby="buy-cards-cart-note"
+              data-umami-event="outbound-link-click" data-umami-event-destination="shopify-cart">
+              Open cart <ExternalLink size={15} aria-hidden="true" />
+            </a>
+            <button id="buy-cards-cart-copy" type="button"><Copy size={15} aria-hidden="true" /> Copy link</button>
+          </div>
+        </div>
+        <p id="buy-cards-cart-message" role="status"></p>
+        <input id="buy-cards-cart-url" type="text" aria-label="Cart link" readonly hidden />
+      </div>
+    </details>
     <section id="buy-card-pricing" class="dex-buying-detail" aria-labelledby="card-pricing-title" hidden></section>
     <ul id="buy-cards-list" class="dex-buying-list" aria-label="Binder cards and offers"></ul>
     <nav id="buy-cards-pages" class="dex-buying-pages" aria-label="Binder card pages" hidden>

@@ -233,6 +233,9 @@ async function testBinderStockAlerts(other) {
     assert.match(part, /Checked [A-Z][a-z]{2} \d{1,2}, \d{4} \d{2}:\d{2} UTC/);
     assert.match(part, /001\/165/);
     assert.match(part, /\/products\/fixture\?variant=123/);
+    assert.match(part, /Open cart with 2 cards/);
+    assert.match(part, /https:\/\/store\.401games\.ca\/cart\/123:1,456:1\?storefront=true/);
+    assert.match(part, /\$2\.00 CAD before shipping and tax/);
     assert.match(part, /\/pokemon-binder\/buy-cards\/\?alerts=1/);
   }
   assert.match(htmlPart, />View listing<\/a>/);

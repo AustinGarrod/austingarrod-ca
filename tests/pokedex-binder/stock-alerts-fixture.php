@@ -89,9 +89,11 @@ $lookup = static function (array $requests) use ($db, $user, $phase): array {
         }
         $checked = $phase !== 'unavailable';
         $inStock = $checked && ($number === '001' || !in_array($phase, ['one-card', 'sold-out', 'selected-sold-out'], true));
+        $variantId = ($number === '001' ? '123' : '456').($finish === 'reverse' ? '9' : '');
         $results[] = [
             'checkedStores' => (object)($checked ? ['401 Games' => gmdate(DATE_ATOM)] : []),
-            'offers' => $inStock ? [['priceCents' => 100, 'condition' => 'Near Mint', 'url' => 'https://store.401games.ca/products/fixture?variant=123']] : [],
+            'offers' => $inStock ? [['store' => '401 Games', 'priceCents' => 100, 'condition' => 'Near Mint',
+                'url' => 'https://store.401games.ca/products/fixture?variant='.$variantId]] : [],
         ];
     }
     return $results;

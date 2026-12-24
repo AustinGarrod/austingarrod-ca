@@ -36,6 +36,10 @@ Authenticated checks follow Shopify's per-retailer `Retry-After` responses with 
 
 Buy Cards checks missing printings in the selected binder scope against the account's recommended, all, or custom list. Price details can expand a single printing to all stores. Recently checked printings on the visible Buy Cards page refresh after expiry while the tab is visible.
 
+**Build a cart** appears when a missing card has a fresh Shopify offer with an exact variant. Choose a store, review the matching cards across all filtered pages, then open or copy the link. The stock email uses only the listings shown in that message. Both include one copy per distinct variant and keep individual product links available. Opening a link may replace the shopper's existing cart. The retailer confirms stock, prices and shipping.
+
+The [Shopify cart permalink](https://shopify.dev/docs/apps/build/checkout/create-cart-permalinks) uses the registered storefront host, numeric variant IDs and `?storefront=true` for cart review. This format works without a per-store UCP permalink capability check. Generating or copying a URL makes no store request and includes no account, binder or attribution fields. Buy Cards asks for a smaller selection if the URL would exceed 2,048 characters. Emails mark any omitted rows as “Listing only”. WooCommerce offers retain their product links.
+
 Browser batches request `application/x-ndjson` and show each printing as it arrives. After a hosting change, verify through public HTTPS that an early result arrives while later printings are still running. If the host buffers responses, build with `PUBLIC_BINDER_OFFER_STREAMING=false` to use sequential JSON batches of up to three. Browsers also use JSON when the endpoint returns it.
 
 ## Private retailer history

@@ -50,7 +50,8 @@ async function notifySessionChange(page) {
 function retailerFixture(number, variant, now, skyfoxPrice) {
   const quote = (store, priceCents, condition, conditionRank, age = 0) => ({
     store, priceCents, currency: "CAD", condition, conditionRank,
-    checkedAt: new Date(now - age).toISOString(), url: `https://${retailers[store].host}/products/test-printing?variant=${conditionRank}`,
+    checkedAt: new Date(now - age).toISOString(),
+    url: `https://${retailers[store].host}/products/test-printing?variant=${Number(number)}${variant === "reverse" ? 1 : 0}${conditionRank}`,
   });
   const samplePrinting = number === "001" || number === "002" && variant === "normal";
   const unavailableStores = samplePrinting ? ["401 Games"] : [];
@@ -227,6 +228,12 @@ try {
   for (const width of [320, 390, 1440]) {
     const context = await browser.newContext({ viewport: { width, height: 890 } });
     const page = await context.newPage();
+    await page.addInitScript(reject => {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { async writeText(text) {
+        if (reject) throw new Error("Clipboard unavailable");
+        window.copiedCart = text;
+      } } });
+    }, width === 320);
     const now = Date.now();
     await page.clock.install({ time: new Date(now) });
     let fixtureCheckedAt = now;
@@ -409,6 +416,11 @@ try {
     const condition = buying.locator("#buy-cards-condition");
     const checkPage = buying.locator("#buy-cards-check");
     const rows = buying.locator("#buy-cards-list > li");
+    const cart = buying.locator("#buy-cards-cart");
+    const cartStore = cart.locator("#buy-cards-cart-store");
+    const cartItems = cart.locator("[data-cart-variant]");
+    const cartLink = cart.locator("#buy-cards-cart-open");
+    const copyLink = cart.getByRole("button", { name: "Copy link" });
     await expect(buying).toBeVisible();
     await expect(page.locator("#set-overview")).toBeHidden();
     if (width !== 320) {
@@ -461,6 +473,7 @@ try {
       assert.deepEqual(buttonWidths, [actionWidth, actionWidth], "Stack the check buttons at full width on narrow screens.");
     }
     await screenshot(page, width, "buy-cards-actions", buying.locator("#buy-cards-missing"));
+    await expect(cart).toBeHidden();
     assert.equal(lookups.length, lookupCount, "Browsing and filtering a binder must not fetch retailer offers.");
     await rows.first().locator("[data-buy-check]").click();
     await expect(rows.first()).toContainText("Skyfox Games");
@@ -472,6 +485,46 @@ try {
     await expect(rows.first().locator(".dex-buying-best")).toContainText("Skyfox Games");
     await expect(rows.first().locator(".dex-buying-best")).toContainText("Best condition");
     await expect(rows.first().locator(".dex-buying-offers")).toBeHidden();
+    await cart.locator("summary").click();
+    await expect(cartStore.locator("option")).toHaveCount(3);
+    await cartStore.selectOption("Skyfox Games");
+    await expect(cartItems).toHaveCount(1); // Two binders need the same printing.
+    await expect(cart).toContainText("1 card · $2.50 CAD");
+    await expect(cartLink).toHaveAttribute("href", "https://skyfoxgames.com/cart/200:1?storefront=true");
+    await expect(cartLink).toHaveAttribute("target", "_blank");
+    await expect(cartLink).toHaveAttribute("rel", "noopener noreferrer");
+    await cartStore.selectOption("Deck Out Gaming");
+    const deckLink = "https://deckoutgaming.ca/cart/201:1?storefront=true";
+    await expect(cartLink).toHaveAttribute("href", deckLink);
+    assert.deepEqual(await cartLink.evaluate(link => ({ ...link.dataset })), {
+      umamiEvent: "outbound-link-click", umamiEventDestination: "shopify-cart",
+    }, "Outbound event properties must not include the retailer, selected variants or cart URL.");
+    await copyLink.click();
+    if (width === 320) {
+      await expect(cart.getByLabel("Cart link")).toHaveValue(deckLink);
+      await expect(cart.getByLabel("Cart link")).toBeFocused();
+    } else {
+      await expect(cart).toContainText("Cart link copied.");
+      assert.equal(await page.evaluate(() => window.copiedCart), deckLink);
+    }
+    await cartItems.first().uncheck();
+    await expect(cartLink).not.toHaveAttribute("href");
+    await expect(copyLink).toBeDisabled();
+    await expect(cart.locator("#buy-cards-cart-url")).toBeHidden();
+    await cart.getByLabel("Select all").check();
+    await expect(cartLink).toHaveAttribute("href", deckLink);
+    if (width === 1440) {
+      // Exercise the actual click without contacting a retailer or touching a real browser cart.
+      await context.route(deckLink, route => route.fulfill({ contentType: "text/html", body: "<h1>Store cart fixture</h1>" }));
+      const [popup] = await Promise.all([page.waitForEvent("popup"), cartLink.click()]);
+      await expect(popup.getByRole("heading")).toHaveText("Store cart fixture");
+      assert.equal(popup.url(), deckLink);
+      assert.ok(await popup.evaluate(() => window.opener === null && document.referrer === ""));
+      await popup.close();
+      await context.unroute(deckLink);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+    await cart.locator("summary").click();
     await screenshot(page, width, "collapsed", width < 600 ? buying.locator("#buy-cards-list") : undefined);
     await compare.click();
     await expect(rows.first().locator(".dex-buying-offers")).toBeVisible();
@@ -491,10 +544,13 @@ try {
     await expect(rows.first()).toContainText("$1.80");
     await maxPrice.fill("1.79");
     await expect(rows).toHaveCount(0);
+    await expect(cart).toBeHidden();
     await maxPrice.fill("1.80");
     await expect(rows).toHaveCount(1);
+    await expect(cart).toBeVisible();
     await condition.selectOption("0");
     await expect(rows).toHaveCount(0);
+    await expect(cart).toBeHidden();
     await condition.selectOption("");
     await maxPrice.fill("");
     await store.selectOption("Skyfox Games");
@@ -580,6 +636,21 @@ try {
     const pageRequests = lookups.slice(beforePage);
     assert.equal(new Set(pageRequests.map(lookup => JSON.stringify(lookup))).size, 24);
     assert.ok(pageRequests.every(({ set, number }) => set === "sv03.5" && visibleCards.some(text => text.includes("#" + number))));
+    await cart.locator("summary").click();
+    await cartStore.selectOption("401 Games");
+    await expect(cartItems).toHaveCount(24);
+    const variants = await cartItems.evaluateAll(items => items.map(item => item.dataset.cartVariant));
+    await expect(cartLink).toHaveAttribute("href", "https://store.401games.ca/cart/" + variants.map(id => id + ":1").join(",") + "?storefront=true");
+    await cartItems.first().uncheck();
+    await expect(cart).toContainText("23 cards ·");
+    await expect(cartLink).toHaveAttribute("href", "https://store.401games.ca/cart/" + variants.slice(1).map(id => id + ":1").join(",") + "?storefront=true");
+    await expect(cart.getByLabel("Select all")).toHaveJSProperty("indeterminate", true);
+    await screenshot(page, width, "store-cart", cart);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+    await cartStore.selectOption("Deck Out Gaming"); // Ivysaur is on a different page.
+    await expect(cartLink).toHaveAttribute("href", deckLink);
+    await cartStore.selectOption("401 Games");
+    await expect(cart).toContainText("23 cards ·");
     await sort.selectOption("retail");
     await expect(rows.first()).toContainText("Ivysaur");
     await expect(rows.first()).toContainText("$1.80");
@@ -587,7 +658,9 @@ try {
       await expect(rows.first().locator(".dex-buying-best")).toContainText("Lowest price");
     await rows.first().locator("summary").click();
     const cheapestSkyfox = rows.first().getByRole("link", { name: /Skyfox Games listing for \$1\.95/ });
-    await expect(cheapestSkyfox).toHaveAttribute("href", /variant=3$/);
+    await expect(cheapestSkyfox).toHaveAttribute("href", /variant=203$/);
+    await cartStore.selectOption("Skyfox Games");
+    await expect(cartLink).toHaveAttribute("href", "https://skyfoxgames.com/cart/203:1?storefront=true");
     await sort.selectOption("retail-desc");
     await expect(rows.first()).not.toContainText("Ivysaur");
     await sort.selectOption("stock");
@@ -596,13 +669,17 @@ try {
     await search.fill("Ivysaur 002");
     await availability.selectOption("stock");
     await expect(rows).toHaveCount(1);
+    await cartStore.selectOption("Deck Out Gaming");
     await rows.first().locator(".dex-buying-offers").getByRole("link", { name: /Deck Out Gaming listing/ }).focus();
     await page.clock.fastForward(301_000);
+    await expect(cart).toHaveJSProperty("open", false);
+    await expect(cartLink).not.toHaveAttribute("href");
     await expect(rows.first().locator(".dex-buying-offers > div").filter({ hasText: "Deck Out Gaming" })).not.toContainText("$1.80");
     await expect(rows.first().locator(".dex-buying-offers > div").filter({ hasText: "Skyfox Games" })).toContainText("$2.50");
     await expect(rows.first().locator("[data-buy-card]")).toBeFocused();
     await page.clock.fastForward(300_000);
     await expect(rows).toHaveCount(0);
+    await expect(cart).toBeHidden();
     await availability.selectOption("");
     await expect(rows).toHaveCount(2);
     const expiredRow = rows.filter({ hasText: "Regular" });
@@ -701,6 +778,7 @@ try {
       await expect(scope).toHaveValue(accountBinder);
       await expect(search).toHaveValue("Ivysaur 002");
       await expect(buying.locator("#buy-cards-status")).toContainText("No cards match the current filters");
+      await expect(cart).toBeHidden();
       await scope.selectOption("");
       await expect(rows.first()).toContainText("$2.50");
       await expect(rows.first()).not.toContainText("$2.80");

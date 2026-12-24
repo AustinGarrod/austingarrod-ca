@@ -7,6 +7,38 @@ function binder_stock_email_set_name(array $set): string
     return $set['id'] === 'sv03.5' ? 'Scarlet & Violet—151' : $set['name'];
 }
 
+/** Include one copy of each exact Shopify variant the recipient can review in this email. */
+function binder_stock_email_cart(string $store, array $visible): ?array
+{
+    $retailer = binder_offer_stores($store)[0] ?? null;
+    if (!$retailer || $retailer['name'] !== $store || ($retailer['provider'] ?? 'shopify') !== 'shopify') return null;
+
+    $base = 'https://'.$retailer['host'].'/cart/';
+    $suffix = '?storefront=true';
+    $items = [];
+    $included = [];
+    $cents = 0;
+    $length = strlen($base.$suffix);
+    foreach ($visible as $slot => $match) {
+        $offer = $match['offer'];
+        if (($offer['store'] ?? null) !== $store) continue;
+        $url = binder_offer_listing_url($offer, $retailer);
+        // binder_offer_product_link appends the verified variant after any attribution fields.
+        if (!$url || isset($url['fragment'])
+            || !preg_match('/^(?:(?:shcgid|shclid)=[^&]*&)*variant=([1-9][0-9]{0,19})$/D', $url['query'] ?? '', $id)) continue;
+        $variant = $id[1];
+        $item = $variant.':1';
+        $extra = strlen($item) + ($items ? 1 : 0);
+        if (isset($items[$variant]) || $length + $extra > 2048) continue;
+        $length += $extra;
+        $items[$variant] = $item;
+        $included[$slot] = true;
+        $cents += $offer['priceCents'];
+    }
+    if (!$items) return null;
+    return ['url' => $base.implode(',', $items).$suffix, 'included' => $included, 'cents' => $cents];
+}
+
 function binder_stock_email_message(string $store, int $minimum, array $matches, array $targets, string $manageUrl): array
 {
     $count = count($matches);
@@ -32,14 +64,32 @@ function binder_stock_email_message(string $store, int $minimum, array $matches,
     $scope = "From $source.";
     $availabilityNote = 'Stock and prices reflect the time shown for each listing.';
     $manageNote = "Change your minimum, adjust email timing, or turn off alerts for $store in Buy Cards.";
-    $lines = [$subject, $scope, '', "In stock · $listingCount", ''];
+    $lines = [$subject, $scope, ''];
     $rows = '';
     $names = [];
     $preview = '';
     $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $mono = "'JetBrains Mono',Consolas,'Courier New',monospace";
 
-    foreach ($visible as $match) {
+    $cart = binder_stock_email_cart($store, $visible);
+    $cartHtml = '';
+    if ($cart !== null) {
+        $size = count($cart['included']);
+        $cartLabel = 'Open cart with '.$size.($size === 1 ? ' card' : ' cards');
+        $subtotal = '$'.number_format($cart['cents'] / 100, 2).' CAD before shipping and tax.';
+        $contents = $size < $shown ? 'Cards marked “Listing only” are excluded.'
+            : ($size === 1 ? 'One copy of the card below.' : 'One copy of each card shown below.');
+        $cartNote = "$contents Opening this link may replace your current cart at $store.";
+        array_push($lines, $cartLabel, $cart['url'], $subtotal, $cartNote, '');
+        $cartHref = $escape($cart['url']);
+        $cartNote = $escape($cartNote);
+        $cartHtml = <<<HTML
+          <p style="margin:20px 0 8px"><a href="$cartHref" style="display:inline-block;padding:12px 16px;background:#000;color:#fff;font:bold 15px/20px Inter,Arial,sans-serif;text-decoration:none">$cartLabel</a></p>
+          <p style="margin:0;color:#45464d;font-size:13px;line-height:18px"><strong>$subtotal</strong> $cartNote</p>
+HTML;
+    }
+    array_push($lines, "In stock · $listingCount", '');
+    foreach ($visible as $slot => $match) {
         $target = $targets[$match['key']];
         $offer = $match['offer'];
         $name = $target['card']['name'];
@@ -55,6 +105,9 @@ function binder_stock_email_message(string $store, int $minimum, array $matches,
         $observed = gmdate('M j, Y H:i', $match['checkedAt']).' UTC';
         $lines[] = "$name — $set $number, $finish — $price CAD ($condition)";
         $lines[] = "Checked $observed";
+        $listingOnly = $cart !== null && !isset($cart['included'][$slot]);
+        if ($listingOnly) $lines[] = 'Listing only';
+        $cartStatus = $listingOnly ? '<br><span class="row-meta">Listing only</span>' : '';
         $lines[] = $offer['url'];
         $lines[] = '';
         if (count($names) < 3) $names[$name] = true;
@@ -79,7 +132,7 @@ function binder_stock_email_message(string $store, int $minimum, array $matches,
             </td>
             <td class="row-action" align="right" valign="top">
               <strong class="row-title">$price <span class="currency">CAD</span></strong><br>
-              <a class="listing-link" href="$href" aria-label="$linkLabel">View listing</a>
+              <a class="listing-link" href="$href" aria-label="$linkLabel">View listing</a>$cartStatus
             </td>
           </tr>
 
@@ -161,6 +214,7 @@ HTML;
         <tr><td class="headline-cell" colspan="2" style="padding:32px">
           <h1 class="email-heading" style="margin:0;padding-left:16px;border-left:5px solid #000;font-size:32px;line-height:38px;font-weight:800">$headline<br>$storeLine</h1>
           <p style="margin:16px 0 0;color:#45464d;font-size:15px;line-height:22px">$scope</p>
+$cartHtml
         </td></tr>
         <tr><td class="email-pad" colspan="2" bgcolor="#eff4ff" style="padding:10px 32px;border-top:1px solid #c6c6cd;border-bottom:1px solid #c6c6cd;background:#eff4ff">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">

@@ -8,6 +8,7 @@ import { cardStatusLabel, type CardStatus } from "../lib/model";
 import { buyingSlots, cad, calendarDate, groupBuyingEntries, marketPrices, matchesBuyingEntry,
   type BuyingEntry, type BuyingSlot, type MarketPrice, type PricingTarget, type RetailOffer, type RetailOffers } from "../lib/pricing";
 import { escape } from "./binder-pages";
+import { createBuyingCart } from "./buying-cart";
 import type { RetailerMode } from "../lib/retailer-preferences";
 
 interface Options {
@@ -132,6 +133,7 @@ export function createBuyCards(options: Options) {
   const picks = new Map<string, string>();
   const statusEdits = new Map<string, { value: CardStatus }>();
   const expandedStores = new Set<string>();
+  const cart = createBuyingCart();
   const quotes = createBuyOfferCache(options.offerScope, draw);
   let entries: BuyingEntry[] = [], visible: Row[] = [], setErrors = 0, page = 0, version = 0;
   let sets = new Map<string, SetSummary>(), cards = new Map<string, Map<string, Finishes>>();
@@ -345,6 +347,7 @@ export function createBuyCards(options: Options) {
     if (sort.value === "retail-desc") matching.sort((a, b) =>
       Number(!Number.isFinite(a.cheapest)) - Number(!Number.isFinite(b.cheapest)) || priceOrder(b.cheapest, a.cheapest));
 
+    cart.update(matching);
     const pages = Math.max(1, Math.ceil(matching.length / pageSize));
     page = Math.min(page, pages - 1);
     visible = matching.slice(page * pageSize, (page + 1) * pageSize);
@@ -535,6 +538,7 @@ export function createBuyCards(options: Options) {
     marketPending = new Set();
     scope.disabled = true;
     if (!keepRows) {
+      cart.reset();
       entries = visible = [];
       binderTargets.clear();
       checkPage.disabled = checkAll.disabled = true;
@@ -783,6 +787,7 @@ export function createBuyCards(options: Options) {
       statusEdits.clear();
       editStatus.textContent = "";
       expandedStores.clear();
+      cart.reset();
       quotes.reset();
       values.clear();
       marketPending.clear();
