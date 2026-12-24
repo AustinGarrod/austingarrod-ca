@@ -6,11 +6,10 @@ use lbuchs\WebAuthn\WebAuthnException;
 
 function inbox_active(PDO $db, array $c, string $user, string $id): array
 {
-    $row = accounts_query(
-        $db,
-        "SELECT * FROM inbox_messages WHERE id=? AND user_id=? AND state='pending' FOR UPDATE",
-        [$id, $user],
-    )->fetch();
+    $row = accounts_query($db, "SELECT * FROM inbox_messages WHERE id=? AND user_id=? AND state='pending' FOR UPDATE", [
+        $id,
+        $user,
+    ])->fetch();
     if (!$row) {
         inbox_stale();
     }
@@ -29,6 +28,35 @@ function inbox_active(PDO $db, array $c, string $user, string $id): array
         inbox_stale();
     }
     return $row;
+}
+
+function inbox_pair_binding(mixed $pair): string
+{
+    if (
+        !accounts_fields($pair, ["id", "agent", "helper", "browser", "tokenHash"]) ||
+        !in_array($pair->agent, ["Codex", "Claude Code"], true) ||
+        !mcp_is_secret($pair->tokenHash) ||
+        strlen(accounts_encode($pair)) > 4096 ||
+        !accounts_fields($pair->helper, ["encrypt", "sign"]) ||
+        accounts_id($pair->id) !== $pair->id
+    ) {
+        inbox_invalid();
+    }
+    $fields = ["agent-inbox/pair/1", $pair->id, $pair->agent, $pair->tokenHash];
+    foreach ([$pair->helper->sign, $pair->helper->encrypt, $pair->browser] as $key) {
+        if (
+            !accounts_fields($key, ["kty", "crv", "x", "y"]) ||
+            $key->kty !== "EC" ||
+            $key->crv !== "P-256" ||
+            !mcp_is_secret($key->x) ||
+            !mcp_is_secret($key->y)
+        ) {
+            inbox_invalid();
+        }
+        $fields[] = $key->x;
+        $fields[] = $key->y;
+    }
+    return implode("\n", $fields);
 }
 
 function inbox_challenge(PDO $db, array $c, array $session, stdClass $body): array
@@ -63,47 +91,42 @@ function inbox_challenge(PDO $db, array $c, array $session, stdClass $body): arr
             }
             break;
         case "pair":
+            // Installed v1 helpers still use the original one-agent challenge.
             $pair = $body->pair ?? null;
+            $challenge = inbox_b64(mcp_hash(inbox_pair_binding($pair)));
+            $intent["pair"] = $pair;
+            break;
+        case "pair-set":
+            $pairs = $body->pairs ?? null;
+            $expires = $body->expires ?? null;
             if (
-                !accounts_fields($pair, ["id", "agent", "helper", "browser", "tokenHash"]) ||
-                !in_array($pair->agent, ["Codex", "Claude Code"], true) ||
-                !mcp_is_secret($pair->tokenHash) ||
-                strlen(accounts_encode($pair)) > 4096 ||
-                !accounts_fields($pair->helper, ["encrypt", "sign"])
+                !is_array($pairs) ||
+                !array_is_list($pairs) ||
+                !in_array(count($pairs), [1, 2], true) ||
+                !is_int($expires) ||
+                $expires <= time() * 1000 ||
+                $expires > (time() + 330) * 1000
             ) {
                 inbox_invalid();
             }
-            accounts_id($pair->id);
-            foreach ([$pair->helper->encrypt, $pair->helper->sign, $pair->browser] as $key) {
-                if (
-                    ($key->kty ?? "") !== "EC" ||
-                    ($key->crv ?? "") !== "P-256" ||
-                    isset($key->d) ||
-                    !mcp_is_secret($key->x ?? null) ||
-                    !mcp_is_secret($key->y ?? null)
-                ) {
+            $bindings = array_map("inbox_pair_binding", $pairs);
+            foreach (["agent", "id", "tokenHash"] as $field) {
+                if (count(array_unique(array_column($pairs, $field))) !== count($pairs)) {
                     inbox_invalid();
                 }
             }
-            // The invite contains a fresh, random helper token hash. Bind both
-            // endpoints' public keys to the user-verified assertion as well.
-            $challenge = inbox_b64(
-                mcp_hash(
-                    implode("\n", [
-                        "agent-inbox/pair/1",
+            foreach ($pairs as $pair) {
+                if (
+                    accounts_query($db, "SELECT 1 FROM inbox_pairs WHERE id=? OR token=?", [
                         $pair->id,
-                        $pair->agent,
-                        $pair->tokenHash,
-                        $pair->helper->sign->x,
-                        $pair->helper->sign->y,
-                        $pair->helper->encrypt->x,
-                        $pair->helper->encrypt->y,
-                        $pair->browser->x,
-                        $pair->browser->y,
-                    ]),
-                ),
-            );
-            $intent["pair"] = $pair;
+                        inbox_decode($pair->tokenHash),
+                    ])->fetchColumn()
+                ) {
+                    inbox_stale();
+                }
+            }
+            $intent += ["pairs" => $pairs, "expires" => $expires, "nonce" => $challenge];
+            $challenge = inbox_b64(mcp_hash(implode("\n", ["agent-inbox/pair/2", $challenge, $expires, ...$bindings])));
             break;
         case "reply":
             $id = accounts_id($body->id ?? null);
@@ -119,9 +142,7 @@ function inbox_challenge(PDO $db, array $c, array $session, stdClass $body): arr
                 }
                 $keys = [$row["key"]];
                 // A signed assertion commits to the exact encrypted prompt and encrypted decision.
-                $challenge = inbox_b64(
-                    mcp_hash("agent-inbox/1\n" . $id . "\n" . $data["envelope"] . "\n" . $answer),
-                );
+                $challenge = inbox_b64(mcp_hash("agent-inbox/1\n" . $id . "\n" . $data["envelope"] . "\n" . $answer));
             } else {
                 $options = match ($data["mode"]) {
                     "choice" => $data["choices"],
@@ -169,7 +190,8 @@ function inbox_challenge(PDO $db, array $c, array $session, stdClass $body): arr
     } else {
         $options += ["rpId" => $rp, "userVerification" => "required", "allowCredentials" => $list];
     }
-    return ["challengeId" => $challengeId, "options" => $options];
+    return ["challengeId" => $challengeId, "options" => $options] +
+        (isset($intent["nonce"]) ? ["nonce" => $intent["nonce"]] : []);
 }
 
 function inbox_take(PDO $db, array $c, array $session, string $id): array
@@ -185,6 +207,52 @@ function inbox_take(PDO $db, array $c, array $session, string $id): array
     }
     accounts_query($db, "DELETE FROM inbox_challenges WHERE id=?", [$id]);
     return inbox_open($c, "intent" . $user . $id, $row["intent"]) + ["challenge" => $row["challenge"]];
+}
+
+function inbox_save_pair(PDO $db, string $user, string $keyId, array $pair, array $proof): void
+{
+    $pair["helper"]["proof"] = $proof;
+    accounts_query(
+        $db,
+        "INSERT INTO inbox_pairs(id,user_id,key_id,token,agent,helper,browser,created) VALUES(?,?,?,?,?,?,?,?)",
+        [
+            $pair["id"],
+            $user,
+            $keyId,
+            inbox_decode($pair["tokenHash"]),
+            $pair["agent"],
+            accounts_encode($pair["helper"]),
+            accounts_encode($pair["browser"]),
+            time(),
+        ],
+    );
+}
+
+// Until both devices confirm, only an expiring, session-bound challenge exists.
+// An abandoned scan never leaves an active helper or a pair in Settings.
+function inbox_stage_pair(PDO $db, array $c, array $session, array $pending): void
+{
+    $first = $pending["pairs"][0];
+    $user = $session["user_id"];
+    $id = $first["id"];
+    if (
+        $pending["expires"] <= time() * 1000 ||
+        accounts_query($db, "SELECT 1 FROM inbox_challenges WHERE id=?", [$id])->fetchColumn()
+    ) {
+        inbox_stale();
+    }
+    accounts_query(
+        $db,
+        "INSERT INTO inbox_challenges(id,user_id,session_hash,challenge,intent,expires) VALUES(?,?,?,?,?,?)",
+        [
+            $id,
+            $user,
+            $session["token_hash"],
+            $first["tokenHash"],
+            inbox_seal($c, "intent" . $user . $id, $pending),
+            intdiv($pending["expires"], 1000),
+        ],
+    );
 }
 
 function inbox_finish(PDO $db, array $c, array $session, stdClass $body): array
@@ -248,10 +316,7 @@ function inbox_finish(PDO $db, array $c, array $session, stdClass $body): array
             true,
             true,
         );
-        accounts_query($db, "UPDATE inbox_keys SET counter=? WHERE id=?", [
-            $auth->getSignatureCounter() ?? 0,
-            $keyId,
-        ]);
+        accounts_query($db, "UPDATE inbox_keys SET counter=? WHERE id=?", [$auth->getSignatureCounter() ?? 0, $keyId]);
     } catch (WebAuthnException) {
         accounts_fail(403, "verification_failed", "Passkey verification failed. Try again.");
     }
@@ -276,26 +341,23 @@ function inbox_finish(PDO $db, array $c, array $session, stdClass $body): array
             accounts_query($db, "DELETE FROM inbox_challenges WHERE user_id=?", [$user]);
             return ["removed" => true];
         case "pair":
-            $pair = $intent["pair"];
-            $pair["helper"]["proof"] = [
+        case "pair-set":
+            $proof = [
                 "clientDataJSON" => $response->clientDataJSON,
                 "authenticatorData" => $response->authenticatorData,
                 "signature" => $response->signature,
             ];
-            accounts_query(
-                $db,
-                "INSERT INTO inbox_pairs(id,user_id,key_id,token,agent,helper,browser,created) VALUES(?,?,?,?,?,?,?,?)",
-                [
-                    $pair["id"],
-                    $user,
-                    $keyId,
-                    inbox_decode($pair["tokenHash"]),
-                    $pair["agent"],
-                    accounts_encode($pair["helper"]),
-                    accounts_encode($pair["browser"]),
-                    time(),
-                ],
-            );
+            if ($intent["action"] === "pair") {
+                inbox_save_pair($db, $user, $keyId, $intent["pair"], $proof);
+            } else {
+                inbox_stage_pair($db, $c, $session, [
+                    "action" => "pair-proof",
+                    "pairs" => $intent["pairs"],
+                    "expires" => $intent["expires"],
+                    "keyId" => $keyId,
+                    "proof" => $proof + ["nonce" => $intent["nonce"]],
+                ]);
+            }
             return ["pem" => $key["pem"], "keyId" => $keyId];
         case "reply":
             $id = $intent["id"];

@@ -265,6 +265,19 @@
 .inbox-app dialog p {
   margin-top: 12px;
 }
+.inbox-app .pair-number {
+  margin-top: 16px;
+  border-left: 3px solid var(--secondary);
+  padding: 14px 16px;
+  background: var(--surface-low);
+  font: 700 clamp(1.6rem, 9vw, 2.6rem)/1.25 "JetBrains Mono", monospace;
+  white-space: nowrap;
+}
+.inbox-app dialog .pair-state {
+  color: var(--secondary);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
 .inbox-app dialog fieldset {
   min-width: 0;
   margin: 22px 0 0;

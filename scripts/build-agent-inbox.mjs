@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import sharp from "sharp";
 
 await mkdir("tmp/inbox-helper", { recursive: true });
@@ -9,6 +9,9 @@ await build({
   target: "node24",
   bundle: true,
   format: "cjs",
+  define: {
+    INBOX_PAIR_WINDOW: JSON.stringify(await readFile("apps/agent-inbox-helper/pair-window.ps1", "utf8")),
+  },
   legalComments: "eof",
   outfile: "tmp/inbox-helper/agent-inbox.cjs",
 });

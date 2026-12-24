@@ -11,7 +11,8 @@ import {
   type AccountSession,
 } from "../../../packages/accounts/client";
 import { assistantRequest, type AssistantConnection } from "../accounts/assistant-client";
-import { forget, pairBrowser, parseInvite, readPrompt, visibleText, type Pair } from "./native";
+import { forget, pairBrowser, pairSet, parseInvite, readPrompt, visibleText, type Pair } from "./native";
+import type { Invitation } from "./pairing";
 import { claudeAnswers, type Selection } from "./claude";
 
 const events = {
@@ -147,6 +148,8 @@ function modal(title: string, details: HTMLElement[], action: string, send: () =
   el("review-status").textContent = "";
   confirm.hidden = false;
   confirm.textContent = action;
+  dismiss.textContent = "Cancel";
+  dismiss.classList.remove("dark");
   confirm.onclick = () =>
     void act(async () => {
       ensure(user);
@@ -172,19 +175,25 @@ review.oncancel = (event) => {
   if (busy) event.preventDefault();
 };
 review.onclose = () => {
+  if (review.open) return;
   el("review-body").replaceChildren();
   confirm.onclick = null;
-  dismiss.textContent = "Cancel";
 };
-async function verify(action: string, fields: object = {}, expected?: string): Promise<Result> {
+async function verify(
+  action: string,
+  fields: object = {},
+  expected?: string | ((nonce: string) => Promise<string>),
+): Promise<Result> {
   const user = activeUser;
   if (!window.PublicKeyCredential)
     throw new Error("This browser cannot verify passkeys. Use a supported browser.");
-  const { challengeId, options } = await api<{
+  const { challengeId, options, nonce } = await api<{
     challengeId: string;
+    nonce?: string;
     options: PublicKeyCredentialCreationOptionsJSON | PublicKeyCredentialRequestOptionsJSON;
   }>({ action, ...fields });
-  if (expected && options.challenge !== expected)
+  const challenge = typeof expected === "function" ? await expected(nonce ?? "") : expected;
+  if (expected !== undefined && options.challenge !== challenge)
     throw new Error("Request changed. Close this prompt and refresh.");
   const credential =
     action === "register"
@@ -192,10 +201,10 @@ async function verify(action: string, fields: object = {}, expected?: string): P
       : await startAuthentication({ optionsJSON: options as PublicKeyCredentialRequestOptionsJSON });
   ensure(user);
   const result = await api<Result>({ action: "finish", challengeId, credential });
-  if (action === "pair") {
+  if (action === "pair" || action === "pair-set") {
     if (result.keyId !== credential.id || !("signature" in credential.response))
       throw new Error("Passkey changed. Start a new pairing.");
-    // Use the signature from this browser for the comparison code.
+    // Only the assertion this browser actually made may confirm the scan.
     return { ...result, signature: credential.response.signature };
   }
   return result;
@@ -207,11 +216,96 @@ async function addKey() {
   status("Passkey added.");
 }
 el("add").onclick = () => void act(addKey);
+function followPairing(user: string, info: Invitation, label: string, state: HTMLElement) {
+  const waiting = () => review.open && state.isConnected && activeUser === user;
+  const check = async () => {
+    if (!waiting()) return;
+    try {
+      const result = await api<{ state: "paired" | "waiting" | "closed" }>({
+        action: "pair-state",
+        id: info.invites[0].id,
+      });
+      if (!waiting()) return;
+      if (result.state !== "waiting") {
+        const paired = result.state === "paired";
+        el("review-title").textContent = paired ? label + " paired" : "Pairing stopped";
+        el("review-body").replaceChildren(
+          node(
+            "p",
+            paired
+              ? "You can review encrypted permission requests in this browser. Each decision still needs your passkey."
+              : "This computer didn’t connect. Start pairing again to get a new QR code.",
+          ),
+        );
+        dismiss.textContent = "Done";
+        dismiss.classList.add("dark");
+        if (!paired) await Promise.all(info.invites.map(({ id }) => forget(user, id)));
+        if (activeUser === user) await refresh();
+        return;
+      }
+      state.textContent = "Waiting for your computer…";
+    } catch {
+      if (waiting()) state.textContent = "Reconnecting to check the pairing…";
+    }
+    if (!waiting()) return;
+    if (Date.now() >= info.expires) {
+      el("review-title").textContent = "Check your computer";
+      el("review-body").replaceChildren(node("p", "If pairing didn’t finish, scan a new QR code."));
+      return;
+    }
+    window.setTimeout(check, 2000);
+  };
+  window.setTimeout(check, 1500);
+}
+
 function pairing() {
   const text = invitation;
   invitation = "";
   const info = parseInvite(text);
   const user = activeUser;
+  if ("invites" in info) {
+    const label = info.invites.map(({ agent }) => agent).join(" and ");
+    modal(
+      "Pair " + label + "?",
+      [
+        node(
+          "p",
+          "Continue only if you just scanned your own computer. This browser will receive encrypted permission requests.",
+        ),
+        node("p", "Verify with your passkey, then check that both screens show the same number."),
+      ],
+      "Verify with passkey",
+      async () => {
+        const number = await pairSet(
+          user,
+          info,
+          (pairs, expected) => {
+            ensure(user);
+            return verify("pair-set", { pairs, expires: info.expires }, expected);
+          },
+          (id, seal) => {
+            ensure(user);
+            return api<void>({ action: "pair-ready", id, seal });
+          },
+        );
+        ensure(user);
+        const state = node("p", "Waiting for your computer…", "pair-state");
+        state.setAttribute("role", "status");
+        el("review-title").textContent = "Check both screens";
+        el("review-body").replaceChildren(
+          node("p", label),
+          node("div", number, "pair-number"),
+          node("p", "If the numbers match, confirm on your computer. If they differ, cancel there."),
+          state,
+        );
+        confirm.hidden = true;
+        dismiss.textContent = "Close";
+        followPairing(user, info, label, state);
+      },
+    );
+    return;
+  }
+  // A v1 helper still requires the original complete fingerprint.
   modal(
     "Pair " + info.agent + "?",
     [
@@ -225,7 +319,10 @@ function pairing() {
       const code = await pairBrowser(user, info, (pair, expected) => verify("pair", { pair }, expected));
       ensure(user);
       el("review-body").replaceChildren(
-        node("p", "Enter these groups in your local helper. Do not share them."),
+        node(
+          "p",
+          "This older helper needs the five groups below. Enter them on your computer only. The latest helper lets you confirm with a click.",
+        ),
         node("pre", code),
       );
       confirm.hidden = true;
@@ -696,6 +793,8 @@ if ("serviceWorker" in navigator) {
 }
 window.addEventListener("hashchange", () => {
   if (location.hash === "#main") return;
+  // A new deep link can reuse this tab while a previous pairing is still visible.
+  if (!busy && review.open && (focusId() || location.hash.startsWith("#pair="))) review.close();
   if (location.hash.startsWith("#pair=")) {
     invitation = location.hash.slice(6);
     history.replaceState(null, "", location.pathname);

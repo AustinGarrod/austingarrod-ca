@@ -708,6 +708,15 @@ for required in [
 ]:
     check((DIST / required).is_file(), f"Missing utility MCP release file {required}")
 
+helper_zip = DIST / "account/assistant-skills/agent-inbox-helper.zip"
+if helper_zip.is_file():
+    with ZipFile(helper_zip) as archive:
+        entries = ["agent-inbox.cjs", "README.md", "Pair on Windows.cmd"]
+        check(archive.namelist() == entries, "Unexpected files in Agent Inbox helper")
+        for entry in entries:
+            check(entry in archive.namelist() and archive.read(entry) == (ROOT / "tmp/inbox-helper" / entry).read_bytes(),
+                  f"Bundled Agent Inbox helper differs from the build for {entry}")
+
 for name in ("pokedex-binder", "idle-slayer-companion", "agent-inbox"):
     source = ROOT / "plugins" / name
     skill = f"{name}/SKILL.md"

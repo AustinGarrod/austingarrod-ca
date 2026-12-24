@@ -8,7 +8,15 @@ import {
   importJWK,
 } from "jose";
 import { claudeAnswers, claudeQuestions, type Selection } from "./claude";
-import { binding, type Invite } from "./pairing";
+import {
+  binding,
+  pairingChallenge,
+  pairingConfirmation,
+  unpackInvitation,
+  type Invitation,
+  type Invite,
+  type PairRequest,
+} from "./pairing";
 
 export interface Pair {
   id: string;
@@ -25,18 +33,23 @@ export const visibleText = (value: string) =>
   value.replace(/[\p{Cf}\u2028\u2029]/gu, (c) => "\\u{" + c.codePointAt(0)!.toString(16) + "}");
 const digest = async (text: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(text)));
 
-function vault(key: string, value?: Device | null): Promise<Device | undefined> {
+// Install all the non-exportable browser keys in a single transaction.
+function vault(operation: string | [string, Device | null][]): Promise<Device | undefined> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open("agent-inbox-pairing", 1);
     open.onupgradeneeded = () => open.result.createObjectStore("keys");
     open.onerror = () => reject(new Error("Pairing storage unavailable."));
     open.onsuccess = () => {
       const db = open.result;
-      const tx = db.transaction("keys", value === undefined ? "readonly" : "readwrite");
+      const tx = db.transaction("keys", typeof operation === "string" ? "readonly" : "readwrite");
       const store = tx.objectStore("keys");
-      const read = value === undefined ? store.get(key) : undefined;
-      if (value === null) store.delete(key);
-      else if (value) store.add(value, key);
+      const read = typeof operation === "string" ? store.get(operation) : undefined;
+      if (typeof operation !== "string") {
+        for (const [key, value] of operation) {
+          if (value === null) store.delete(key);
+          else store.add(value, key);
+        }
+      }
       tx.oncomplete = () => {
         db.close();
         resolve(read?.result);
@@ -48,12 +61,19 @@ function vault(key: string, value?: Device | null): Promise<Device | undefined> 
     };
   });
 }
-export const forget = (user: string, id: string) => vault(user + "/" + id, null);
-export function parseInvite(text: string): Invite {
+export const forget = (user: string, id: string) => vault([[user + "/" + id, null]]);
+export function parseInvite(text: string): Invite | Invitation {
   if (text.length > 4096) throw new Error("Invalid pairing link.");
-  const info = JSON.parse(new TextDecoder().decode(base64url.decode(text)));
+  if (text.startsWith("2.")) return unpackInvitation(text);
+  let info;
+  try {
+    info = JSON.parse(new TextDecoder().decode(base64url.decode(text)));
+  } catch {
+    throw new Error("Invalid pairing link. Scan a fresh QR code.");
+  }
   if (
-    !["Claude Code", "Codex"].includes(info.agent) ||
+    !["Claude Code", "Codex"].includes(info?.agent) ||
+    "invites" in info ||
     !Number.isSafeInteger(info.expires) ||
     info.expires < Date.now() ||
     info.expires > Date.now() + 330000 ||
@@ -75,12 +95,43 @@ export async function pairBrowser(
   const challenge = base64url.encode(await digest(binding(invite, browser)));
   const { pem, keyId, signature } = await verify({ id, agent, helper, tokenHash, browser }, challenge);
   if (!signature || Date.now() >= invite.expires) throw new Error("Start a new pairing from the helper.");
-  await vault(user + "/" + id, { privateKey: keys.privateKey, helper, agent });
+  await vault([[user + "/" + id, { privateKey: keys.privateKey, helper, agent }]]);
   const hash = await digest([browser.x, browser.y, pem.trim(), keyId, signature].join("|"));
   return Array.from(hash.slice(0, 10), (b) => b.toString(16).padStart(2, "0"))
     .join("")
     .match(/.{4}/g)!
     .join(" ");
+}
+
+export async function pairSet(
+  user: string,
+  { invites, expires, secret }: Invitation,
+  verify: (
+    pairs: PairRequest[],
+    expected: (nonce: string) => Promise<string>,
+  ) => Promise<{ pem: string; keyId: string; signature?: string }>,
+  ready: (id: string, seal: string) => Promise<void>,
+) {
+  if (Date.now() >= expires) throw new Error("This pairing link expired. Scan a new QR code.");
+  const devices: [string, Device][] = [];
+  const pairs: PairRequest[] = [];
+  for (const { id, agent, tokenHash, helper } of invites) {
+    await importJWK(helper.sign, "ES256");
+    await importJWK(helper.encrypt, "ECDH-ES");
+    const keys = await generateKeyPair("ECDH-ES", { crv: "P-256", extractable: false });
+    devices.push([user + "/" + id, { privateKey: keys.privateKey, helper, agent }]);
+    pairs.push({ id, agent, helper, tokenHash, browser: await exportJWK(keys.publicKey) });
+  }
+  let challenge = "";
+  const { pem, keyId, signature } = await verify(pairs, async (nonce) => {
+    challenge = await pairingChallenge(pairs, expires, nonce);
+    return challenge;
+  });
+  if (!challenge || !signature || Date.now() >= expires) throw new Error("Scan a fresh QR code.");
+  const { seal, number } = await pairingConfirmation(secret, challenge, { pem, keyId, signature });
+  await vault(devices);
+  await ready(invites[0].id, seal);
+  return number;
 }
 
 export async function readPrompt(

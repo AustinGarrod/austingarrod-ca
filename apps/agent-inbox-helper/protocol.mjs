@@ -1,7 +1,12 @@
-import { createHash, randomBytes, randomUUID, verify } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual, verify } from "node:crypto";
 import { CompactEncrypt, CompactSign, compactDecrypt, exportJWK, generateKeyPair, importJWK } from "jose";
 import { claudeAnswers, claudeQuestions } from "../../src/utilities/agent-inbox/claude.ts";
-import { binding } from "../../src/utilities/agent-inbox/pairing.ts";
+import {
+  binding,
+  packInvitation,
+  pairingChallenge,
+  pairingConfirmation,
+} from "../../src/utilities/agent-inbox/pairing.ts";
 
 // Keep interactive tool inputs only in this process. There is no plaintext
 // property to accidentally serialize into the relay request.
@@ -38,6 +43,59 @@ export async function pairing(agent) {
     expires: Date.now() + 300000,
   };
   return { invite, token, keys };
+}
+
+export async function startPairing(agents) {
+  const helpers = await Promise.all(agents.map(pairing));
+  const invitation = {
+    expires: Date.now() + 300000,
+    secret: randomBytes(32).toString("base64url"),
+    invites: helpers.map(({ invite }) => invite),
+  };
+  const url = endpoint + "/utilities/agent-inbox/#pair=" + packInvitation(invitation);
+  return { invitation, helpers, url };
+}
+
+export async function checkPairing(
+  { invitation, helpers },
+  { browsers, pem, keyId, proof },
+  origin = endpoint,
+) {
+  const { expires, secret, invites } = invitation;
+  if (Date.now() >= expires || browsers.length !== invites.length) throw Error("Unexpected pairing");
+  const pairs = invites.map(({ id, agent, tokenHash, helper }, i) => {
+    const { browser } = browsers[i];
+    if (
+      browsers[i].id !== id ||
+      browser.kty !== "EC" ||
+      browser.crv !== "P-256" ||
+      ![browser.x, browser.y].every((v) => typeof v === "string" && /^[\w-]{43}$/.test(v))
+    )
+      throw Error("Unexpected browser");
+    return { id, agent, tokenHash, helper, browser: { kty: "EC", crv: "P-256", x: browser.x, y: browser.y } };
+  });
+  const expected = await pairingChallenge(pairs, expires, proof.nonce);
+  verifyAssertion(pem, proof, expected, origin);
+  const { seal, number } = await pairingConfirmation(secret, expected, {
+    pem,
+    keyId,
+    signature: proof.signature,
+  });
+  if (
+    typeof proof.seal !== "string" ||
+    !/^[\w-]{43}$/.test(proof.seal) ||
+    !timingSafeEqual(Buffer.from(seal), Buffer.from(proof.seal))
+  )
+    throw Error("Unverified scanner");
+  const records = pairs.map(({ agent, id, browser }, i) => ({
+    agent,
+    id,
+    browser,
+    pem,
+    keys: helpers[i].keys,
+    token: helpers[i].token,
+  }));
+  return { number, seal, records };
 }
 
 export async function permission(pair, input, now = Date.now()) {

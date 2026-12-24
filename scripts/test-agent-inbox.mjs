@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { pairing, permission, decision, browserCode, encode } from "../apps/agent-inbox-helper/protocol.mjs";
+import {
+  pairing,
+  permission,
+  decision,
+  browserCode,
+  encode,
+  startPairing,
+  checkPairing,
+} from "../apps/agent-inbox-helper/protocol.mjs";
+import { unpackInvitation } from "../src/utilities/agent-inbox/pairing.ts";
 import { claudeAnswers, claudeQuestions } from "../src/utilities/agent-inbox/claude.ts";
 
 // Use the real settings UI and account database, with a local stand-in for the
@@ -237,12 +246,14 @@ export async function testInbox({
     422,
   );
   let helper = await pairing("Codex");
-  const relay = async (body) => {
-    const result = await request(endpoint, {
+  const helperPost = (body, token = helper.token) =>
+    request(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + helper.token },
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
       body: JSON.stringify(body),
     });
+  const relay = async (body) => {
+    const result = await helperPost(body);
     assert.equal(result.status, 200, body.action);
     return result.json();
   };
@@ -542,6 +553,121 @@ export async function testInbox({
       await click("Verify and approve plan");
     });
     assert.deepEqual(planResult, { behavior: "allow", updatedInput: fullPlan });
+
+    // One QR and one WebAuthn ceremony, with separate trust records for both clients.
+    const scan = async (agents) => {
+      const session = await startPairing(agents);
+      const { invitation, helpers, url } = session;
+      const fragment = new URL(url).hash;
+      assert.ok(fragment.length < 650);
+      const parsed = unpackInvitation(fragment.slice(6));
+      assert.deepEqual(
+        parsed.invites.map((i) => i.agent),
+        agents,
+      );
+      helper = helpers[0];
+      const id = helper.invite.id;
+      const posts = [];
+      const capture = (req) => {
+        if (req.url().endsWith(endpoint) && req.method() === "POST") posts.push(req.postDataJSON());
+      };
+      page.on("request", capture);
+      await page.goto(path + fragment);
+      await page.getByText("Pair " + agents.join(" and ") + "?").waitFor();
+      assert.equal(new URL(page.url()).hash, "");
+      await click("Verify with passkey");
+      await page.locator(".pair-number").waitFor();
+      page.off("request", capture);
+      assert.equal(posts.filter((post) => post.action === "finish").length, 1);
+      assert.ok(!JSON.stringify(posts).includes(invitation.secret));
+      assert.ok(!helpers.some((h) => JSON.stringify(posts).includes(h.token)));
+      assert.equal(await page.locator("dialog :is(input, textarea)").count(), 0);
+      assert.ok(
+        await page.evaluate(
+          () => document.querySelector("dialog").scrollWidth <= document.querySelector("dialog").clientWidth,
+        ),
+      );
+      const info = { action: "pair-info", id };
+      const linked = await relay(info);
+      const checked = await checkPairing(session, linked, local);
+      assert.equal(await page.locator(".pair-number").textContent(), checked.number);
+      assert.match(checked.number, /^\d{3} \d{3}$/);
+      assert.equal((await helperPost({ action: "paired" })).status, 401);
+      assert.equal((await post(posts.find((p) => p.action === "pair-ready"))).status, 409);
+      assert.equal((await (await post({ action: "pair-state", id }, users.two)).json()).state, "closed");
+      return { session, linked, id, checked, info, input: posts.find((p) => p.action === "pair-set") };
+    };
+    const dual = await scan(["Codex", "Claude Code"]);
+    const { session: batch, linked: both, checked, info } = dual;
+    await page.screenshot({ path: join(out, "pair-match.png") });
+    assert.notDeepEqual(checked.records[0].browser, checked.records[1].browser);
+    assert.notEqual(checked.records[0].token, checked.records[1].token);
+    assert.notDeepEqual(checked.records[0].keys, checked.records[1].keys);
+    assert.equal((await helperPost(info, batch.helpers[1].token)).status, 409);
+    await assert.rejects(checkPairing(batch, { ...both, browsers: both.browsers.toReversed() }, local));
+    await assert.rejects(checkPairing(batch, { ...both, keyId: "other" }, local));
+    await assert.rejects(
+      checkPairing(batch, { ...both, proof: { ...both.proof, seal: "A".repeat(43) } }, local),
+    );
+    await assert.rejects(
+      checkPairing({ ...batch, invitation: { ...batch.invitation, secret: "A".repeat(43) } }, both, local),
+    );
+    await assert.rejects(
+      checkPairing({ ...batch, invitation: { ...batch.invitation, expires: Date.now() - 1 } }, both, local),
+    );
+    await assert.rejects(checkPairing(batch, both, "https://example.com"));
+    const accept = { action: "pair-accept", id: dual.id, seal: checked.seal };
+    assert.equal((await helperPost({ ...accept, seal: "bad" })).status, 409);
+    assert.deepEqual(await relay(accept), { paired: true });
+    assert.equal((await helperPost(accept)).status, 409);
+    assert.equal((await post(dual.input)).status, 409);
+    await page.getByText("Codex and Claude Code paired", { exact: true }).waitFor();
+    // Open a direct link while the confirmation is still visible on the phone.
+    for (const record of checked.records) {
+      helper = record;
+      assert.equal((await relay({ action: "paired" })).id, record.id);
+      const prompt = await permission(record, {
+        hook_event_name: "PermissionRequest",
+        tool_name: "Bash",
+        tool_input: { command: "echo offline-" + record.agent },
+        session_id: "scan-test",
+        cwd: "C:/sandbox",
+      });
+      const { id: messageId } = await relay(prompt);
+      await page.goto(path + "#" + messageId);
+      await page.locator("dialog").waitFor({ state: "hidden" });
+      await click("Review request");
+      await page
+        .locator("dialog pre")
+        .filter({ hasText: "echo offline-" + record.agent })
+        .waitFor();
+      await click("Deny");
+      await click("Verify and deny");
+      await page.getByText(/Decision sent/).waitFor();
+      const { receipt } = await relay({ action: "check", id: messageId });
+      assert.equal(
+        (await decision(record, prompt, messageId, receipt, local)).hookSpecificOutput.decision.behavior,
+        "deny",
+      );
+      await relay({ action: "close", id: messageId });
+      assert.equal((await post({ action: "unpair", id: record.id })).status, 200);
+      assert.equal((await helperPost({ action: "paired" })).status, 401);
+    }
+    const single = await scan(["Claude Code"]);
+    assert.deepEqual(await relay({ action: "pair-decline", id: single.id, seal: single.checked.seal }), {
+      paired: false,
+    });
+    await page.getByText("Pairing stopped", { exact: true }).waitFor();
+    assert.equal((await helperPost({ action: "paired" })).status, 401);
+    assert.equal(
+      (await helperPost({ action: "pair-accept", id: single.id, seal: single.checked.seal })).status,
+      409,
+    );
+    assert.equal(
+      (await post({ ...single.input, pairs: [...single.input.pairs, ...single.input.pairs] })).status,
+      422,
+    );
+    assert.equal((await post({ ...single.input, expires: Date.now() - 5000 })).status, 422);
   } catch (error) {
     console.error(
       "Inbox browser status",

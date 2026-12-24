@@ -36,4 +36,8 @@ for name in ("pokedex-binder", "idle-slayer-companion", "agent-inbox"):
 
 helper = root / "tmp/inbox-helper"
 copyfile(root / "apps/agent-inbox-helper/README.md", helper / "README.md")
-write_bundle("agent-inbox-helper.zip", helper, ["agent-inbox.cjs", "README.md"])
+launcher = "Pair on Windows.cmd"
+(helper / launcher).write_text(
+    (root / "apps/agent-inbox-helper" / launcher).read_text(encoding="ascii"), encoding="ascii", newline="\r\n"
+)
+write_bundle("agent-inbox-helper.zip", helper, ["agent-inbox.cjs", "README.md", launcher])

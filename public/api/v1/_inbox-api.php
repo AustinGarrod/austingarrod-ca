@@ -71,11 +71,37 @@ function inbox_mutate(PDO $db, array $c, array $session, stdClass $body): array
         case "add-key":
         case "remove-key":
         case "pair":
+        case "pair-set":
         case "reply":
             accounts_rate($db, $c, "inbox-challenge", $user, 30, 60);
             return inbox_challenge($db, $c, $session, $body);
         case "finish":
             return inbox_finish($db, $c, $session, $body);
+        case "pair-ready":
+            if (!mcp_is_secret($body->seal ?? null)) {
+                inbox_invalid();
+            }
+            $pending = inbox_take($db, $c, $session, accounts_id($body->id ?? null));
+            if ($pending["action"] !== "pair-proof") {
+                inbox_stale();
+            }
+            $pending["action"] = "pair-ready";
+            $pending["proof"]["seal"] = $body->seal;
+            inbox_stage_pair($db, $c, $session, $pending);
+            break;
+        case "pair-state":
+            $id = accounts_id($body->id ?? null);
+            if (
+                accounts_query($db, "SELECT 1 FROM inbox_pairs WHERE id=? AND user_id=?", [$id, $user])->fetchColumn()
+            ) {
+                return ["state" => "paired"];
+            }
+            $waiting = accounts_query(
+                $db,
+                "SELECT 1 FROM inbox_challenges WHERE id=? AND user_id=? AND session_hash=? AND expires>?",
+                [$id, $user, $session["token_hash"], time()],
+            )->fetchColumn();
+            return ["state" => $waiting ? "waiting" : "closed"];
         case "test-push":
             $device = accounts_id($body->id ?? null);
             if (
@@ -117,11 +143,10 @@ function inbox_mutate(PDO $db, array $c, array $session, stdClass $body): array
             ]);
             break;
         case "delete":
-            $changed = accounts_query(
-                $db,
-                "DELETE FROM inbox_messages WHERE id=? AND user_id=? AND state<>'pending'",
-                [accounts_id($body->id ?? null), $user],
-            );
+            $changed = accounts_query($db, "DELETE FROM inbox_messages WHERE id=? AND user_id=? AND state<>'pending'", [
+                accounts_id($body->id ?? null),
+                $user,
+            ]);
             if (!$changed->rowCount()) {
                 inbox_stale();
             }
@@ -132,9 +157,81 @@ function inbox_mutate(PDO $db, array $c, array $session, stdClass $body): array
     return ["ok" => true];
 }
 
+// The first helper token coordinates the one-time exchange. After confirmation,
+// each agent uses its own token and can access only its own requests.
+function inbox_pair_handshake(PDO $db, array $c, string $token, stdClass $body): array
+{
+    $id = accounts_id($body->id ?? null);
+    $session = accounts_query(
+        $db,
+        "SELECT s.*,h.challenge FROM inbox_challenges h JOIN accounts_sessions s
+         ON s.token_hash=h.session_hash AND s.user_id=h.user_id WHERE h.id=? AND h.expires>?",
+        [$id, time()],
+    )->fetch();
+    if (
+        !$session ||
+        !hash_equals($session["challenge"], inbox_b64($token)) ||
+        !mcp_available($c, "agent-inbox", $session["user_id"])
+    ) {
+        inbox_stale();
+    }
+    $user = $session["user_id"];
+    accounts_rate($db, $c, "inbox-helper", $user, 180, 60);
+    return accounts_transaction($db, function () use ($db, $c, $id, $user, $session, $body) {
+        // Use the same lock order as the browser even if it polls while we confirm.
+        accounts_mutating_session($db, $session);
+        accounts_lock_user($db, $user);
+        $row = accounts_query(
+            $db,
+            "SELECT challenge,intent FROM inbox_challenges
+             WHERE id=? AND user_id=? AND session_hash=? AND expires>? FOR UPDATE",
+            [$id, $user, $session["token_hash"], time()],
+        )->fetch();
+        if (!$row || !hash_equals($row["challenge"], $session["challenge"])) {
+            inbox_stale();
+        }
+        $pending = inbox_open($c, "intent" . $user . $id, $row["intent"]);
+        if ($pending["action"] !== "pair-ready") {
+            inbox_stale();
+        }
+        $keyId = $pending["keyId"];
+        $pem = accounts_query($db, "SELECT pem FROM inbox_keys WHERE id=? AND user_id=?", [
+            $keyId,
+            $user,
+        ])->fetchColumn();
+        if (!$pem) {
+            inbox_stale();
+        }
+        if ($body->action === "pair-info") {
+            return [
+                "browsers" => array_map(
+                    fn($pair) => ["id" => $pair["id"], "browser" => $pair["browser"]],
+                    $pending["pairs"],
+                ),
+                "keyId" => $keyId,
+                "pem" => $pem,
+                "proof" => $pending["proof"],
+            ];
+        }
+        if (!is_string($body->seal ?? null) || !hash_equals($pending["proof"]["seal"], $body->seal)) {
+            inbox_stale();
+        }
+        accounts_query($db, "DELETE FROM inbox_challenges WHERE id=? AND user_id=?", [$id, $user]);
+        if ($body->action === "pair-accept") {
+            foreach ($pending["pairs"] as $pair) {
+                inbox_save_pair($db, $user, $keyId, $pair, $pending["proof"]);
+            }
+        }
+        return ["paired" => $body->action === "pair-accept"];
+    });
+}
+
 // The helper credential cannot read ordinary messages, answer requests or impersonate a browser.
 function inbox_helper(PDO $db, array $c, string $token, stdClass $body): array
 {
+    if (in_array($body->action ?? null, ["pair-info", "pair-accept", "pair-decline"], true)) {
+        return inbox_pair_handshake($db, $c, $token, $body);
+    }
     $user = accounts_query($db, "SELECT user_id FROM inbox_pairs WHERE token=?", [$token])->fetchColumn();
     if (!$user || !mcp_available($c, "agent-inbox", $user)) {
         accounts_fail(401, "unpaired", "Pair this helper first.");
