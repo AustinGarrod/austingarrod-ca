@@ -361,6 +361,12 @@ export async function testInbox({
       return null;
     });
     assert.deepEqual(alert, ["Codex", "Question", { id: question.id }]);
+    const signedOutScan = await startPairing(["Codex"]);
+    await page.goto(path + new URL(signedOutScan.url).hash);
+    await page.getByText("Sign in here, then scan the QR code on your computer again.").waitFor();
+    assert.equal(new URL(page.url()).hash, "");
+    assert.ok(!(await page.locator("#sign-in").getAttribute("href")).includes(signedOutScan.invitation.secret));
+    assert.equal(await page.locator("dialog[open]").count(), 0);
     await ctx.addCookies([
       {
         name: "__Host-ag-session",
@@ -464,6 +470,9 @@ export async function testInbox({
     );
     await relay({ action: "close", id: denied.id });
     await click("Settings");
+    await page.getByText("How to review your hooks").click();
+    await page.locator("#pairs").getByText(/Settings → Hooks/).waitFor();
+    assert.equal(await page.locator("#pairs").getByText(/Claude Code/).count(), 0);
     await page.screenshot({ path: join(out, "settings.png"), fullPage: true });
     await click("Unpair");
     await page.locator("#confirm").click();
@@ -622,6 +631,9 @@ export async function testInbox({
     assert.equal((await helperPost(accept)).status, 409);
     assert.equal((await post(dual.input)).status, 409);
     await page.getByText("Codex and Claude Code paired", { exact: true }).waitFor();
+    await page.locator("#review-body").getByText(/Settings → Hooks/).waitFor();
+    await page.locator("#review-body").getByText("In Claude Code, open /hooks.").waitFor();
+    await page.screenshot({ path: join(out, "pair-next-steps.png") });
     // Open a direct link while the confirmation is still visible on the phone.
     for (const record of checked.records) {
       helper = record;

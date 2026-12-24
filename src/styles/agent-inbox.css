@@ -303,7 +303,8 @@
   font-size: 0.9rem;
   color: var(--muted);
 }
-.inbox-app dialog summary {
+.inbox-app dialog summary,
+.inbox-app #pairs summary {
   min-height: 44px;
   padding-block: 10px;
   cursor: pointer;

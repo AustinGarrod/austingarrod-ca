@@ -216,6 +216,14 @@ async function addKey() {
   status("Passkey added.");
 }
 el("add").onclick = () => void act(addKey);
+function hookInstructions(pairs: { agent: string }[]) {
+  const agents = new Set(pairs.map(({ agent }) => agent));
+  const steps = [node("p", "On your computer, review the Agent Inbox hooks, then start a new session.")];
+  if (agents.has("Codex"))
+    steps.push(node("p", "In Codex, open Settings → Hooks or use /hooks in the CLI. Trust only the hooks you want."));
+  if (agents.has("Claude Code")) steps.push(node("p", "In Claude Code, open /hooks."));
+  return steps;
+}
 function followPairing(user: string, info: Invitation, label: string, state: HTMLElement) {
   const waiting = () => review.open && state.isConnected && activeUser === user;
   const check = async () => {
@@ -233,10 +241,11 @@ function followPairing(user: string, info: Invitation, label: string, state: HTM
           node(
             "p",
             paired
-              ? "You can review encrypted permission requests in this browser. Each decision still needs your passkey."
+              ? "You can review encrypted permission requests here. Verify each decision with your passkey."
               : "This computer didn’t connect. Start pairing again to get a new QR code.",
           ),
         );
+        if (paired) el("review-body").append(...hookInstructions(info.invites));
         dismiss.textContent = "Done";
         dismiss.classList.add("dark");
         if (!paired) await Promise.all(info.invites.map(({ id }) => forget(user, id)));
@@ -571,6 +580,11 @@ function renderSettings(data: Inbox) {
       }),
     ),
   );
+  if (data.pairs.length) {
+    const help = node("details");
+    help.append(node("summary", "How to review your hooks"), ...hookInstructions(data.pairs));
+    el("pairs").append(help);
+  }
   el("connections").replaceChildren(
     ...connected.map((c) =>
       settingRow(c.client + (c.canWrite ? " · Can send" : " · Read only"), "Disconnect", () =>
@@ -744,6 +758,7 @@ async function refresh() {
 }
 function clear() {
   serial++;
+  if (activeUser) invitation = "";
   activeUser = "";
   snapshot = undefined;
   connected = [];
@@ -757,6 +772,9 @@ function clear() {
   status("");
   tab(false);
 }
+function showPairingSignInHint() {
+  if (invitation) status("Sign in here, then scan the QR code on your computer again.");
+}
 subscribeSession((value) => {
   session = value;
   if (value.user && activeUser === value.user.id) return;
@@ -764,6 +782,7 @@ subscribeSession((value) => {
   el("welcome").hidden = !!value.user;
   if (!value.user) {
     el<HTMLAnchorElement>("sign-in").href = accountHref(location.pathname);
+    showPairingSignInHint();
     return;
   }
   activeUser = value.user.id;
@@ -798,6 +817,7 @@ window.addEventListener("hashchange", () => {
   if (location.hash.startsWith("#pair=")) {
     invitation = location.hash.slice(6);
     history.replaceState(null, "", location.pathname);
+    if (!activeUser) showPairingSignInHint();
   }
   if (activeUser) void act(() => openMessages(0, focusId() ? location.hash : ""));
 });

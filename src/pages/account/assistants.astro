@@ -23,10 +23,10 @@ const utilities = [
       <section>
         <h2>Agent Inbox</h2>
         <p>Open <a class="text-link" href="/utilities/agent-inbox/">Agent Inbox</a> on your phone, sign in, add a passkey and enable notifications. Choose <strong>Settings → Send a test</strong> to check this device.</p>
-        <p>Install the plugin for your client below and select <strong>Allow read and write</strong> when connecting. Start a fresh session and ask your agent to send a test question.</p>
-        <p>In the Codex CLI or Claude Code, open <code>/hooks</code> to review the Agent Inbox hooks. Codex skips each hook until you trust it. <code>SessionStart</code> gives the agent instructions for task alerts. <code>PermissionRequest</code> sends native prompts to your paired browser through the local helper.</p>
-        <p>Codex and Claude Code use session instructions for task alerts. Claude web and Desktop can send messages and check answers on request. If a session stops, resume it to collect a pending answer.</p>
+        <p>Install the plugin for your client below and select <strong>Allow read and write</strong> when connecting.</p>
         <p>For optional native approvals, <a class="text-link" href="/account/assistant-skills/agent-inbox-helper.zip">download the local helper</a> and follow the included guide. You can pair both agents with one QR scan. Verify with your passkey, then confirm the matching number on your computer. Existing pairings keep working.</p>
+        <p>Open <strong>Settings → Hooks</strong> in the Codex app or <code>/hooks</code> in the Codex CLI or Claude Code. Review the Agent Inbox hooks. Codex skips each hook until you trust it. <code>SessionStart</code> gives the agent instructions for task alerts. <code>PermissionRequest</code> sends native prompts to your paired browser through the local helper.</p>
+        <p>Start a new session and ask your agent to send a test question. Claude web and Desktop can send messages and check answers on request. If a session stops, resume it to collect a pending answer.</p>
       </section>
       <section>
         <h2>ChatGPT web</h2>
