@@ -1,5 +1,15 @@
 import { initializeUtilityUpdate } from "../utility-update";
-import { inactive, cached, corrected, refresh, version, type Catalogue } from "./catalog";
+import {
+  inactive,
+  noHunting,
+  cached,
+  corrected,
+  refresh,
+  version,
+  isInstalled,
+  type Catalogue,
+  type MapActivity,
+} from "./catalog";
 import { Favourites } from "./favourites";
 import { layerNames, ontarioExtent, within, zoneBounds, type MapTone } from "./geo";
 import { defaults, type Filters } from "./library";
@@ -13,6 +23,8 @@ import {
   reviewState,
   siteStatus,
 } from "./hunting";
+import { FishingCalendar, type FishZone, type FishingMethod, type FishSelection } from "./fishing";
+import { fishLegend, fishingDirectory, fishingSelection } from "./fish-results";
 import { Offline } from "./offline";
 import { referenceSources, roadSources, trailSources, reliefSources, type ReferenceLayer } from "./reference";
 import { Places, pointPlace, type Place } from "./places";
@@ -44,15 +56,28 @@ import {
 } from "./ui";
 
 type Tab = "map" | "saved" | "offline" | "about";
-const huntingFilters = (f = defaults): Filters => ({
-  ...f,
-  activity: "hunting",
-  seasonType: "",
-  species: f.activity === "hunting" ? f.species : "",
-  onlyActive: false,
-  showWaters: false,
-  showAccess: false,
-});
+const modeKey = "ontario-outdoors:activity";
+const activities: MapActivity[] = ["hunting", "fishing"];
+const mapName = { hunting: "Hunting", fishing: "Fishing" };
+function lastMode(): MapActivity {
+  try {
+    if (localStorage.getItem(modeKey) === "fishing") return "fishing";
+  } catch {
+    /* Private browsing. */
+  }
+  return "hunting";
+}
+interface ActivityState {
+  data?: Catalogue;
+  places?: Places;
+  zone: string;
+  place?: Place;
+  species: string;
+  stored: boolean;
+  loading: boolean;
+  lastAttempt: number;
+}
+const blank = (): ActivityState => ({ zone: "", species: "", stored: false, loading: false, lastAttempt: 0 });
 const unitName = (zone: string) => zoneName("hunting", zone);
 const countNames: Record<HuntStatus, string> = {
   open: "open",
@@ -87,6 +112,7 @@ function totals(rows: { schedule: HuntStatus }[], directory: HTMLElement) {
 /** The file preview contains the public, unreviewed guide only. It never contacts an account. */
 export function startOutdoors(file?: {
   catalogue: Omit<Catalogue, keyof typeof inactive>;
+  fish: Omit<Catalogue, "hunting">;
   worker: string;
   reference: ReferenceLayer;
   roads: ArrayBuffer;
@@ -104,7 +130,16 @@ export function startOutdoors(file?: {
     expand = get<HTMLButtonElement>("od-expand"),
     mapEdit = get<HTMLButtonElement>("od-map-edit");
   const tabs = Array.from(app.querySelectorAll<HTMLButtonElement>("[data-tab]"));
-  const markers = ["showParks"] as const;
+  const sanctuaries = get<HTMLInputElement>("od-sanctuaries");
+  const markers = ["showParks", "showAccess", "showWaters"] as const;
+  const modes = Array.from(app.querySelectorAll<HTMLButtonElement>("button[data-activity]"));
+  const licences = Array.from(app.querySelectorAll<HTMLButtonElement>("button[data-licence]"));
+  const guides: Record<MapActivity, ActivityState> = { hunting: blank(), fishing: blank() };
+  let activity: MapActivity = file ? "hunting" : lastMode();
+  const isFishing = () => activity === "fishing";
+  let fishingMethod: FishingMethod = "water";
+  let fishZones: FishZone[] = [];
+  let confirmedZone = false;
   const layers = ["roads", "trails", "relief", "algonquin"] as const;
   const menu = get("od-layer-list"),
     layerToggle = get<HTMLButtonElement>("od-layers");
@@ -112,20 +147,16 @@ export function startOutdoors(file?: {
     data: Catalogue | undefined,
     places: Places | undefined,
     place: Place | undefined;
-  let filters = huntingFilters(),
-    selectedMethod: Method | "" = "",
+  let filters: Filters = { ...defaults, activity };
+  let selectedMethod: Method | "" = "",
     zone = "",
     day = ontarioToday(),
-    today = true,
-    stored = false,
-    loading = false;
+    today = true;
   let summaries: UnitSummary[] = [],
     stamp = "",
     optionsFor: Rulebook | undefined;
   let states: Record<string, MapTone> = {},
     timing = 0,
-    lastAttempt = 0,
-    storageFailed = false,
     nextExpiry = Infinity,
     lastDraw = 0;
   let previousFilters = JSON.stringify(null);
@@ -170,6 +201,7 @@ export function startOutdoors(file?: {
   }
   const compact = window.matchMedia("(max-width: 780px)");
   compact.addEventListener("change", () => {
+    searchHint();
     editMap(false);
     expandSheet(!!zone);
   });
@@ -213,19 +245,34 @@ export function startOutdoors(file?: {
     file?.relief,
   );
   const favourites = new Favourites(
-    (next) => {
+    (next, changedAccount) => {
       if (next !== undefined) {
         const stamp = JSON.stringify(next);
-        if (stamp !== previousFilters || (next && stamp !== JSON.stringify(filters))) {
+        if (changedAccount || stamp !== previousFilters || (next && stamp !== JSON.stringify(filters))) {
           previousFilters = stamp;
-          filters = huntingFilters(next ?? defaults);
-          if (!next) {
+          if (changedAccount || !next) {
             zone = "";
             place = undefined;
             selectedMethod = "";
+            fishingMethod = "water";
+            confirmedZone = false;
+            closeSearch(true);
+            for (const mode of activities) {
+              guides[mode].species = "";
+              guides[mode].place = undefined;
+              guides[mode].zone = "";
+            }
             day = ontarioToday();
             today = true;
           }
+          if (next && next.activity !== "trapping") guides[next.activity].species = next.species;
+          filters = {
+            ...(next ?? defaults),
+            activity,
+            species: guides[activity].species,
+            seasonType: "",
+            onlyActive: false,
+          };
         }
         render();
       } else if (tab === "saved" && !get("od-saved").querySelector("form:focus-within")) display();
@@ -250,8 +297,9 @@ export function startOutdoors(file?: {
   }
 
   function setFilters(patch: Partial<Filters>) {
-    filters = huntingFilters({ ...filters, ...patch });
-    favourites.filters({ ...patch, activity: "hunting", species: filters.species, seasonType: "" });
+    filters = { ...filters, ...patch, activity };
+    guides[activity].species = filters.species;
+    favourites.filters({ ...patch, activity, species: filters.species, seasonType: "" });
     render();
   }
   function redrawMap() {
@@ -274,9 +322,11 @@ export function startOutdoors(file?: {
     }
     const packs = offline.visible(filters.contours);
     const detail = offline.algonquin.visible();
+    sanctuaries.parentElement!.hidden = !isFishing();
     for (const key of markers) {
       const input = get<HTMLInputElement>("od-" + key);
       input.checked = filters[key];
+      input.parentElement!.hidden = key !== "showParks" && !isFishing();
     }
     for (const key of layers) {
       const input = get<HTMLInputElement>("od-visible-" + key);
@@ -297,19 +347,27 @@ export function startOutdoors(file?: {
       activity: filters.activity,
       status: states,
       point: place?.point,
-      showWaters: filters.showWaters,
-      showAccess: filters.showAccess,
+      showWaters: isFishing() && filters.showWaters,
+      showAccess: isFishing() && filters.showAccess,
       showParks: filters.showParks,
-      labels: places.zoneLabels.hunting,
+      sanctuaries:
+        isFishing() && sanctuaries.checked ? places.sanctuaryMarkers(Number(day.slice(0, 4))) : undefined,
+      labels: places.zoneLabels[activity],
       packs,
     });
     get("od-legend").replaceChildren(
       Object.keys(states).length
-        ? legend(
-            reviewState(summaries) !== "verified",
-            summaries.map((s) => s.schedule),
-          )
-        : div("od-key", icon("map"), "Wildlife management units"),
+        ? isFishing()
+          ? fishLegend(fishZones)
+          : legend(
+              reviewState(summaries) !== "verified",
+              summaries.map((s) => s.schedule),
+            )
+        : div(
+            "od-key",
+            icon("map"),
+            isFishing() ? "Fisheries management zones" : "Wildlife management units",
+          ),
     );
   }
   function about(book: Rulebook) {
@@ -318,37 +376,74 @@ export function startOutdoors(file?: {
       "od-content",
       button("Back to map", () => switchTab("map"), "od-link"),
       title("Guide and sources"),
-      element(
-        "p",
-        "",
-        "Choose a unit to see each method and the dates it covers. The map compares general seasons for recreational hunting. Check the official notices, exact boundaries, licences, land access, protected areas and municipal bylaws before hunting.",
-      ),
-      fine("Ontario · " + dated(guide.from, guide.through)),
-      fine("Federal migratory birds · " + dated(guide.federalFrom, guide.federalThrough)),
-      fine(
-        book.units.hunting.length +
-          " WMUs · " +
-          book.species.hunting.size +
-          " species and groups · " +
-          book.data.authorities.length +
-          " local authorities and sites",
-      ),
-      legend(true),
-      fine(
-        "Open by date means the guide lists a season for the selected day. Conditional means a period matches but extra restrictions apply. Closed by date means the day falls outside that season or a closure applies. No season means there is no regular season listed for your selection.",
-      ),
-      fine(
-        "The map shows the least restrictive matching season when several species or methods are selected. Open a unit to check each method. Unclear entries need more information, such as a precise location or special hunt rules.",
-      ),
-      fine(
-        "The published calendar is for planning. Source checks expire after 48 hours. Dates remain available while reviews are pending or checks expire. A change to a previously reviewed source pauses affected results. Always confirm current rules and land access before hunting.",
-      ),
-      fine(
-        "Search and location lookup run on this device. Exact coordinates are never added to your account.",
-      ),
-      fine(
-        "The map covers the listed recreational seasons. Separate rules apply to treaty rights, licensed game bird preserves, special authorizations and out-of-season permissions.",
-      ),
+      ...(isFishing()
+        ? [
+            element(
+              "p",
+              "",
+              "Compare recreational angling seasons across Ontario’s 20 fisheries management zones. Search for a lake or river and select any applicable section. Purple sanctuary markers refer to published sections for the selected year, including seasonal closures. Select one to see the dates and confirm the exact section. Water markers, access points and map outlines are approximate.",
+            ),
+            fine("Ontario fishing · " + dated(book.data.fishing.from, book.data.fishing.through)),
+            fine(
+              book.data.locations.waters.length.toLocaleString("en-CA") +
+                " named waters · " +
+                book.data.access.sites.length.toLocaleString("en-CA") +
+                " access points",
+            ),
+            fine(
+              "A zero retention limit means catch and release during the open season. A closed season prohibits targeting the species. A fish sanctuary may close all fishing. Date results do not establish permission or safe ice.",
+            ),
+            fine(
+              "Both Sport and Conservation limits are shown. Choose your licence for the map colours. Size limits and combined quotas still apply. A species listing does not guarantee the fish is present.",
+            ),
+            fine(
+              "The 2026 workbook is reconciled with the annual guides and published notices. The 2027 guide changes take effect on January 1. Confirm local exceptions and current notices before fishing.",
+            ),
+            fine(
+              "After 48 hours without a successful source check, dates stay available with an expiry notice. A change to a reviewed source pauses affected results. Searches and coordinates stay on this device.",
+            ),
+            disclosure("Fishing rules and notices", official(book, book.common.fishing)),
+            disclosure(
+              "Zone chapters and variation orders",
+              official(
+                book,
+                book.data.sources.filter((s) => s.scope.startsWith("fmz:")).map((s) => s.id),
+              ),
+            ),
+          ]
+        : [
+            element(
+              "p",
+              "",
+              "Choose a unit to see each method and the dates it covers. The map compares general seasons for recreational hunting. Check the official notices, exact boundaries, licences, land access, protected areas and municipal bylaws before hunting.",
+            ),
+            fine("Ontario · " + dated(guide.from, guide.through)),
+            fine("Federal migratory birds · " + dated(guide.federalFrom, guide.federalThrough)),
+            fine(
+              book.units.hunting.length +
+                " WMUs · " +
+                book.species.hunting.size +
+                " species and groups · " +
+                book.data.authorities.length +
+                " local authorities and sites",
+            ),
+            legend(true),
+            fine(
+              "Open by date means the guide lists a season for the selected day. Conditional means a period matches but extra restrictions apply. Closed by date means the day falls outside that season or a closure applies. No season means there is no regular season listed for your selection.",
+            ),
+            fine(
+              "The map shows the least restrictive matching season when several species or methods are selected. Open a unit to check each method. Unclear entries need more information, such as a precise location or special hunt rules.",
+            ),
+            fine(
+              "The published calendar is for planning. Source checks expire after 48 hours. Dates remain available while reviews are pending or checks expire. A change to a previously reviewed source pauses affected results. Always confirm current rules and land access before hunting.",
+            ),
+            fine(
+              "Search and location lookup run on this device. Exact coordinates are never added to your account.",
+            ),
+            fine(
+              "The map covers the listed recreational seasons. Separate rules apply to treaty rights, licensed game bird preserves, special authorizations and out-of-season permissions.",
+            ),
+          ]),
       element("h3", "od-heading", "Map coverage"),
       ...(data?.atlas.layers.length
         ? [
@@ -433,21 +528,24 @@ export function startOutdoors(file?: {
         directory: "Directories",
         sunday: "Sunday gun hunting",
         planning: "Tentative dates",
-      }).map(([scope, label]) =>
-        disclosure(
-          label,
-          official(
-            book,
-            book.data.sources
-              .filter(
-                (s) =>
-                  (s.scope.split(":")[0] === scope && !["map:fmz", "map:access"].includes(s.scope)) ||
-                  (scope === "hunting" && (s.scope.startsWith("species:") || s.id === "park-seasons")),
-              )
-              .map((s) => s.id),
+      })
+        .filter(([scope]) => !isFishing() || ["map", "directory"].includes(scope))
+        .map(([scope, label]) =>
+          disclosure(
+            label,
+            official(
+              book,
+              book.data.sources
+                .filter(
+                  (s) =>
+                    (s.scope.split(":")[0] === scope &&
+                      (isFishing() || !["map:fmz", "map:access"].includes(s.scope))) ||
+                    (scope === "hunting" && (s.scope.startsWith("species:") || s.id === "park-seasons")),
+                )
+                .map((s) => s.id),
+            ),
           ),
         ),
-      ),
       element("a", "od-link", "Account privacy"),
     );
   }
@@ -468,7 +566,7 @@ export function startOutdoors(file?: {
             "p",
             "",
             tab === "saved"
-              ? "Saving WMUs, species and filters requires the website account service."
+              ? "Saving units, waters, species and filters requires the website account service."
               : "This file includes the rules, place index, Ontario roads and trails, and Algonquin water and trails. Open the website to download detailed regional maps and terrain contours.",
           ),
           ...(tab === "offline"
@@ -487,7 +585,8 @@ export function startOutdoors(file?: {
       get("od-offline").replaceChildren(
         offline.panel(
           places.book.data,
-          stored,
+          guides[activity].stored,
+          offlineGuides(),
           filters.contours,
           (value) => setFilters({ contours: value }),
           place?.point,
@@ -515,17 +614,22 @@ export function startOutdoors(file?: {
     if (optionsFor !== book) {
       species.replaceChildren(
         new Option("All species", ""),
-        ...[...book.species.hunting].map(([id, name]) => new Option(name, id)),
+        ...[...book.species[activity]].map(([id, name]) => new Option(name, id)),
       );
-      method.replaceChildren(
-        new Option("All methods", ""),
-        ...methods.map((key) => new Option(methodLabels[key], key)),
-      );
+      if (isFishing())
+        method.replaceChildren(new Option("Open water", "water"), new Option("Ice fishing", "ice"));
+      else
+        method.replaceChildren(
+          new Option("All methods", ""),
+          ...methods.map((key) => new Option(methodLabels[key], key)),
+        );
       optionsFor = book;
     }
-    if (!book.species.hunting.has(filters.species)) filters.species = "";
+    if (!book.species[activity].has(filters.species)) filters.species = "";
     species.value = filters.species;
-    method.value = selectedMethod;
+    method.value = isFishing() ? fishingMethod : selectedMethod;
+    get("od-licences").hidden = !isFishing();
+    licences.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.licence === filters.licence)));
     residency.value = filters.residency;
     if (date.value !== day) date.value = day;
     get<HTMLButtonElement>("od-today").disabled = today;
@@ -533,6 +637,7 @@ export function startOutdoors(file?: {
       species.selectedOptions[0]?.text,
       method.selectedOptions[0]?.text,
       today ? "Today" : formatDate(day),
+      isFishing() && (filters.licence === "sport" ? "Sport" : "Conservation"),
       filters.residency !== "ontario" && residency.selectedOptions[0]?.text,
     ]
       .filter(Boolean)
@@ -544,14 +649,15 @@ export function startOutdoors(file?: {
   function selectZone(code: string, frame = true) {
     if (!places) return;
     place = undefined;
+    confirmedZone = false;
     zone = code;
     expandSheet(!!code);
     if (frame) {
-      const box = zoneBounds(places.layers, "hunting", code) ?? ontarioExtent;
+      const box = zoneBounds(places.layers, activity, code) ?? ontarioExtent;
       position((m) => m.frame(box));
     }
     render();
-    announce(code ? unitName(code) : "All Ontario units");
+    announce(code ? zoneName(activity, code) : isFishing() ? "All fishing zones" : "All Ontario units");
   }
   function choose(item: Place, frame = true) {
     if (!places) return;
@@ -563,12 +669,18 @@ export function startOutdoors(file?: {
     }
     if (item.type === "zone") return selectZone(item.id, frame);
     place = item;
-    const match = places.lookup(place, "hunting");
-    zone = match.zones.length === 1 ? match.zones[0] : "";
+    confirmedZone = false;
+    const match = places.lookup(place, activity);
+    zone =
+      isFishing() && item.type === "reach" && item.confirmed && item.zones?.length === 1
+        ? item.zones[0]
+        : match.zones.length === 1
+          ? match.zones[0]
+          : "";
     expandSheet(true);
     if (frame && item.point) position((m) => m.focus(item.point!));
     render();
-    announce([item.label, zone && unitName(zone)].filter(Boolean).join(" · "));
+    announce([item.label, zone && zoneName(activity, zone)].filter(Boolean).join(" · "));
   }
 
   function guideDates(book: Rulebook) {
@@ -730,7 +842,7 @@ export function startOutdoors(file?: {
   function civilToday() {
     return ontarioToday(
       new Date(),
-      place?.point ?? places?.zoneLabels.hunting.find((p) => p.zones[0] === zone)?.point,
+      place?.point ?? places?.zoneLabels[activity].find((p) => p.zones[0] === zone)?.point,
     );
   }
   function render(preserve = false) {
@@ -739,9 +851,59 @@ export function startOutdoors(file?: {
       return;
     }
     const book = places.book;
-    const hit = places.lookup(place, "hunting");
+    const hit = places.lookup(place, activity);
     if (today) day = civilToday();
     showControls(book);
+    if (isFishing()) {
+      const q: FishSelection = {
+        zone,
+        date: day,
+        residency: filters.residency,
+        licence: filters.licence,
+        method: fishingMethod,
+        species: filters.species,
+        links: fishingSelection(places, place),
+        uncertain: !confirmedZone && (place?.type === "point" || place?.type === "access") && hit.uncertain,
+      };
+      const now = Date.now();
+      const calendar = new FishingCalendar(book, now);
+      const key = JSON.stringify([version(data), day, q.species, q.method, q.residency, q.licence]);
+      if (key !== stamp || now >= nextExpiry || now < lastDraw) {
+        stamp = key;
+        fishZones = calendar.province(q);
+        const { from, through } = book.data.fishing;
+        states =
+          q.species && day >= from && day <= through
+            ? Object.fromEntries(fishZones.map((r) => [r.zone, r.schedule]))
+            : {};
+      }
+      const rows = zone ? calendar.zone(q) : [];
+      const result = fishingDirectory(places, place, hit, q, rows, fishZones, favourites, {
+        choose,
+        zone: selectZone,
+        clearSpecies: () => setFilters({ species: "" }),
+        confirmZone: (code) => {
+          confirmedZone = true;
+          zone = code;
+          expandSheet(true);
+          render();
+        },
+        zoom: () => {
+          const box = zoneBounds(places!.layers, activity, zone);
+          if (box) position((m) => m.frame(box));
+          expandSheet(false);
+        },
+        date: (next) => {
+          day = next;
+          today = false;
+          render();
+        },
+      });
+      const review = reviewState(zone ? rows : fishZones);
+      showReview(review, result.outside, false);
+      showDirectory(result.body, result.caption, result.note, preserve);
+      return;
+    }
     const q: HuntSelection = {
       date: day,
       zone,
@@ -763,36 +925,12 @@ export function startOutdoors(file?: {
           ? Object.fromEntries(summaries.map((r) => [r.zone, r.schedule]))
           : {};
     }
-    const cardState = [...output.querySelectorAll<HTMLDetailsElement>(".od-animal[open]")].map(
-      (c) => c.dataset.species,
-    );
-    const scroll = output.scrollTop;
-    const state = get("od-guide-state");
     const guide = book.data.hunting;
     const fallback = !guide.rules[0]?.methods;
     const rows = zone ? calendar.unit(q) : [];
     const review = reviewState(zone ? rows : summaries);
     const outside = summaries.every((r) => r.issue === "outside");
-    const notices = {
-      verified: "",
-      unreviewed: file ? "Offline calendar · unverified dates." : "Guide dates only · source review pending.",
-      expired: "Saved dates · source checks expired.",
-      changed: "Source changed · affected seasons on hold.",
-      held: "Guide update pending. Reconnect to refresh.",
-    };
-    const warning = fallback
-      ? "Reconnect to update the method guide."
-      : outside
-        ? "Date outside the guide. Choose another date."
-        : notices[review];
-    state.hidden = !warning;
-    state.dataset.review = outside || fallback ? "held" : review;
-    if (warning)
-      state.replaceChildren(
-        icon(state.dataset.review === "unreviewed" ? "calendar" : "alert"),
-        element("span", "", warning),
-        button("Sources", () => switchTab("about"), "od-link"),
-      );
+    showReview(review, outside, fallback);
     const body = div("od-directory");
     if (zone) body.append(unitHeading(book));
     const site = siteStatus(book, q, now);
@@ -848,13 +986,52 @@ export function startOutdoors(file?: {
               ? "Outside guide"
               : open + " open · " + restricted + " conditional"
           : "Browse wildlife management units";
+    showDirectory(body, caption, note, preserve);
+  }
+
+  function showReview(review: ReturnType<typeof reviewState>, outside: boolean, fallback: boolean) {
+    const state = get("od-guide-state");
+    const notices = {
+      verified: "",
+      unreviewed: file ? "Offline calendar · unverified dates." : "Guide dates only · source review pending.",
+      expired: "Saved dates · source checks expired.",
+      changed: "Source changed · affected seasons on hold.",
+      held: "Guide update pending. Reconnect to refresh.",
+    };
+    const warning = fallback
+      ? "Reconnect to update the method guide."
+      : outside
+        ? "Date outside the guide. Choose another date."
+        : notices[review];
+    state.hidden = !warning;
+    state.dataset.review = outside || fallback ? "held" : review;
+    if (warning)
+      state.replaceChildren(
+        icon(state.dataset.review === "unreviewed" ? "calendar" : "alert"),
+        element("span", "", warning),
+        button("Sources", () => switchTab("about"), "od-link"),
+      );
+  }
+
+  function showDirectory(body: HTMLElement, caption: string, note: string, preserve: boolean) {
+    const cardState = [...output.querySelectorAll<HTMLDetailsElement>(".od-animal[open]")].map(
+      (c) => c.dataset.species,
+    );
+    const scroll = output.scrollTop;
     get("od-caption").replaceChildren(element("strong", "", caption), element("small", "", note));
     output.replaceChildren(body);
-    if (preserve || (!q.species && cardState.length && output.dataset.zone === zone)) {
+    if (
+      preserve ||
+      (!filters.species &&
+        cardState.length &&
+        output.dataset.zone === zone &&
+        output.dataset.mode === activity)
+    ) {
       for (const card of output.querySelectorAll<HTMLDetailsElement>(".od-animal"))
         if (cardState.includes(card.dataset.species)) card.open = true;
     }
     output.dataset.zone = zone;
+    output.dataset.mode = activity;
     output.scrollTop = preserve ? scroll : 0;
     display();
     redrawMap();
@@ -864,9 +1041,13 @@ export function startOutdoors(file?: {
   tabs.forEach((b) => (b.onclick = () => switchTab(b.dataset.tab as Tab)));
   species.onchange = () => setFilters({ species: species.value });
   method.onchange = () => {
-    selectedMethod = method.value as Method | "";
+    if (isFishing()) fishingMethod = method.value as FishingMethod;
+    else selectedMethod = method.value as Method | "";
     render();
   };
+  licences.forEach(
+    (b) => (b.onclick = () => setFilters({ licence: b.dataset.licence as Filters["licence"] })),
+  );
   residency.onchange = () => setFilters({ residency: residency.value as Filters["residency"] });
   // WebKit can defer change until focus leaves the date field. Keep the
   // displayed map in sync as soon as the picker supplies a complete date.
@@ -891,8 +1072,9 @@ export function startOutdoors(file?: {
   };
   get("od-reset").onclick = () => {
     selectedMethod = "";
+    fishingMethod = "water";
     today = true;
-    setFilters({ species: "", residency: "ontario" });
+    setFilters({ species: "", residency: "ontario", ...(isFishing() ? { licence: "sport" as const } : {}) });
   };
   get("od-info").onclick = get("od-credits").onclick = () => switchTab("about");
   get("od-in").onclick = () => map?.zoom(1);
@@ -907,6 +1089,7 @@ export function startOutdoors(file?: {
     layerToggle.setAttribute("aria-expanded", String(show));
   }
   layerToggle.onclick = () => layerMenu(!!menu.hidden);
+  sanctuaries.onchange = redrawMap;
   get("od-layer-link").onclick = () => {
     layerMenu(false);
     switchTab("offline");
@@ -948,9 +1131,16 @@ export function startOutdoors(file?: {
     const term = search.value.trim();
     get("od-clear-search").hidden = !term;
     if (!places || !term) return closeSearch();
-    const hits = places.search(term, "hunting", 18);
+    const hits = places.search(term, activity, 18);
     suggestions.replaceChildren(...hits.map((p) => choice(p.label, p.hint, () => choose(p))));
-    if (!hits.length) suggestions.append(fine("No match. Try WMU 73, a town or latitude, longitude."));
+    if (!hits.length)
+      suggestions.append(
+        fine(
+          isFishing()
+            ? "No match. Try FMZ 17, Lake Scugog or latitude, longitude."
+            : "No match. Try WMU 73, a town or latitude, longitude.",
+        ),
+      );
     suggestions.hidden = false;
     search.setAttribute("aria-expanded", "true");
     announce(hits.length + " search results");
@@ -1049,86 +1239,256 @@ export function startOutdoors(file?: {
     if (boundary.length)
       timing = window.setTimeout(() => render(true), Math.min(...boundary, 2147483646) + 1);
   }
-  function accept(next: Catalogue) {
-    if (!data || version(data) !== version(next)) {
-      places = new Places(new Rulebook(corrected(next)), next.boundaries, next.overview);
-      if (place && place.type !== "point") {
-        const origin =
-          place.origin?.type === "point" ? place.origin : places.all.get(place.origin?.key ?? "");
-        const target = places.all.get(place.key);
-        place = target && origin ? { ...target, origin } : target;
-      }
+  function searchHint() {
+    search.placeholder = isFishing()
+      ? compact.matches
+        ? "FMZ, lake, river, fish"
+        : "FMZ, lake, river or species"
+      : compact.matches
+        ? "WMU, town or GPS"
+        : "WMU, town or coordinates";
+  }
+  function modeLabels() {
+    modes.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.activity === activity)));
+    app.dataset.mode = activity;
+    const fish = isFishing();
+    searchHint();
+    search.setAttribute(
+      "aria-label",
+      fish
+        ? "Find a fishing zone, water, town, park, species or coordinates"
+        : "Find a WMU, town, park, species or coordinates",
+    );
+    get("od-workspace").setAttribute(
+      "aria-label",
+      fish ? "Find a fishing zone or water" : "Find a wildlife management unit",
+    );
+    get("od-sheet").setAttribute("aria-label", fish ? "Fishing seasons by zone or water" : "Seasons by unit");
+    get("od-map").setAttribute(
+      "aria-label",
+      fish ? "Ontario fisheries management zones" : "Ontario wildlife management units",
+    );
+    get("od-canvas").setAttribute(
+      "aria-label",
+      "Interactive Ontario map. Search or choose a " +
+        (fish ? "fishing zone" : "WMU") +
+        " for the same information.",
+    );
+    output.setAttribute("aria-label", mapName[activity] + " seasons");
+  }
+  function offlineGuides() {
+    const group = div("od-offline-guides");
+    for (const mode of activities) {
+      const slot = guides[mode];
+      const ready = slot.stored && offline.shell.state === "ready";
+      const label = mapName[mode] + " rules";
+      const action = button(
+        (slot.stored ? "Refresh " : "Save ") + label.toLowerCase(),
+        () => void update(true, mode),
+        "od-link",
+      );
+      action.disabled = slot.loading || !navigator.onLine;
+      group.append(
+        div(
+          "od-row",
+          element("strong", "", label),
+          flag(
+            slot.loading ? "Updating…" : ready ? "On device" : slot.stored ? "Shell pending" : "Not saved",
+            ready ? "open" : "check",
+          ),
+          action,
+        ),
+      );
     }
-    const preserve = !!data;
+    group.append(fine("Detailed area maps and reference layers work in both modes."));
+    return group;
+  }
+  function useGuide(mode: MapActivity, next: Catalogue, preserve = false) {
+    const slot = guides[mode];
+    if (!slot.data || version(slot.data) !== version(next)) slot.places = undefined;
+    slot.data = next;
+    if (mode !== activity) {
+      if (tab === "offline") display();
+      return;
+    }
     data = next;
+    places = slot.places ??= new Places(new Rulebook(corrected(next)), next.boundaries, next.overview);
+    if (place && place.type !== "point") {
+      const origin = place.origin?.type === "point" ? place.origin : places.all.get(place.origin?.key ?? "");
+      const target = places.all.get(place.key);
+      place = target
+        ? { ...target, origin, confirmed: place.confirmed, point: origin?.point ?? target.point }
+        : undefined;
+    }
+    if (place?.type === "point" && !confirmedZone) {
+      const hit = places.lookup(place, mode);
+      zone = hit.zones.length === 1 ? hit.zones[0] : "";
+    }
     render(preserve);
     if (document.activeElement === search) suggest();
   }
+  async function openGuide(mode: MapActivity) {
+    const slot = guides[mode];
+    if (file) {
+      useGuide(
+        mode,
+        mode === "hunting"
+          ? { ...inactive, ...file.catalogue, bulletin: null }
+          : { ...file.fish, hunting: noHunting, bulletin: null },
+      );
+      return;
+    }
+    if (!slot.data) {
+      get("od-loading").textContent = "Opening the " + mode + " map…";
+      display();
+      const local = await cached(mode).catch(() => undefined);
+      if (local && !slot.data) {
+        slot.stored = true;
+        useGuide(mode, local);
+      }
+    } else useGuide(mode, slot.data);
+    if ((!slot.data && mode === activity) || (navigator.onLine && Date.now() - slot.lastAttempt > 60000))
+      void update(false, mode);
+  }
+  function switchMode(mode: MapActivity) {
+    if (mode === activity) return;
+    const current = guides[activity];
+    current.zone = zone;
+    current.place = place;
+    current.species = filters.species;
+    activity = mode;
+    if (!file) {
+      try {
+        localStorage.setItem(modeKey, activity);
+      } catch {
+        /* Session only. */
+      }
+    }
+    const target = guides[mode];
+    data = undefined;
+    places = undefined;
+    stamp = "";
+    confirmedZone = false;
+    filters = { ...filters, activity, species: target.species };
+    // A GPS or coordinate pin is shared. WMU numbers and FMZ numbers are unrelated.
+    place = place?.type === "point" ? place : target.place?.type === "point" ? undefined : target.place;
+    zone = place?.type === "point" || target.place?.type === "point" ? "" : target.zone;
+    modeLabels();
+    closeSearch(true);
+    editMap(false);
+    layerMenu(false);
+    expandSheet(!!place || !!zone);
+    if (tab === "about") tab = "map";
+    announce(mapName[activity] + " map");
+    void openGuide(activity);
+  }
+  for (const b of modes) b.onclick = () => switchMode(b.dataset.activity as MapActivity);
   function wake() {
     if (document.hidden) return;
     if (data && (Date.now() >= nextExpiry || Date.now() < lastDraw || (today && day !== civilToday())))
       render(true);
-    if (navigator.onLine && Date.now() - lastAttempt > 60000) void update();
+    if (navigator.onLine && Date.now() - guides[activity].lastAttempt > 60000) void update();
   }
-  async function update(forced = false) {
-    if (loading) return;
-    loading = true;
-    lastAttempt = Date.now();
+  async function update(forced = false, mode = activity) {
+    const slot = guides[mode];
+    if (slot.loading || file) return;
+    slot.loading = true;
+    slot.lastAttempt = Date.now();
     const el = get("od-loading");
-    if (!data) {
+    if (tab === "offline") display();
+    if (mode === activity && !slot.data) {
       el.hidden = false;
-      el.textContent = "Opening the hunting map…";
+      el.textContent = "Opening the " + mode + " map…";
     }
     try {
-      const prior = version(data);
-      storageFailed = false;
-      const wasStored = stored;
+      // Offline can refresh the inactive guide without opening it. Retain
+      // its verified snapshot if a transfer fails or the device is full.
+      if (!slot.data && slot.stored) slot.data = await cached(mode).catch(() => undefined);
+      const prior = version(slot.data);
+      let storageFailed = false;
+      const wasStored = slot.stored;
       const next = await refresh(
-        data,
+        slot.data,
         () => {
           storageFailed = true;
         },
-        !!data && !stored,
+        !!slot.data && !slot.stored,
+        mode,
+        guides[mode === "hunting" ? "fishing" : "hunting"].data,
       );
-      stored = !storageFailed;
+      slot.stored = !storageFailed;
       const changed = prior !== version(next);
-      if (!data || changed || forced || wasStored !== stored) accept(next);
-      if (changed || wasStored !== stored) channel?.postMessage("changed");
-      if (storageFailed) notify("Unable to save the latest guide on this device. Keep the page online.");
+      if (!slot.data || changed || forced || wasStored !== slot.stored) useGuide(mode, next, !!slot.data);
+      if (changed || wasStored !== slot.stored)
+        channel?.postMessage(mode === "hunting" ? "changed" : "fish-changed");
+      if (storageFailed)
+        notify("Unable to save the latest " + mode + " guide on this device. Keep the page online.");
       else if (forced)
-        notify(changed ? "Guide updated." : "No newer guide was confirmed. Check the source dates.");
+        notify(
+          !wasStored
+            ? mapName[mode] + " guide saved."
+            : changed
+              ? "Guide updated."
+              : "No newer guide was confirmed. Check the source dates.",
+        );
     } catch (e) {
-      if (!data)
+      if (mode === activity && !slot.data)
         el.replaceChildren(
           fine(errorText(e)),
-          button("Try again", () => update(true)),
+          button("Try again", () => update(true, mode)),
+          button("Open " + (mode === "fishing" ? "Hunting" : "Fishing"), () =>
+            switchMode(mode === "fishing" ? "hunting" : "fishing"),
+          ),
         );
-      else if (forced) notify("The update couldn’t finish. The previous guide is available.");
+      else if (forced)
+        notify(
+          slot.data
+            ? "The update couldn’t finish. The previous guide is available."
+            : "Couldn’t download the " + mode + " guide. Reconnect and try again.",
+        );
     } finally {
-      loading = false;
+      slot.loading = false;
+      if (tab === "offline") display();
     }
   }
+  modeLabels();
   if (file) {
-    accept({ ...inactive, ...file.catalogue, bulletin: null });
+    void openGuide(activity);
     const link = get<HTMLAnchorElement>("outdoors-account");
     link.textContent = "Local preview";
     link.removeAttribute("href");
     return;
   }
-  channel?.addEventListener("message", () => {
-    void cached().then((next) => {
-      if (!next || loading || (data && !stored)) return;
-      if (data?.edition === next.edition && (data.bulletin?.revision ?? 0) > (next.bulletin?.revision ?? 0))
+  channel?.addEventListener("message", (event) => {
+    const mode = event.data === "fish-changed" ? "fishing" : "hunting";
+    const slot = guides[mode];
+    if (mode !== activity && !slot.data) {
+      void isInstalled(mode)
+        .then((installed) => {
+          slot.stored = installed;
+          if (tab === "offline") display();
+        })
+        .catch(() => {});
+      return;
+    }
+    void cached(mode).then((next) => {
+      if (!next || slot.loading || (slot.data && !slot.stored)) return;
+      if (
+        slot.data?.edition === next.edition &&
+        (slot.data.bulletin?.revision ?? 0) > (next.bulletin?.revision ?? 0)
+      )
         return;
-      stored = true;
-      accept(next);
+      slot.stored = true;
+      useGuide(mode, next, true);
     });
   });
   document.addEventListener("visibilitychange", wake);
   window.addEventListener("focus", wake);
   window.addEventListener("online", () => {
     if (tab === "offline") display();
-    void update(true);
+    // Reconnecting is a background refresh. Reserve the floating result
+    // above the phone filters for an explicit request to check for updates.
+    void update();
   });
   window.addEventListener("offline", () => {
     render(true);
@@ -1140,17 +1500,16 @@ export function startOutdoors(file?: {
   window.setInterval(() => {
     if (document.hidden) return;
     if (Date.now() < lastDraw || Date.now() >= nextExpiry || (today && day !== civilToday())) render(true);
-    if (navigator.onLine && Date.now() - lastAttempt >= 15 * 60000) void update();
+    if (navigator.onLine && Date.now() - guides[activity].lastAttempt >= 15 * 60000) void update();
   }, 30000);
   favourites.start();
   void offline.start();
-  void cached()
-    .then((local) => {
-      if (local) {
-        stored = true;
-        accept(local);
-      }
-      if (navigator.onLine || !local) void update();
+  const other = isFishing() ? "hunting" : "fishing";
+  void isInstalled(other)
+    .then((installed) => {
+      if (!guides[other].data) guides[other].stored = installed;
+      if (tab === "offline") display();
     })
-    .catch(() => void update());
+    .catch(() => {});
+  void openGuide(activity);
 }

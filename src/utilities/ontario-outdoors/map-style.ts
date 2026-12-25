@@ -262,6 +262,18 @@ export const referenceLayers: Layer[] = [
     paint: typePaint("#84340b"),
   },
   {
+    id: "sanctuary-point",
+    type: "circle",
+    source: "sanctuaries",
+    minzoom: 7,
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 4, 12, 6],
+      "circle-color": "#713286",
+      "circle-stroke-width": 1.6,
+      "circle-stroke-color": "#fff",
+    },
+  },
+  {
     id: "park-label",
     type: "symbol",
     source: "parks",

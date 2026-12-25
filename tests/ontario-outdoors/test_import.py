@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts' / 'ontario-outdoors'))
 import boundaries
 import import_fishing
+import fishing_editions
 import seasons
 import shape
 import workbook
@@ -21,6 +22,27 @@ SQUARE = [[-80., 44.], [-80., 45.], [-79., 45.], [-79., 44.], [-80., 44.]]
 
 
 class Fishing(unittest.TestCase):
+    def test_published_angling_editions(self):
+        load = lambda name: json.loads((DATA / (name + '.json')).read_text(encoding='utf8'))
+        snapshot, places = load('fishing'), load('waters')
+        guide, locations = fishing_editions.compile_editions(snapshot, places)
+        self.assertEqual(guide, load('fish/fishing'))
+        self.assertEqual(locations, load('fish/waters'))
+        self.assertEqual(guide['through'], '2027-12-31')
+        self.assertEqual({r['year'] for r in guide['rules']}, {2026, 2027})
+        for year in (2026, 2027):
+            rules = [r for r in guide['rules'] if r['year'] == year]
+            self.assertEqual({r['zone'] for r in rules if r['kind']=='zone'}, {str(i) for i in range(1,21)})
+            self.assertFalse(any(r['kind']=='other' for r in rules))
+            brook = [r for r in rules if r.get('link','').startswith('b')]
+            self.assertEqual(len(brook), 278 if year == 2027 else 0)
+        links = {r.get('link') for r in guide['rules']}
+        self.assertFalse(set(fishing_editions.SECTIONS) - links)
+        for w in locations['waters']:
+            self.assertTrue(set(w.get('whole', [])).issubset(set(w['links']) & links), w['id'])
+        with self.assertRaises(ValueError):
+            fishing_editions.compile_editions(dict(snapshot, sha256='no'), places)
+
     def test_annual_schedule(self):
         self.assertEqual(seasons.season('First Saturday in July to December 31', 2026),
                          ('open', [['2026-07-04', '2026-12-31']]))

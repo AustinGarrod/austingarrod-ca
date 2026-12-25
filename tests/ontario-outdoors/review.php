@@ -372,6 +372,87 @@ try {
     $required = outdoors_required($root,[]);
     insist(isset($required['hunt-season'],$required['park-seasons'],$required['wmu-data'],$required['turkey']) &&
         !isset($required['trap-guide'],$required['fish-workbook']), 'Hunting required sources');
+    // Same deployment and cron, separate immutable catalogues and review stores.
+    require_once $root.'/api/v1/_outdoors_check.php';
+    $fish = static fn(callable $work) => OutdoorsEdition::run('fishing', $work);
+    rejected(fn() => action((object)['action'=>'outdoors-queue','activity'=>'bad']),422);
+    rejected(fn() => $fish(fn() => outdoors_store($root)),503);
+    insist(OutdoorsEdition::activity() === 'hunting', 'Scope leaked after rejection');
+    $stamp = time()-60;
+    observe('parks', 'Parks reference', $stamp);
+    action(review('parks'));
+    $reference = outdoors_source($db,$root,'municipalities');
+    $file = str_repeat('PDF', 800000);
+    outdoors_record($db, $reference, ['format'=>'pdf','content'=>$file,'hash'=>hash('sha256',$file)], null, $stamp);
+    $untouched = hash_file('sha256',$newPath);
+    $GLOBALS['argv'] = ['sources.php', 'check'];
+    rejected(fn() => $fish(fn() => outdoors_store($root)),503);
+    $GLOBALS['lock'] = fopen('php://temp','w+');
+    $calls = [];
+    $fetch = static function ($source) use (&$calls): array {
+        $calls[] = $source['url'];
+        $text = 'Test '.$source['url'];
+        return ['format'=>'text','content'=>$text, 'hash'=>hash('sha256',$text)];
+    };
+    outdoors_check_fishing($db, $root, $fetch);
+    fclose($GLOBALS['lock']);
+    unset($GLOBALS['lock']);
+    $GLOBALS['argv'] = $args;
+    insist(count(array_unique($calls)) === 6, 'Bounded fishing checks missing');
+    $huntUrls = $db->query('SELECT DISTINCT url FROM sources')->fetchAll(PDO::FETCH_COLUMN);
+    insist(!array_intersect($calls,$huntUrls), 'The same URL was requested twice');
+    $huntStore = $db;
+    $fish(function () use ($file,$stamp) {
+        global $root, $db;
+        $db = outdoors_store($root);
+        $checks = (array)outdoors_status($db,$root)['checks'];
+        insist(isset($checks['fmz-17'],$checks['fish-pdf-2027']) && !isset($checks['turkey']), 'Incorrect fish registrations');
+        insist($checks['parks']['checkedAt'] === $stamp && $checks['parks']['pending']
+            && !$checks['parks']['previouslyReviewed'], 'Fishing inherited approval or re-dated a check');
+        $doc = outdoors_page($db,hash('sha256',$file));
+        insist($doc['parts'] === 2 && $doc['bytes'] === strlen($file), 'Lost shared document parts');
+        $compare = static fn(string $id)=>action((object)['action'=>'outdoors-compare','activity'=>'fishing','id'=>$id]);
+        $annual = $compare('fish-pdf-2027');
+        insist(array_unique(array_column($annual['rules'], 'year')) === [2027], 'Annual source disclosed wrong edition');
+        insist(isset($compare('fmz-15')['areas']->{'park-algonquin'}), 'Missing Algonquin review scope');
+        $source = observe('fmz-17', 'Revised zone text', time()-1);
+        [$rules] = outdoors_scope($root,$source,[]);
+        $target = array_values(array_filter($rules,fn($r)=>$r['year']===2027 && $r['kind']==='zone'))[0];
+        $change = (object)['season'=>'Fixture','mode'=>'open','windows'=>[['2026-03-01','2026-03-31']]];
+        $edit = review('fmz-17',[$target['id']=>$change]);
+        $edit->activity = 'fishing';
+        rejected(fn() => action($edit),422);
+        $change->windows = [['2027-03-01','2027-03-31']];
+        $bad = clone $edit;
+        $bad->changes = (object)['hunt-26-turkey-fall-mixed'=>$change];
+        rejected(fn()=> action($bad),422);
+        $bad->activity = 'hunting';
+        rejected(fn()=> action($bad),404);
+        $result = action($edit);
+        $bundle = json_decode(outdoors_bundle($db,$result['release']),true);
+        insist(array_keys($bundle['changes']) === [$target['id']], 'Fishing patch escaped its entry');
+        rejected(fn()=>action($edit),409);
+        $undo = review('fmz-17');
+        $undo->activity = 'fishing';
+        $undo->action = 'outdoors-rollback';
+        $undo->review = $result['review'];
+        insist(action($undo)['release'] === $edit->release && status('fmz-17')['pending'], 'Fishing rollback failed');
+        $held = outdoors_holds($root,[]);
+        insist(count($held['order-18'])===2, 'Unresolved sizes must stay separate by year');
+        observe('order-18','Variation order test',time()-1);
+        $approve = review('order-18');
+        $approve->activity = 'fishing';
+        rejected(fn()=>action($approve),422);
+        $approve->keepPaused = $held['order-18'];
+        action($approve);
+        insist(count(array_filter($compare('order-18')['rules'],fn($r)=>isset($r['review']) && empty($r['resolved'])))===2,
+            'Review cleared discrepancies without evidence');
+    });
+    $db = $huntStore;
+    unset($huntStore);
+    insist(status('turkey')['approved'] && hash_file('sha256',$newPath)===$untouched,
+        'Hunting state changed during fishing review');
+    echo "Separate hunting and fishing review stores, shared evidence and annual correction boundaries passed.\n";
     echo "Source checks, comparison, scoped edits, freshness, operator audit, daily rotation and rollback passed.\n";
 } finally {
     unset($db, $old, $reopened);

@@ -21,7 +21,8 @@ export function simpleMap(container: HTMLElement, choose: (point: Point, key?: s
     width = 1,
     height = 1;
   let view: Scene | undefined;
-  let towns: { geometry: { coordinates: Point }; properties: { rank: number; name: string; id: string } }[] = [];
+  let towns: { geometry: { coordinates: Point }; properties: { rank: number; name: string; id: string } }[] =
+    [];
   const targets: { x: number; y: number; w: number; h: number; key?: string; point: Point }[] = [];
   let previous: Authority[] | undefined;
   let fit: Bounds | undefined = ontarioExtent;
@@ -77,7 +78,9 @@ export function simpleMap(container: HTMLElement, choose: (point: Point, key?: s
       const [x, y] = project(item.point);
       if (x < 0 || x > width || y < 0 || y > height) continue;
       const near = groups.find(
-        (g) => Math.abs(x - g.x) < (scene.activity === "fishing" ? 35 : 72) && Math.abs(y - g.y) < 31,
+        (g) =>
+          Math.abs(x - g.x) < (scene.activity === "fishing" ? 26 : 72) &&
+          Math.abs(y - g.y) < (scene.activity === "fishing" ? 23 : 31),
       );
       if (near) {
         if (!item.polygon) near.items.push(item);
@@ -91,16 +94,18 @@ export function simpleMap(container: HTMLElement, choose: (point: Point, key?: s
         cluster = items.length > 1,
         selected = first.zones.includes(scene.zone);
       const text = cluster ? "+" + items.length : first.text;
-      const w = Math.max(14, Math.ceil(ctx.measureText(text).width / 2) + 7);
+      const small = scene.activity === "fishing";
+      const h = small ? 10 : 14;
+      const w = Math.max(small ? 10 : 14, Math.ceil(ctx.measureText(text).width / 2) + (small ? 4 : 7));
       const state = (first.polygon || scene.activity === "fishing") && scene.status[first.zones[0]];
       ctx.fillStyle = selected || cluster ? "#0b1c30" : state ? colours[state] : "#294b4e";
-      ctx.fillRect(x - w, y - 14, w * 2, 28);
+      ctx.fillRect(x - w, y - h, w * 2, h * 2);
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(x - w, y - 14, w * 2, 28);
+      ctx.strokeRect(x - w, y - h, w * 2, h * 2);
       ctx.fillStyle = "#fff";
       ctx.fillText(text, x, y + 4);
-      targets.push({ x, y, w, h: 15, key: cluster ? undefined : first.key, point: first.point });
+      targets.push({ x, y, w, h: h + 1, key: cluster ? undefined : first.key, point: first.point });
     }
     ctx.textAlign = "start";
   }
@@ -128,7 +133,15 @@ export function simpleMap(container: HTMLElement, choose: (point: Point, key?: s
         }
     relief.paint(ctx, view.relief, [center[0], northing(center[1])], scale, width, height);
     roads.paint(ctx, view.roads, [center[0], northing(center[1])], scale, width, height);
-    trails.paint(ctx, view.trails, [center[0], northing(center[1])], scale, width, height, view.selectedTrail);
+    trails.paint(
+      ctx,
+      view.trails,
+      [center[0], northing(center[1])],
+      scale,
+      width,
+      height,
+      view.selectedTrail,
+    );
     const layer = view.detail;
     if (layer && scale > 135) {
       const [w, s, e, n] = layer.bbox;
@@ -144,7 +157,8 @@ export function simpleMap(container: HTMLElement, choose: (point: Point, key?: s
             const points = (item.geometry.coordinates as Point[][][])[0][0];
             if (item.properties.name && scale > 850 && points.length > 70) {
               const [x, y] = project(points[0]);
-              if (x > 0 && x < width && y > 0 && y < height) names.push({ label: item.properties.name, x, y });
+              if (x > 0 && x < width && y > 0 && y < height)
+                names.push({ label: item.properties.name, x, y });
             }
           } else if (kind === "river") polygon(item, "", "#609ec0", 1);
           else if (scale > 320) {
@@ -169,7 +183,12 @@ export function simpleMap(container: HTMLElement, choose: (point: Point, key?: s
     }
     for (const r of data.boundaries.filter((f) => f.properties.kind === zoneKind(activity))) {
       const code = r.properties.code;
-      polygon(r, (status[code] ? colours[status[code]] : "#08766a") + "44", "#1a534a", code === zone ? 3 : 0.85);
+      polygon(
+        r,
+        (status[code] ? colours[status[code]] : "#08766a") + "44",
+        "#1a534a",
+        code === zone ? 3 : 0.85,
+      );
     }
     if (data.authorities !== previous) {
       previous = data.authorities;
@@ -187,9 +206,12 @@ export function simpleMap(container: HTMLElement, choose: (point: Point, key?: s
           if (area.point && ["park", "municipal-park", "reserve", "federal"].includes(area.kind))
             dot(area.point, "area:" + area.id, "#27713a");
       if (activity === "fishing" && view.showWaters && scale > 150)
-        for (const item of data.locations.waters) if (item.point) dot(item.point, "water:" + item.id, "#17608c");
+        for (const item of data.locations.waters)
+          if (item.point) dot(item.point, "water:" + item.id, "#17608c");
       if (activity === "fishing" && view.showAccess && scale > 280)
         for (const site of data.access.sites) dot(site.point, "access:" + site.id, "#a74713");
+      if (scale > 150 && view.sanctuaries)
+        for (const item of view.sanctuaries) dot(item.point, item.key, "#713286");
     }
     ctx.font = "12px Inter, sans-serif";
     const used: Point[] = [];

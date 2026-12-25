@@ -34,7 +34,7 @@ export function fixtures(nativeTerrain = false) {
   const adminApps = [...text("/account/admin/index.html").matchAll(/data-admin-app="([^"]+)"/g)].map(
     (m) => m[1],
   );
-  assert(adminApps.includes("ontario-outdoors"), "Missing the Ontario Hunting Map admin totals");
+  assert(adminApps.includes("ontario-outdoors"), "Missing the Ontario Hunting & Fishing Map admin totals");
   const state = {
     user: null,
     offline: false,
@@ -45,8 +45,8 @@ export function fixtures(nativeTerrain = false) {
     errors,
     documents,
     generated: terrain.packs[0].minZoom === 9,
-    change: (source) => JSON.parse(php({ action: "simulate-change", source })),
-    status: () => JSON.parse(php({ action: "notice" })),
+    change: (source, activity) => JSON.parse(php({ action: "simulate-change", source, activity })),
+    status: (activity) => JSON.parse(php({ action: "notice", activity })),
     dispose: () => {
       assert.equal(resolve(folder, ".."), resolve("tmp"));
       assert.match(basename(folder), /^outdoors-browser-\w{6}$/);
@@ -55,14 +55,17 @@ export function fixtures(nativeTerrain = false) {
   };
   const flags = { enabled: true, migrationEnabled: true, csrfToken: "browser-session-fixture" };
   const notice = JSON.parse(php({ action: "initialize" }));
+  const fishing = JSON.parse(php({ action: "initialize", activity: "fishing" }));
   assert.equal(notice.checks["turkey"].approved, true);
+  assert.equal(fishing.checks["fmz-17"].approved, true);
   async function api(r, url) {
     const request = r.request();
     if (url.pathname === "/api/v1/outdoors.php") {
       if (!state.guide) return r.fulfill({ json: { error: { code: "outdoors_unavailable" } }, status: 503 });
       const hash = url.searchParams.get("release");
+      const activity = url.searchParams.get("activity") ?? "hunting";
       if (state.guide === "pending" && !hash) {
-        const pending = structuredClone(notice);
+        const pending = structuredClone(activity === "fishing" ? fishing : notice);
         for (const check of Object.values(pending.checks)) {
           Object.assign(check, { pending: true, previouslyReviewed: false, approved: false });
         }
@@ -70,7 +73,7 @@ export function fixtures(nativeTerrain = false) {
       }
       return r.fulfill({
         contentType: "application/json",
-        body: php(hash ? { action: "release", hash } : { action: "notice" }),
+        body: php(hash ? { action: "release", hash, activity } : { action: "notice", activity }),
       });
     }
     if (url.pathname === "/api/v1/auth.php") return r.fulfill({ json: { ...flags, user: state.user } });

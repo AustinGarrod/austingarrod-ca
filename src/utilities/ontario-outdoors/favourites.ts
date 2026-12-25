@@ -62,12 +62,12 @@ export class Favourites {
     link.href = next.accountId ? "/account/" : signIn;
     const changed =
       prior?.accountId !== next.accountId || JSON.stringify(prior?.library) !== JSON.stringify(next.library);
-    if (changed) this.render(this.visibleFilters());
+    if (changed) this.render(this.visibleFilters(), !!prior?.accountId && prior.accountId !== next.accountId);
     else this.render(undefined);
   });
   private writes = 0;
   constructor(
-    readonly render: (filters: Filters | null | undefined) => void,
+    readonly render: (filters: Filters | null | undefined, changedAccount?: boolean) => void,
     readonly notify: (message: string) => void,
     readonly open: () => void,
   ) {}
@@ -115,7 +115,7 @@ export class Favourites {
         element(
           "p",
           "",
-          "Keep your favourite units and species together. Your residency and display preferences follow your account.",
+          "Keep your favourite units, fishing zones, waters and species together. Your residency and display preferences follow your account.",
         ),
         link,
         fine(view?.status ?? "Checking your account…"),
@@ -161,14 +161,21 @@ export class Favourites {
       form.append(resolve);
       root.append(form);
     }
-    for (const group of ["zones", "species"] as const) {
-      const saved = view.library[group].filter((id) =>
-        id.startsWith(group === "zones" ? "wmu:" : "hunting:"),
+    const fishing = !!places.book.data.fishing.rules.length;
+    const groups: Category[] = fishing ? ["zones", "waters", "species"] : ["zones", "species"];
+    for (const group of groups) {
+      const prefix = group === "zones" ? (fishing ? "fmz:" : "wmu:") : fishing ? "fishing:" : "hunting:";
+      const saved = view.library[group].filter((id) => group === "waters" || id.startsWith(prefix));
+      root.append(
+        element(
+          "h3",
+          "od-heading",
+          fishing && group === "zones" ? "Fisheries management zones" : names[group],
+        ),
       );
-      root.append(element("h3", "od-heading", names[group]));
       if (!saved.length) root.append(fine("Use the bookmark beside an item to save it here."));
       for (const id of saved) {
-        const p = places.all.get(id);
+        const p = places.all.get(group === "waters" ? "water:" + id : id);
         root.append(
           div(
             "od-row",

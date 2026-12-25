@@ -8,6 +8,32 @@ require_once __DIR__.'/_common.php';
 const OUTDOORS_PART_SIZE = 2097152;
 const OUTDOORS_DOCUMENT_LIMIT = 41943040;
 
+/** The original public API and CLI default to hunting. Scope nested calls
+ * (including those made by the private monitor) to one allowlisted edition. */
+final class OutdoorsEdition
+{
+    private static string $current = 'hunting';
+
+    public static function activity(): string
+    {
+        return self::$current;
+    }
+
+    public static function run(mixed $activity, callable $work): mixed
+    {
+        if (!in_array($activity, ['hunting', 'fishing'], true)) {
+            accounts_fail(422, 'invalid_activity', 'Choose hunting or fishing.');
+        }
+        $previous = self::$current;
+        self::$current = $activity;
+        try {
+            return $work();
+        } finally {
+            self::$current = $previous;
+        }
+    }
+}
+
 /** Source documents, operator identity and review history never go into public_html. */
 function outdoors_home(string $webroot): string
 {
@@ -24,7 +50,9 @@ function outdoors_data(string $root, string $name): array
 {
     $data = $root.'/utilities/ontario-outdoors/data/';
     $catalog = $name === 'catalog' ? null : outdoors_data($root, 'catalog');
-    $file = (($catalog['schema'] ?? 1) === 2 ? 'hunt/' : '').$name.'.json';
+    $prefix = OutdoorsEdition::activity() === 'fishing' ? 'fish/' : (($catalog['schema'] ?? 1) === 2 ? 'hunt/' : '');
+    $file = $prefix.$name.'.json';
+    if (!is_file($data.$file)) accounts_fail(503, 'edition_pending', 'The guide file is unavailable.');
     $raw = file_get_contents($data.$file);
     if ($catalog) {
         $entry = $catalog['files'][$file] ?? null;
@@ -39,6 +67,10 @@ function outdoors_store(string $root, bool $init = false): PDO
 {
     $home = outdoors_home($root);
     $index = outdoors_data($root, 'catalog');
+    $fishing = OutdoorsEdition::activity() === 'fishing';
+    if ($fishing && ($index['schema'] ?? null) !== 2) {
+        accounts_fail(503, 'edition_pending', 'The fishing index has not been verified.');
+    }
     $path = $home.'/review.sqlite';
     if (($index['schema'] ?? 1) === 2) {
         $edition = $index['edition'] ?? '';
@@ -50,16 +82,29 @@ function outdoors_store(string $root, bool $init = false): PDO
         if (!$init && !file_exists($path) && !is_link($path)) {
             // Only the private, locked sources.php check can start this cutover.
             // Browser requests, status reports and later editions never create a store.
-            if (PHP_SAPI === 'cli' && basename($GLOBALS['argv'][0] ?? '') === 'sources.php'
+            if (!$fishing && PHP_SAPI === 'cli' && basename($GLOBALS['argv'][0] ?? '') === 'sources.php'
                 && ($GLOBALS['argv'][1] ?? '') === 'check' && function_exists('outdoors_initialize')
                 && $edition === 'eca0e985b82ebb2e75a9da309f55db7f3d4f39f04af0d8a267cac1b77cbff8eb') {
                 outdoors_start_hunting($root, $path, $edition);
+            } elseif ($fishing && PHP_SAPI === 'cli' && function_exists('outdoors_initial_fishing')
+                && outdoors_initial_fishing($edition)) {
+                outdoors_stage($root, $path, $edition);
             } else {
                 accounts_fail(503, 'edition_pending', 'Source reviews for this edition have not started.');
             }
         }
     }
-    return outdoors_connect($path, $init);
+    $db = outdoors_connect($path, $init);
+    // Older installations run a private, single-edition CLI. Reuse its lock,
+    // network checks and schedule after its hunting batch has finished.
+    if (PHP_SAPI === 'cli' && !$fishing && !$init && isset($edition)
+        && basename($GLOBALS['argv'][0] ?? '') === 'sources.php' && ($GLOBALS['argv'][1] ?? '') === 'check'
+        && is_resource($GLOBALS['lock'] ?? null) && function_exists('outdoors_fetch') && extension_loaded('curl')
+        && is_file(__DIR__.'/_outdoors_check.php')) {
+        require_once __DIR__.'/_outdoors_check.php';
+        outdoors_schedule_fishing($db, $root, $GLOBALS['lock']);
+    }
+    return $db;
 }
 
 /** Stage a brand new review queue beside the original. Never reset the live
@@ -76,10 +121,15 @@ function outdoors_start_hunting(string $root, string $path, string $edition): vo
     if ($published['edition'] !== $previous['edition'] || $published['changes'] !== [] || $published['local'] !== []) {
         accounts_fail(503, 'edition_pending', 'Reconcile the published corrections before migrating.');
     }
-    foreach (['hunting', 'sources', 'authorities', 'atlas'] as $name) outdoors_data($root, $name);
+    outdoors_stage($root, $path, $edition);
+}
+
+function outdoors_stage(string $root, string $path, string $edition): void
+{
+    foreach ([OutdoorsEdition::activity(), 'sources', 'authorities', 'atlas'] as $name) outdoors_data($root, $name);
     $stage = $path.'.'.bin2hex(random_bytes(12)).'.part';
     $handle = fopen($stage, 'xb');
-    if (!$handle) accounts_fail(503, 'outdoors_unavailable', 'Cannot stage the hunting monitor.');
+    if (!$handle) accounts_fail(503, 'outdoors_unavailable', 'Cannot stage the monitor.');
     fclose($handle);
     try {
         $next = outdoors_connect($stage, true);
@@ -89,7 +139,7 @@ function outdoors_start_hunting(string $root, string $path, string $edition): vo
             accounts_fail(503, 'edition_pending', 'The guide changed during migration.');
         }
         unset($next);
-        if (!rename($stage, $path)) accounts_fail(503, 'outdoors_unavailable', 'Cannot install the hunting monitor.');
+        if (!rename($stage, $path)) accounts_fail(503, 'outdoors_unavailable', 'Cannot install the monitor.');
     } finally {
         unset($next);
         if (is_file($stage)) unlink($stage);
@@ -218,7 +268,7 @@ function outdoors_scope(string $root, array $source, array $bundle): array
     $scope = $source['scope'];
     $rules = [];
     $areas = [];
-    if (str_starts_with($scope, 'local:') || $source['id'] === 'trap-guide') {
+    if (str_starts_with($scope, 'local:') || in_array($source['id'], ['trap-guide', 'fmz-15'], true)) {
         foreach (outdoors_data($root, 'authorities') as $a) {
             if ($a['id'] !== substr($scope, 6) && ($a['research']['source'] ?? '') !== $source['id']
                 && !in_array($source['id'], array_column($a['rules'], 'source'), true)) {
@@ -229,14 +279,16 @@ function outdoors_scope(string $root, array $source, array $bundle): array
     }
     $map = outdoors_data($root, 'catalog')['schema'] === 2;
     if (!str_starts_with($scope, 'local:') || ($map && $source['id'] === 'park-seasons')) {
-        foreach ($map ? ['hunting'] : ['fishing', 'hunting', 'trapping'] as $activity) {
+        foreach ($map ? [OutdoorsEdition::activity()] : ['fishing', 'hunting', 'trapping'] as $activity) {
             $sharedLaw = ($map && $source['id'] === 'park-seasons')
                 || (in_array($source['id'], ['hunt-season', 'hunt-areas'], true) && $activity === 'trapping');
             if (!$sharedLaw && $scope !== $activity && $scope !== 'both' && !str_starts_with($scope, 'fmz:')
                 && !str_starts_with($scope, 'species:') && $scope !== 'birds') {
                 continue;
             }
+            $annual = ['fish-pdf' => 2026, 'fish-workbook' => 2026, 'fish-pdf-2027' => 2027];
             foreach (outdoors_data($root, $activity)['rules'] as $r) {
+                if (isset($r['year'], $annual[$source['id']]) && $r['year'] !== $annual[$source['id']]) continue;
                 if ($sharedLaw || $r['source'] === $source['id'] || $scope === $activity || $scope === 'both'
                     || ($activity === 'fishing' && $scope === 'fmz:'.$r['zone'])
                     || ($scope === 'birds' && $r['kind'] === 'bird')) {
@@ -288,7 +340,9 @@ function outdoors_rule_update(mixed $patch, array $rule, string $root): array
             || !is_array($values['windows']) || count($values['windows']) > 30
             || (in_array($values['mode'], ['open','restricted'], true) && !$values['windows'])
             || ($rule['kind'] === 'sanctuary' && !in_array($values['mode'], ['closed','restricted','unknown'], true))
-            || ($values['mode'] === 'inherit' && !isset($rule['link']))) {
+            || ($values['mode'] === 'inherit' && !isset($rule['link']))
+            || (isset($rule['year']) && ($values['mode'] === 'closed' && !$values['windows']
+                || in_array($values['mode'], ['unknown','inherit'], true) && $values['windows']))) {
             outdoors_reject('Season text, meaning and date ranges must be corrected together.');
         }
         if (isset($rule['methods']) && !$rule['methods'] && in_array($values['mode'], ['open','restricted'], true)) {
@@ -300,6 +354,10 @@ function outdoors_rule_update(mixed $patch, array $rule, string $root): array
         });
         $start = $guide[$rule['kind'] === 'bird' ? 'federalFrom' : 'from'];
         $end = $guide[$rule['kind'] === 'bird' ? 'federalThrough' : 'through'];
+        if (isset($rule['year'])) {
+            $start = $rule['year'].'-01-01';
+            $end = $rule['year'].'-12-31';
+        }
         foreach ($values['windows'] as $window) {
             if (!is_array($window) || count($window) !== 2 || outdoors_date($window[0]) > outdoors_date($window[1])
                 || $window[0] < $start || $window[1] > $end) {
@@ -322,7 +380,7 @@ function outdoors_local_update(mixed $items, string $id, string $source, array $
     $kept = array_values(array_filter($prior, fn($item) => $item['source'] !== $source));
     foreach ($items as $i => $item) {
         if (!accounts_fields($item, ['activity','text','effect','applies'], ['from','through'])
-            || !in_array($item->activity, $map ? ['hunting', 'both'] : ['hunting','fishing','trapping','both'], true)
+            || !in_array($item->activity, $map ? [OutdoorsEdition::activity(), 'both'] : ['hunting','fishing','trapping','both'], true)
             || !in_array($item->effect, ['note','closed','restricted'], true)) outdoors_reject();
         $entry = ['id' => $id.'-'.substr(hash('sha256', $source), 0, 10).'-'.$i, 'source' => $source,
             'activity' => $item->activity, 'text' => outdoors_text($item->text),
@@ -355,7 +413,7 @@ function outdoors_required(string $root, array $bundle): array
 function outdoors_holds(string $root, array $bundle): array
 {
     $holds = [];
-    if (outdoors_data($root, 'catalog')['schema'] === 2) return $holds;
+    if (OutdoorsEdition::activity() === 'hunting' && outdoors_data($root, 'catalog')['schema'] === 2) return $holds;
     foreach (outdoors_data($root, 'fishing')['rules'] as $r) {
         if (!empty($r['review']) && empty($bundle['changes'][$r['id']]['resolved'])) {
             $holds['order-'.$r['zone']][] = $r['id'];
@@ -460,6 +518,12 @@ function outdoors_page(PDO $db, ?string $hash): ?array
 }
 
 function outdoors_admin(string $root, stdClass $body, string $operator): array
+{
+    $activity = property_exists($body, 'activity') ? $body->activity : 'hunting';
+    return OutdoorsEdition::run($activity, static fn() => outdoors_admin_current($root, $body, $operator));
+}
+
+function outdoors_admin_current(string $root, stdClass $body, string $operator): array
 {
     $db = outdoors_store($root);
     $action = $body->action;

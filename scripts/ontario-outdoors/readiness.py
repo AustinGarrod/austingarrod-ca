@@ -26,7 +26,7 @@ def hashfile(file):
     return sha256(file.read_bytes()).hexdigest()
 
 
-def footprint(folder, status, built=ROOT/'dist'):
+def footprint(folder, status, built=ROOT/'dist', fishing_status=None):
     """Count the utility payload, its shell assets and the private reviewer separately.
 
     Use the staged index in place of the preview index. Charging each new
@@ -41,7 +41,8 @@ def footprint(folder, status, built=ROOT/'dist'):
     if public != app or not (app / 'utility-release.json').is_file():
         problems.append('Run the full site build to measure the offline shell and guide')
     else:
-        if hashfile(app/'data/catalog.json') != hashfile(DATA/'catalog.json'):
+        if any(not (app/'data'/file).is_file() or hashfile(app/'data'/file) != hashfile(DATA/file)
+               for file in ('catalog.json', 'fish/catalog.json')):
             problems.append('Rebuild the site for the new guide edition')
         for url in read(app / 'utility-release.json')['assets']:
             maps.require(re.fullmatch(r'/(?:fonts|_astro)/[\w.-]+', url) and '..' not in url,
@@ -52,7 +53,7 @@ def footprint(folder, status, built=ROOT/'dist'):
         files.add(index)
     sizes = [file.stat().st_size for file in files]
     # Extra launch record, map .htaccess, endpoints and private checker.
-    extra = [ROOT / 'public/api/v1' / f for f in ('_outdoors.php', 'outdoors.php')]
+    extra = [ROOT / 'public/api/v1' / f for f in ('_outdoors.php', 'outdoors.php', '_outdoors_check.php')]
     extra += [ROOT / 'server/ontario-outdoors' / f for f in ('monitor.php', 'sources.php')]
     extra += [Path(__file__).with_name('maps.htaccess')]
     operational = [p.stat().st_size for p in extra]
@@ -62,6 +63,12 @@ def footprint(folder, status, built=ROOT/'dist'):
     if type(monitor) is not int or monitor <= 0:
         monitor = 0
         problems.append('Measure the private monitor database with sources.php status')
+    if fishing_status is not None:
+        fishing_bytes = fishing_status.get('storageBytes')
+        if type(fishing_bytes) is int and fishing_bytes > 0:
+            monitor += fishing_bytes
+        else:
+            problems.append('Measure the fishing review store with sources.php status --fishing')
     # Files plus directories, including transient lock/journal files.
     directories = sum(p.is_dir() for p in public.rglob('*')) + 1
     return problems, {
@@ -231,11 +238,14 @@ def archive_checks(folder, index, live):
     return issues
 
 
-def guide_checks(evidence, status, now):
+def guide_checks(evidence, status, now, activity='hunting'):
     issues = []
-    edition = read(DATA / 'catalog.json')['edition']
-    sources = read(DATA / 'hunt/sources.json')
-    authorities = read(DATA / 'hunt/authorities.json')
+    fish = activity == 'fishing'
+    folder = DATA / ('fish' if fish else 'hunt')
+    kinds = KINDS - {'wmu'} | {'fmz'} if fish else KINDS
+    edition = read((folder if fish else DATA) / 'catalog.json')['edition']
+    sources = read(folder / 'sources.json')
+    authorities = read(folder / 'authorities.json')
     municipalities = [a for a in authorities if a['kind'] in ('municipality','upper')]
     missing = [a for a in authorities if not a['research'].get('date') or not a.get('contact') or
                not (a.get('phone') or a['contact'].startswith('https://'))]
@@ -249,19 +259,19 @@ def guide_checks(evidence, status, now):
         issues.append('Check all enrolled sources and collect a current monitor status for this edition')
     elif status.get('unready') != 0 or status.get('attemptedToday') != len(sources) or not status.get('required'):
         issues.append('Run the daily check and review all sources behind published rules in the utility admin')
-    guide = read(DATA / 'hunt/hunting.json')
+    guide = read(folder / (activity + '.json'))
     if not guide['from'] <= now.date().isoformat() <= guide['through']:
-        issues.append('Refresh the hunting guide')
-    if not guide['federalFrom'] <= now.date().isoformat() <= guide['federalThrough']:
+        issues.append('Refresh the ' + activity + ' guide')
+    if not fish and not guide['federalFrom'] <= now.date().isoformat() <= guide['federalThrough']:
         issues.append('Refresh the migratory game bird summary')
-    atlas = read(DATA / 'hunt/atlas.json')
+    atlas = read(folder / 'atlas.json')
     layers = {l['kind']: l for l in atlas['layers']}
-    if KINDS - set(layers):
-        issues.append('Missing map layers · ' + ', '.join(sorted(KINDS-set(layers))))
+    if kinds - set(layers):
+        issues.append('Missing map layers · ' + ', '.join(sorted(kinds-set(layers))))
     for key, layer in layers.items():
-        if layer.get('planning') and key in KINDS:
+        if layer.get('planning') and key in kinds:
             issues.append('Replace the planning map with official ' + key + ' boundaries')
-        if key == 'wmu' and layer['codes'] != 151:
+        if key in ('wmu','fmz') and layer['codes'] != (20 if fish else 151):
             issues.append('Incomplete ' + key + ' geography')
         if layer['unmatched'] and evidence.get('unmatchedReviewedForEdition') != edition:
             issues.append('Review unmatched ' + key + ' features against the directory')
@@ -275,6 +285,7 @@ def run():
     cli.add_argument('--uploads', type=Path, default=ROOT/'output/ontario-outdoors/uploads')
     cli.add_argument('--evidence', type=Path, help='Private checked allowances and review record')
     cli.add_argument('--status', type=Path, help='JSON from sources.php status')
+    cli.add_argument('--fishing-status', type=Path, help='JSON from sources.php status public --fishing')
     cli.add_argument('--probe', action='store_true', help='Read verified sample ranges from the production host')
     cli.add_argument('--publish-index', action='store_true', help='Copy the tested index locally when every check passes')
     cli.add_argument('--capacity-only', action='store_true', help='Before uploading any tiles')
@@ -284,10 +295,11 @@ def run():
     now = datetime.now(timezone.utc)
     evidence = read(args.evidence) if args.evidence else {}
     status = read(args.status) if args.status else {}
+    fishing = read(args.fishing_status) if args.fishing_status else {}
     staged = args.uploads / 'maps.json'
     index = read(staged) if staged.exists() else {'packs': [], 'regions': [], 'schema': 1}
     maps.require(index['schema'] == 1, 'Wrong map catalogue version')
-    issues, site = footprint(args.uploads, status)
+    issues, site = footprint(args.uploads, status, fishing_status=fishing)
     budget_issues, metrics = capacity(index, evidence, now, site)
     issues.extend(budget_issues)
     if type(evidence.get('availableInodes')) is int:
@@ -299,6 +311,9 @@ def run():
         checks, usage = guide_checks(evidence, status, now)
         issues.extend(checks)
         metrics.update(usage)
+        checks, usage = guide_checks(evidence.get('fishing', {}), fishing, now, 'fishing')
+        issues.extend('Fishing · ' + issue for issue in checks)
+        metrics['fishing'] = usage
         issues.extend(archive_checks(args.uploads, index, args.probe and not issues))
         if evidence.get('coverageReviewedForMaps') != (hashfile(staged) if staged.exists() else ''):
             issues.append('Check province-wide map availability, layers, dates and attribution against the staged index')
@@ -309,7 +324,8 @@ def run():
         temp = maps.TARGET.with_suffix('.next')
         temp.write_bytes(staged.read_bytes())
         temp.replace(maps.TARGET)
-        record = {'edition': metrics['edition'], 'maps': hashfile(maps.TARGET), 'checked': now.date().isoformat()}
+        record = {'edition': metrics['edition'], 'fishingEdition': metrics['fishing']['edition'],
+                  'maps': hashfile(maps.TARGET), 'checked': now.date().isoformat()}
         (maps.TARGET.parent / 'launch.json').write_bytes((json.dumps(record) + '\n').encode())
         print('Updated the local files only. Rebuild and review the site before deployment.')
     return 0

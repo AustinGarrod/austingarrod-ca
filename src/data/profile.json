@@ -222,14 +222,14 @@
     },
     {
       "slug": "ontario-outdoors",
-      "title": "Ontario Hunting Map",
-      "label": "Wildlife management units",
-      "summary": "Explore Ontario’s 151 wildlife management units. Choose a date, species and hunting method to compare seasons and see what changes next.",
+      "title": "Ontario Hunting & Fishing Map",
+      "label": "Hunting and fishing seasons",
+      "summary": "Explore 151 wildlife management units and 20 fishing zones. Choose a date and species to see what’s open, when seasons change and which limits apply.",
       "capabilities": [
-        "Find a WMU by number, place or coordinates",
+        "Find a hunting unit, fishing zone, lake or river by name, number or coordinates",
         "Compare opening dates and last hunting days by method and residency",
-        "Check tag requirements, limits, local restrictions and official sources",
-        "Save units and species, or download detailed maps for offline use"
+        "Compare Sport and Conservation limits, gear restrictions and fish sanctuaries",
+        "Save units, waters and species or download maps and rules for offline use"
       ],
       "stack": ["Astro", "TypeScript", "MapLibre", "PHP"],
       "status": "Preview",

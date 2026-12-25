@@ -38,7 +38,7 @@ Build the production site:
 npm run build:deploy
 ```
 
-`build:deploy` regenerates the resume and social image, builds Astro, the Radius Map and Ontario Hunting Map offline shells, and the independently validated Idle Slayer Companion, uploads source maps with `SENTRY_AUTH_TOKEN`, writes `dist/deployment-manifest.json`, and runs the deployment verifier across every route and generated artifact. Install the Composer bundle first; ordinary `npm run build` remains available without reporting credentials.
+`build:deploy` regenerates the resume and social image, builds Astro, the Radius Map and Ontario Hunting & Fishing Map offline shells, and the independently validated Idle Slayer Companion, uploads source maps with `SENTRY_AUTH_TOKEN`, writes `dist/deployment-manifest.json`, and runs the deployment verifier across every route and generated artifact. Install the Composer bundle first; ordinary `npm run build` remains available without reporting credentials.
 
 Preview the built output:
 
@@ -58,11 +58,11 @@ npm run generate:assets
 
 ## Utilities
 
-Accounts at `/account/` provide emailed-code or Google sign-in and a shared session for Pokémon Binder Tracker, Idle Slayer Companion, Radius Map, and Ontario Hunting Map. Account synchronization uses HostPapa PHP/MySQL. Binder and Idle Slayer retain their guest saves and review them during first connection. See [server/accounts/README.md](server/accounts/README.md) for recovery and local verification.
+Accounts at `/account/` provide emailed-code or Google sign-in and a shared session for Pokémon Binder Tracker, Idle Slayer Companion, Radius Map, and Ontario Hunting & Fishing Map. Account synchronization uses HostPapa PHP/MySQL. Binder and Idle Slayer retain their guest saves and review them during first connection. See [server/accounts/README.md](server/accounts/README.md) for recovery and local verification.
 
 `/utilities/` is the catalog for focused browser tools, including practical utilities and game planning. Utility metadata lives beside the rest of the canonical site content in `src/data/profile.json`, while each implementation lives under `src/utilities/` and receives its own public route.
 
-[Ontario Hunting Map](https://austingarrod.ca/utilities/ontario-outdoors/) compares all 151 wildlife management units by species, method, date and residency. Open a unit for season changes, licences, restrictions and sources. Save favourite units and species with an account or download map areas on the device. See the [map runbook](docs/ONTARIO_OUTDOORS.md) for review and release checks.
+[Ontario Hunting & Fishing Map](https://austingarrod.ca/utilities/ontario-outdoors/) compares seasons across 151 wildlife management units and all 20 fisheries management zones. Search for a lake or river, choose a species and date, and compare open seasons, methods, licence limits and closures. Save favourite units, zones, waters and species with an account or keep the guides and maps on the device for offline use. See the [map runbook](docs/ONTARIO_OUTDOORS.md) for review and release checks.
 
 Radius Map is available at `/utilities/radius-map/`. It uses Leaflet and OpenStreetMap. Anyone can draw a measurement. Sign in to open your account library and save measurements. After the library opens on a device, the account copy works offline in IndexedDB. Sync merges independent edits and asks for a choice when devices change or delete the same measurement. The installable worker caches only the public application shell.
 

@@ -137,7 +137,8 @@ async function exercisePreview() {
     await expect(p.locator(".od-unit[data-zone='73'] .od-numbers")).toContainText("open");
     await expect(p.locator(".od-unit[data-zone='73'] .od-numbers")).toContainText("conditional");
     await expect(p.locator("#od-results")).not.toContainText("Check current rules");
-    await expect(p.locator("#outdoors")).not.toContainText(/FMZ|Fishing|Trapping|Walleye/);
+    await expect(p.locator("#od-results")).not.toContainText(/FMZ|Fishing|Trapping|Walleye/);
+    await expect(p.locator("[data-activity=hunting]")).toHaveAttribute("aria-pressed", "true");
     assert(
       !state.requests.some((req) => /\/(?:fishing|trapping|waters|access)\.json|fmz\.geojson/.test(req)),
     );
@@ -232,7 +233,8 @@ async function exercisePreview() {
     await expect(p.locator("#od-saved")).toContainText("Sign in to save");
     await tab(p, "offline");
     await expect(p.locator("#od-offline")).toContainText("Offline guide");
-    await expect(p.locator("#od-offline")).not.toContainText(/Fishing|Trapping|FMZ/);
+    await expect(p.locator("#od-offline")).toContainText("Fishing rules");
+    await expect(p.getByRole("button", { name: "Save fishing rules" })).toBeVisible();
     await fits(p);
     await action(p, "Guide and sources");
     await expect(p.locator("#od-about")).toContainText("Migratory birds");
@@ -501,7 +503,247 @@ async function exerciseMaps() {
   console.log("Verified same-origin ranges, actual PMTiles vector layers, removal and a cold offline launch");
 }
 
+async function mode(p, activity) {
+  const button = p.locator('[data-activity="' + activity + '"]');
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await expect(p.locator("#od-workspace")).toBeVisible({ timeout: 20000 });
+  await expect(p.locator("#od-results")).toHaveAttribute("data-mode", activity);
+  await expect(p.locator("#od-canvas")).not.toHaveAttribute("aria-busy", "true", { timeout: 15000 });
+}
+async function setFish(p, name, date, licence = "sport", method = "water", residency = "ontario") {
+  const mobile = await p.locator("#od-map-edit").isVisible();
+  if (mobile) await p.click("#od-map-edit");
+  await p.locator("#od-date").fill(date);
+  await p.locator("#od-species").selectOption(name ? "fishing:" + name : "");
+  await p.locator("#od-method").selectOption(method);
+  await p.locator("#od-residency").selectOption(residency);
+  await p.locator('[data-licence="' + licence + '"]').click();
+  if (mobile) await p.click("#od-done");
+}
+async function exerciseFishing() {
+  for (const [width, height] of [
+    [1440, 910],
+    [390, 844],
+    [320, 666],
+  ]) {
+    const { p, context, state, close } = await environment(width, height, {
+      guide: width === 1440 ? true : "pending",
+    });
+    await visit(p);
+    assert(!state.requests.some((s) => s.includes("/data/fish/")));
+    await setHunt(p, "wild-turkey", "", "2027-05-08");
+    if (width > 800) await p.locator("#od-residency").selectOption("canada");
+    if (width === 390) {
+      state.offline = true;
+      await context.setOffline(true);
+      await p.locator("[data-activity=fishing]").click();
+      await action(p, "Open Hunting");
+      await expect(p.locator("#od-results")).toHaveAttribute("data-mode", "hunting");
+      await expect(p.locator("#od-species")).toHaveValue("hunting:wild-turkey");
+      state.offline = false;
+      await context.setOffline(false);
+    }
+    await mode(p, "fishing");
+    await expect(p.locator("#od-feedback")).toBeHidden();
+    await expect(p.locator("#od-date")).toHaveValue("2027-05-08");
+    await expect(p.locator("#od-residency")).toHaveValue(width > 800 ? "canada" : "ontario");
+    await expect(p.locator(".od-unit")).toHaveCount(20);
+    await expect(p.locator("#od-results")).not.toContainText(/WMU|Trapping|Check current rules/);
+    await expect(p.locator("#od-species")).not.toContainText(/Moose|Wild Turkey/);
+    await expect(p.locator("#od-method")).toContainText("Ice fishing");
+    await expect(p.locator("#od-results")).toContainText(/\d+ closed/);
+    await expect(p.locator("#od-results")).not.toContainText(/\b0 release only/);
+    await capture(p, "fishing-" + width);
+    assert.equal(
+      await p.evaluate(
+        () =>
+          new Set(
+            window.field
+              .queryRenderedFeatures({ layers: ["zone-label", "zone-number"] })
+              .map((f) => f.properties.key),
+          ).size,
+      ),
+      20,
+    );
+    assert(state.requests.some((s) => s.includes("/data/fish/fishing.json")));
+    await fits(p);
+    await setFish(p, "walleye", "2027-05-07");
+    await expect(p.locator(".od-unit[data-zone='17']")).toContainText("May 8, 2027");
+    await searchFor(p, "FMZ 17");
+    const result = p.locator("#od-results");
+    const target = p.locator(".od-animal").first();
+    await expect(target).toHaveAttribute("data-status", "closed");
+    await expect(target).toContainText("May 8, 2027");
+    await setFish(p, "walleye", "2027-05-08", "conservation");
+    await expect(target).toHaveAttribute("data-status", "open");
+    await expect(target.locator(".od-quota-line.is-selected").first()).toContainText("Conservation");
+    await expect(target).toContainText("Daily and possession");
+    await expect(target).toContainText(/35.*50/);
+    await expect(target).toContainText("Last day Nov 15, 2027");
+    await fits(p);
+    await searchFor(p, "Lake Scugog");
+    await expect(result.locator(".od-focus-result")).toContainText("Closed by date");
+    await expect(result).toContainText("Whole-water rules included");
+    await expect(result).toContainText("Nearby fishing access");
+    await expect(result).toContainText("Hwy. 7A");
+    await capture(p, "scugog-" + width);
+    await setFish(p, "northern-pike", "2027-01-20", "sport", "ice");
+    await expect(target).toHaveAttribute("data-status", "open");
+    await result.locator(".od-choice").filter({ hasText: "Hwy. 7A" }).first().click();
+    await expect(result).toContainText("Selected section");
+    await expect(target).toHaveAttribute("data-status", "closed");
+    await expect(target).toContainText("No fishing in this section");
+    await expect(target).toContainText("May 8, 2027");
+    await expect(result).toContainText("does not assess ice safety");
+    await fits(p);
+    await action(p, "Back");
+    await expect(target).toHaveAttribute("data-status", "open");
+    await searchFor(p, "FMZ 17");
+    await setFish(p, "", "2027-01-20");
+    await expect(result.locator(".od-jump-status").first()).toBeVisible();
+    await result.locator(".od-jump-status").first().click();
+    await expect(result.locator(".od-group").first()).toBeFocused();
+    await result.locator("details.od-changes summary").click();
+    const event = result.locator(".od-event").first();
+    const fish = await event.locator("strong").innerText();
+    await event.click();
+    await expect(result.locator(".od-animal[open] > summary:focus")).toContainText(fish);
+    await fits(p);
+    await searchFor(p, "FMZ 20");
+    await setFish(p, "smallmouth-bass", "2026-05-10");
+    await expect(target).toHaveAttribute("data-status", "release");
+    await expect(target).toContainText("Catch and release");
+    await setFish(p, "smallmouth-bass", "2026-05-11");
+    await expect(target).toHaveAttribute("data-status", "closed");
+    await expect(target).toContainText("Jul 4, 2026");
+    await searchFor(p, "Abbe Lake");
+    await setFish(p, "yellow-perch", "2027-01-20", "sport", "ice");
+    await expect(result).toContainText("A fish sanctuary may apply");
+    await result.locator(".od-choice").filter({ hasText: "Algonquin Park." }).first().click();
+    await expect(result).toContainText("Selected section");
+    await expect(target).toHaveAttribute("data-status", "closed");
+    await expect(target).toContainText("No fishing in this section");
+    await setFish(p, "walleye", "2026-06-20", "sport", "water", "visitor");
+    await searchFor(p, "FMZ 5");
+    await expect(target).toContainText(/Daily · 2/);
+    await expect(target).toContainText(/Possession · 4/);
+    await expect(result).toContainText("Crown land");
+    await p.click("#od-locate");
+    await expect(result).toContainText("44.11124, -78.81362");
+    await expect(result).toContainText("Waters and sanctuaries nearby");
+    await p.waitForFunction(() => window.field?.loaded());
+    const centre = () => p.evaluate(() => [...window.field.getCenter().toArray(), window.field.getZoom()]);
+    const pos = await centre();
+    await mode(p, "hunting");
+    await expect(result).toContainText("44.11124, -78.81362");
+    await expect(p.locator("#od-date")).toHaveValue("2026-06-20");
+    await expect(p.locator("#od-residency")).toHaveValue("visitor");
+    await expect(p.locator("#od-species")).toHaveValue("hunting:wild-turkey");
+    assert.deepEqual(await centre(), pos);
+    await mode(p, "fishing");
+    await expect(p.locator("#od-species")).toHaveValue("fishing:walleye");
+    await expect(result).toContainText("44.11124, -78.81362");
+    assert.deepEqual(await centre(), pos);
+    assert(!/44\.111|78\.813|Scugog|walleye/i.test(state.requests.join(" ")));
+    await close();
+    console.log(
+      width,
+      "px · Verified 20 fishing labels, date and licence filters, sanctuaries, visitor limits and shared GPS camera",
+    );
+  }
+}
+
 const user = { id: "user-fixture-1", email: "fixture@example.org" };
+async function exerciseFishingOffline() {
+  const { p, context, state, close } = await environment(1124, 852, { guide: true });
+  await visit(p);
+  await tab(p, "offline");
+  const off = p.locator("#od-offline");
+  const row = (panel, label) => panel.locator(".od-row").filter({ hasText: label }).first();
+  await expect(row(off, "Hunting rules")).toContainText("On device", { timeout: 12000 });
+  await expect(row(off, "Fishing rules")).toContainText("Not saved");
+  assert(!state.requests.some((s) => s.includes("/data/fish/")));
+  const bad = "**/data/fish/waters.json";
+  await context.route(bad, (r) => r.fulfill({ json: { waters: [] } }));
+  await action(p, "Save fishing rules");
+  await expect(row(off, "Fishing rules")).toContainText("Not saved", { timeout: 15000 });
+  await expect(row(off, "Hunting rules")).toContainText("On device");
+  await context.unroute(bad);
+  await action(p, "Save fishing rules");
+  await expect(row(off, "Fishing rules")).toContainText("On device", { timeout: 18000 });
+  assert.equal(state.requests.filter((s) => s.endsWith("/boundaries/park.geojson")).length, 1);
+  await openMap(p);
+  await mode(p, "fishing");
+  await expect(p.locator(".od-unit")).toHaveCount(20);
+  await p.close();
+  state.offline = true;
+  await context.setOffline(true);
+  const offline = await context.newPage();
+  current.p = offline;
+  await offline.goto(url);
+  await expect(offline.locator("[data-activity=fishing]")).toHaveAttribute("aria-pressed", "true");
+  await expect(offline.locator(".od-unit")).toHaveCount(20, { timeout: 15000 });
+  await searchFor(offline, "Lake Scugog");
+  await setFish(offline, "walleye", "2027-05-18");
+  await expect(offline.locator(".od-focus-result")).toContainText("Closed by date");
+  await mode(offline, "hunting");
+  await expect(offline.locator(".od-unit")).toHaveCount(151);
+  await tab(offline, "offline");
+  await expect(row(offline.locator("#od-offline"), "Fishing rules")).toContainText("On device");
+  await close();
+  console.log(
+    "Verified separate downloads, corrupt copy rejection, lazy loading and both guides after an offline restart",
+  );
+}
+
+async function exerciseFishingAccount() {
+  const { p, context, state, close } = await environment(1240, 830, { user, guide: true });
+  await visit(p);
+  await expect(p.locator("#outdoors-account")).toHaveText("Account");
+  await mode(p, "fishing");
+  await searchFor(p, "Lake Scugog");
+  await setFish(p, "walleye", "2027-05-18", "conservation");
+  await action(p, "Save FMZ 17");
+  await action(p, "Save Lake Scugog");
+  await action(p, "Save Walleye");
+  await expect
+    .poll(() => state.documents.get(user.id)?.state.species, { timeout: 15000 })
+    .toEqual(["fishing:walleye"]);
+  const saved = state.documents.get(user.id).state;
+  assert.deepEqual(saved.zones, ["fmz:17"]);
+  assert.deepEqual(saved.waters, ["17-6715-48930"]);
+  assert.equal(saved.filters.licence, "conservation");
+  assert(!/Scugog|44\.183|78\.857|latitude|longitude/.test(JSON.stringify(state.writes)));
+  await mode(p, "hunting");
+  await tab(p, "saved");
+  await expect(p.locator("#od-saved")).not.toContainText(/FMZ|Walleye|Scugog/);
+  await tab(p, "map");
+  await mode(p, "fishing");
+  await p.reload();
+  await expect(p.locator("#od-species")).toHaveValue("fishing:walleye");
+  await expect(p.locator("[data-licence=conservation]")).toHaveAttribute("aria-pressed", "true");
+  await tab(p, "saved");
+  await expect(p.locator("#od-saved")).toContainText("FMZ 17");
+  await expect(p.locator("#od-saved")).toContainText("Walleye");
+  await p.locator("#od-saved .od-choice").filter({ hasText: "Lake Scugog" }).click();
+  await expect(p.locator("#od-zone")).toHaveValue("17");
+  await expect(p.locator(".od-focus-result")).toContainText("Closed by date");
+  state.user = { ...user, id: "user-fixture-2" };
+  const other = await context.newPage();
+  await other.goto(url);
+  await expect(other.locator(".od-unit")).toHaveCount(20);
+  await tab(other, "saved");
+  await expect(other.locator("#od-saved")).toContainText("Use the bookmark");
+  await expect(other.locator("#od-saved")).not.toContainText(/Lake Scugog|Walleye/);
+  await expect(p.locator("#od-species")).toHaveValue("");
+  await expect(p.locator("#od-zone")).toHaveCount(0);
+  await close();
+  console.log(
+    "Verified fishing favourites and selected licence, identifier-only saves and account isolation",
+  );
+}
+
 async function exerciseAccount() {
   const { p, context, state, close } = await environment(1340, 890, { user });
   state.documents.set(user.id, {
@@ -753,6 +995,51 @@ async function exerciseSeasons() {
   }
 }
 
+async function exerciseFishingReview() {
+  const { p, context, state, close } = await environment(1320, 840, { user, guide: true });
+  await visit(p);
+  const hunting = state.status();
+  assert(state.change("fmz-17", "fishing").checks["fmz-17"].pending);
+  await mode(p, "fishing");
+  await searchFor(p, "FMZ 17");
+  await setFish(p, "walleye", "2027-06-01");
+  await expect(p.locator("#od-guide-state")).toContainText("Source changed");
+  await expect(p.locator(".od-animal")).toHaveAttribute("data-status", "check");
+  await searchFor(p, "FMZ 18");
+  await expect(p.locator(".od-animal")).toHaveAttribute("data-status", "open");
+  const admin = await context.newPage();
+  current.p = admin;
+  await admin.goto(origin + "/account/admin/");
+  await admin.locator("#outdoors-review summary").first().click();
+  await admin.locator("#review-activity").selectOption("fishing");
+  await admin.locator("#review-search").fill("fmz-17");
+  await admin.locator("#review-list button").first().click();
+  const detail = admin.locator("#review-detail");
+  await expect(detail).toContainText("Revised text");
+  await admin.getByLabel(/Filter by year/).fill("fish-2027-1-487");
+  await expect(detail).toContainText("2027 · FMZ 17");
+  await admin.getByLabel(/Requirements, one per line/).fill("Fixture fishing correction");
+  await action(admin, "Stage correction");
+  await expect(detail).toContainText("Staged fish-2027-1-487");
+  await fits(admin);
+  await admin.getByLabel("Review note", { exact: true }).fill("Local fixture only");
+  await admin.getByLabel(/I verified the official source/).check();
+  await action(admin, "Approve and publish");
+  await expect(admin.locator("#review-status")).toContainText("Review approved");
+  assert.deepEqual(state.status(), hunting);
+  assert(state.status("fishing").checks["fmz-17"].approved);
+  await admin.locator("#review-activity").selectOption("hunting");
+  await expect(detail).toBeEmpty();
+  await p.reload();
+  await p.locator("#od-workspace").waitFor();
+  await searchFor(p, "FMZ 17");
+  await setFish(p, "walleye", "2027-06-01");
+  await expect(p.locator(".od-animal")).toContainText("Fixture fishing correction", { timeout: 12000 });
+  await setFish(p, "walleye", "2026-06-01");
+  await expect(p.locator(".od-breakdown > .od-condition")).not.toContainText(["Fixture fishing correction"]);
+  await close();
+  console.log("Verified fishing changes, year-scoped admin publication and separate hunting approvals");
+}
 async function exerciseReview() {
   const { p, state, context, close } = await environment(1320, 840, { user, guide: true });
   await visit(p);
@@ -855,8 +1142,18 @@ async function exerciseFallback() {
   await p.waitForFunction(() => window.roadStroke);
   await action(p, "Show Ontario");
   await expect(p.locator("#od-zone option")).toHaveCount(151);
+  await mode(p, "fishing");
+  await searchFor(p, "Lake Scugog");
+  await setFish(p, "walleye", "2027-07-01");
+  await expect(p.locator(".od-focus-result")).toContainText("Closed by date");
+  await expect(p.locator("#od-zone option")).toHaveCount(20);
+  await action(p, "Map layers");
+  await p.locator("#od-sanctuaries").uncheck();
+  await p.locator("#od-showAccess").uncheck();
+  await p.keyboard.press("Escape");
+  await fits(p);
   await close();
-  console.log("Verified non-WebGL map, road geometry, labels and zone selection");
+  console.log("Verified non-WebGL map, road geometry, labels and zone selection in both activities");
 }
 async function exerciseSite() {
   for (const width of [1440, 375]) {
@@ -895,11 +1192,15 @@ async function exerciseSite() {
 try {
   for (const [name, run] of Object.entries({
     preview: exercisePreview,
+    fishing: exerciseFishing,
+    fishOffline: exerciseFishingOffline,
+    fishAccount: exerciseFishingAccount,
     maps: exerciseMaps,
     account: exerciseAccount,
     seasons: exerciseSeasons,
     update: () => exerciseUpdate(browser),
     review: exerciseReview,
+    fishReview: exerciseFishingReview,
     site: exerciseSite,
     fallback: exerciseFallback,
   }))

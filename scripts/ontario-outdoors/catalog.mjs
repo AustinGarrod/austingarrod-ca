@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { huntingAuthorities, huntingMap, huntingSources } from "./hunting.mjs";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
+import { fishingCatalogue } from "./fishing-catalog.mjs";
 
 const path = resolve(import.meta.dirname, "../../public/utilities/ontario-outdoors/data");
 const digest = (data) => createHash("sha256").update(data).digest("hex");
@@ -31,6 +32,7 @@ function index(rows) {
   return ids;
 }
 const check = process.argv.includes("--check");
+const fishing = await fishingCatalogue(path, check);
 if (!check) await mkdir(resolve(path, "hunt"), { recursive: true });
 // Keep the previous guide's source inputs separate from the public hunting
 // edition. Only the authenticated entries below are installed or monitored.
@@ -113,7 +115,7 @@ const profile = JSON.parse(
   await readFile(resolve(import.meta.dirname, "../../src/data/profile.json"), "utf8"),
 );
 const utility = profile.utilities.find((u) => u.slug === "ontario-outdoors");
-assert(utility, "Missing Ontario Hunting Map entry");
+assert(utility, "Missing Ontario Hunting & Fishing Map entry");
 const mapIndex = await readFile(resolve(path, "../maps.json"));
 const regions = JSON.parse(mapIndex);
 if (utility.status !== "Preview" || regions.regions.length || regions.packs.length) {
@@ -121,15 +123,15 @@ if (utility.status !== "Preview" || regions.regions.length || regions.packs.leng
   // The preview can reuse the existing published archives while the new
   // guide awaits review, only with the original map index and geometry.
   let reuse = false;
-  if (utility.status === "Preview" && gate && gate.edition !== edition) {
+  if (utility.status === "Preview" && gate && (gate.edition !== edition || gate.fishingEdition !== fishing.edition)) {
     const legacy = JSON.parse(await readFile(resolve(import.meta.dirname, "legacy-catalog.json")));
     reuse =
       gate.edition === digest(JSON.stringify(legacy.files)) &&
-      atlas.layers.every((l) => legacy.files[l.file]?.sha256 === l.sha256);
+      [...atlas.layers, ...fishing.atlas.layers].every((l) => legacy.files[l.file]?.sha256 === l.sha256);
   }
   assert(
     gate &&
-      (gate.edition === edition || reuse) &&
+      ((gate.edition === edition && gate.fishingEdition === fishing.edition) || reuse) &&
       gate.maps === digest(mapIndex) &&
       regions.regions.length > 0,
     "Complete npm run outdoors:readiness with the current boundaries, source review and HostPapa checks first",
@@ -141,7 +143,7 @@ if (process.argv.includes("--check"))
   assert.equal(await readFile(file, "utf8"), json, "Build the catalogue after data changes");
 else await writeFile(file, json);
 console.log(
-  "Ontario Hunting Map " +
+  "Hunting " +
     edition.slice(0, 12) +
     " · " +
     rules.length +

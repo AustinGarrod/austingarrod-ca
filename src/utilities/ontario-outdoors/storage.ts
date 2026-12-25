@@ -7,7 +7,7 @@ export function databaseForFieldGuide() {
     request.onupgradeneeded = () => {
       for (const name of ["guide", "chunks", "downloads"]) request.result.createObjectStore(name);
     };
-    request.onblocked = () => reject(new Error("Close other copies of Ontario Hunting Map and retry."));
+    request.onblocked = () => reject(new Error("Close other copies of Ontario Hunting & Fishing Map and retry."));
     request.onsuccess = () => {
       request.result.onversionchange = () => {
         request.result.close();

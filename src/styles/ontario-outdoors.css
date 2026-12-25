@@ -352,6 +352,17 @@
   position: absolute;
   inset: 0;
 }
+#od-canvas[data-switching]::after {
+  content: attr(data-switching);
+  display: grid;
+  position: absolute;
+  inset: 0;
+  place-items: center;
+  background: #e7f2f3;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
 #od-canvas canvas {
   cursor: crosshair;
 }
@@ -1769,4 +1780,217 @@
   .od-map-caption {
     bottom: 20px;
   }
+}
+
+/* Activity is a persistent choice, including when the other guide is offline. */
+.od-modes,
+.od-licences .od-switch {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+.od-modes button,
+.od-licences button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 8px 14px;
+}
+.od-modes button + button,
+.od-licences button + button {
+  border-left: 0;
+}
+.od-modes button:hover:not([aria-pressed="true"]),
+.od-licences button:hover:not([aria-pressed="true"]) {
+  background: var(--green);
+}
+.od-licences {
+  display: flex;
+  grid-column: 1/-1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.od-licences button {
+  min-height: 35px;
+  font-size: 0.81rem;
+}
+.od-licences button[aria-pressed="true"] {
+  background: var(--secondary);
+  border-color: var(--secondary);
+}
+.od-offline-guides {
+  display: grid;
+  gap: 12px;
+  padding-block: 12px;
+  border-block: 1px solid var(--edge);
+}
+.od-offline-guides .od-row > strong {
+  flex: 1;
+}
+.od-marker.od-sanctuary-key,
+.od-marker.od-water-key,
+.od-marker.od-access-key {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background: #2566ae;
+}
+.od-marker.od-sanctuary-key {
+  background: #713286;
+}
+.od-marker.od-access-key {
+  background: #974915;
+}
+:is(.od-key-item, .od-group).release i {
+  background: #2566ae;
+}
+.od-numbers .closed {
+  color: #9b301c;
+}
+.od-numbers .release {
+  color: #245691;
+}
+.od-animal[open][data-status="release"] {
+  border-left-color: #2566ae;
+}
+.od-animal[open][data-status="release"] > summary {
+  background: #edf5ff;
+}
+.od-groups > .od-totals {
+  padding: 0 var(--gutter) 14px;
+}
+.od-quota {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  background: white;
+}
+.od-quota-line {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--edge);
+  line-height: 1.43;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.od-quota-line.is-selected {
+  background: var(--green);
+  border-color: var(--secondary);
+}
+.od-quota-line.is-selected strong {
+  color: var(--secondary);
+}
+.od-condition {
+  font-size: 0.83rem;
+}
+.outdoors[data-mode="fishing"] .od-local {
+  overflow-wrap: anywhere;
+}
+.outdoors[data-mode="fishing"] .od-local .od-row > strong {
+  flex: 1;
+}
+.outdoors[data-mode="fishing"] .od-group {
+  font-size: 0.72rem;
+}
+@media (max-width: 1190px) {
+  .od-identity .od-tag {
+    display: none;
+  }
+  .od-masthead {
+    padding-inline: 8px;
+    gap: 10px;
+  }
+  .od-modes button,
+  .od-tabs button {
+    padding-inline: 10px;
+  }
+  .outdoors h1 {
+    font-size: 1rem;
+  }
+}
+@media (min-width: 781px) and (max-width: 995px) {
+  .od-identity {
+    max-width: 234px;
+  }
+  .od-modes button svg,
+  .od-identity > svg {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  .od-masthead {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0;
+    padding-inline: 0;
+  }
+  .od-modes button {
+    font-size: 0.8rem;
+    min-height: 36px;
+    padding: 6px 11px;
+  }
+  .od-utilities {
+    padding-left: 10px;
+  }
+  .od-licences button {
+    min-height: 40px;
+  }
+}
+@media (max-width: 635px) {
+  .od-masthead {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .od-identity > svg {
+    display: none;
+  }
+  .od-identity h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .od-modes {
+    justify-self: center;
+  }
+  .od-utilities {
+    padding-left: 0;
+  }
+}
+@media (max-width: 380px) {
+  .od-modes button {
+    padding-inline: 9px;
+  }
+  .od-modes button svg {
+    display: none;
+  }
+}
+@media (max-width: 350px) {
+  .od-quota {
+    grid-template-columns: 1fr;
+  }
+}
+@media (min-width: 781px) and (max-height: 680px) {
+  .outdoors[data-mode="fishing"] .od-tools {
+    max-height: 47dvh;
+    overflow: auto;
+  }
+}
+
+.od-focus-result {
+  display: grid;
+  gap: 4px;
+  border-inline-start: 3px solid var(--secondary);
+  background: #f0f6f7;
+  padding: 10px 12px;
+}
+.od-focus-result .od-row {
+  flex-wrap: wrap;
+  gap: 6px;
 }

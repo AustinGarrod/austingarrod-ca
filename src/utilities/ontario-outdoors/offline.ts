@@ -207,8 +207,7 @@ export class Offline {
         button("View bounds", () => this.focus(r.bounds), "od-link"),
       ),
     );
-    const zones =
-      r.zones?.filter((z) => z.startsWith("WMU ")).map((z) => z.replace(/([A-E])(\d)$/, "$1-$2")) ?? [];
+    const zones = r.zones?.map((z) => z.replace(/([A-E])(\d)$/, "$1-$2")) ?? [];
     const terms = this.areaQuery.toLowerCase().trim();
     const found = names.filter((n) => n.toLowerCase().includes(terms)).slice(0, 2);
     if (found.length) row.append(fine(found.join(" · ")));
@@ -241,20 +240,24 @@ export class Offline {
       credits.append(fine(label + " · " + p.date), external(p.attribution, p.license));
     }
     row.append(
-      disclosure("WMUs and map credits", ...(zones.length ? [fine(zones.join(" · "))] : []), credits),
+      disclosure("Zones and map credits", ...(zones.length ? [fine(zones.join(" · "))] : []), credits),
     );
     return row;
   }
   panel(
     data: Guide,
     guideSaved: boolean,
+    guides: HTMLElement,
     contours: boolean,
     settings: (value: boolean) => void,
     point?: Point,
     zone?: string,
   ) {
     const ready =
-      this.shell.state === "ready" && guideSaved && !!data.hunting.rules[0]?.methods && !this.disabled;
+      this.shell.state === "ready" &&
+      guideSaved &&
+      (!!data.hunting.rules[0]?.methods || !!data.fishing.rules[0]?.year) &&
+      !this.disabled;
     const saving = this.shell.state === "saving" && !this.disabled;
     const different = this.shell.state === "different";
     const root = div(
@@ -272,10 +275,14 @@ export class Offline {
     }
     const details = disclosure(
       "Guide dates and storage",
-      fine("Hunting · " + dated(data.hunting.from, data.hunting.through)),
-      fine("Migratory birds · " + dated(data.hunting.federalFrom, data.hunting.federalThrough)),
+      ...(data.fishing.rules.length
+        ? [fine("Fishing · " + dated(data.fishing.from, data.fishing.through))]
+        : [
+            fine("Hunting · " + dated(data.hunting.from, data.hunting.through)),
+            fine("Migratory birds · " + dated(data.hunting.federalFrom, data.hunting.federalThrough)),
+          ]),
       fine(
-        "After 48 hours without a successful source check, the map shows saved calendar dates with an expiry notice. Reconnect to check for changes before hunting.",
+        "After 48 hours without a successful source check, the map shows saved calendar dates with an expiry notice. Reconnect to check for changes before your trip.",
       ),
       ...(this.free !== undefined ? [fine("Estimated space available · " + sizeOf(this.free))] : []),
       ...(this.persistence === false
@@ -328,6 +335,7 @@ export class Offline {
                 ? "The saved layout differs from this one. Check for updates before going offline."
                 : "Check for updates to retry. Private browsing or limited space can prevent saving.",
       ),
+      guides,
       div("od-about-storage", details, refresh),
       toggles,
     );
@@ -403,11 +411,11 @@ export class Offline {
           return this.region(region, names.get(region.id) ?? [], label);
         },
         {
-          label: "Search by area, park, town or WMU",
+          label: "Search by area, park, water or zone",
           text: (r) =>
             [
               r.name,
-              ...(r.zones ?? []).filter((z) => z.startsWith("WMU ")),
+              ...(r.zones ?? []),
               ...(r.zones ?? [])
                 .filter((z) => z.startsWith("WMU "))
                 .map((z) => z.replace(/([A-E])(\d)$/, "$1-$2")),

@@ -10,6 +10,7 @@ import {
 } from "./geo";
 import type { Activity } from "./library";
 import {
+  fmz5VisitorDefaults,
   kindName,
   matches,
   normal,
@@ -23,6 +24,22 @@ import { Rulebook } from "./rules";
 import references from "./zone-references.json";
 
 export const fishingIndex: Record<string, { anchor: string; label: string; source: string }> = references;
+// Interior label anchors spaced for the provincial view. They have no
+// role in boundary tests, water matching or geolocation.
+const fmzLabels: Record<string, Point> = {
+  7: [-85.934, 49.1281],
+  9: [-86.1811, 47.8049],
+  11: [-79.5823, 46.7807],
+  12: [-74.4313, 45.5584],
+  13: [-82.0792, 44.0127],
+  14: [-81.0299, 45.4059],
+  15: [-78.7623, 45.4063],
+  16: [-82.3583, 42.2734],
+  17: [-78.9742, 44.0026],
+  18: [-76.5615, 45.1658],
+  19: [-80.1137, 42.5346],
+  20: [-76.7886, 43.7792],
+};
 export interface IndexLabel {
   key: string;
   point: Point;
@@ -48,6 +65,8 @@ export interface Place {
   accuracy?: number;
   /** Transient route back to a map pin or access site, never part of a saved water. */
   origin?: Place;
+  /** An explicit choice of a legal section, never a proximity inference. */
+  confirmed?: boolean;
 }
 const byName = (a: string, b: string) => a.localeCompare(b, "en-CA", { numeric: true });
 const distinct = (items: string[]) => [...new Set(items)].sort(byName);
@@ -159,7 +178,7 @@ export class Places {
       const activity = kind === "fmz" ? "fishing" : "hunting";
       this.zoneLabels[activity].push({
         key: kind + ":" + code,
-        point: label,
+        point: activity === "fishing" ? (fmzLabels[code] ?? label) : label,
         text: zoneName(activity, code).slice(4),
         zones: [code],
         polygon: true,
@@ -350,6 +369,7 @@ export class Places {
     }
     this.lakes = lakeIndex(overview, byLakeName);
     for (const [link, rules] of book.byLink) {
+      if (Object.values(fmz5VisitorDefaults).includes(link)) continue;
       const zones = distinct(rules.map((r) => r.zone));
       const label = distinct(rules.map((r) => r.area ?? "")).join(" / ");
       if (!label) continue;
@@ -373,12 +393,33 @@ export class Places {
       if (rules.some((r) => r.kind === "sanctuary")) {
         for (const point of book.data.locations.sanctuaries[link] ?? [])
           this.closurePoints.push({ point, place: this.all.get("reach:" + link)! });
-        const name = normal(label.split(/,| \(| [-–] /)[0]);
+        const name = normal(label.split(/,| \(| [-–—] /)[0]);
         const items = this.sanctuaries.get(name) ?? [];
         items.push(this.all.get("reach:" + link)!);
         this.sanctuaries.set(name, items);
       }
     }
+  }
+  private markers = new Map<number, { point: Point; key: string }[]>();
+  sanctuaryMarkers(year: number) {
+    let points = this.markers.get(year);
+    if (!points) {
+      points = this.closurePoints.flatMap(({ point, place }) =>
+        this.book.byLink
+          .get(place.id)
+          ?.some(
+            (rule) =>
+              rule.kind === "sanctuary" &&
+              rule.year === year &&
+              rule.mode === "closed" &&
+              (!rule.review || rule.resolved),
+          )
+          ? [{ point, key: place.key }]
+          : [],
+      );
+      this.markers.set(year, points);
+    }
+    return points;
   }
   waterHints(place: Place) {
     const point = place.point;
@@ -448,19 +489,26 @@ export class Places {
     const terms = query.split(" ");
     const found: { item: Place; score: number }[] = [];
     for (const { place, label, text } of this.index) {
-      if (activity === "hunting" && place.activity && place.activity !== activity) continue;
+      if (activity !== "trapping" && place.activity && place.activity !== activity) continue;
       if (!terms.every((term) => text.includes(term))) continue;
       const shared =
         activity === "trapping" &&
         (place.type === "district" || (place.type === "zone" && place.activity === "hunting"));
+      const waterName =
+        place.type === "water" &&
+        label
+          .replace(/^(?:lake|lac|river|rivière) /, "")
+          .replace(/ (?:lake|lac|river|creek|pond|bay)$/, "") === query;
       const score =
         label === query || (normal(place.id) === query && place.type === "zone")
           ? 0
-          : label.startsWith(query)
-            ? 2
-            : label.includes(query)
-              ? 5
-              : 7;
+          : waterName
+            ? 1
+            : label.startsWith(query)
+              ? 2
+              : label.includes(query)
+                ? 5
+                : 7;
       found.push({
         item: place,
         score:

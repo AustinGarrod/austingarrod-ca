@@ -1,10 +1,11 @@
 import { root, type Bulletin, type Guide } from "./model";
 import type { Atlas, Boundary, Collection } from "./geo";
-import { checkedJSON, openPublic, put, read, sha256 } from "./storage";
+import { databaseForFieldGuide, checkedJSON, openPublic, put, read, sha256 } from "./storage";
 
 export interface Catalogue extends Guide {
   edition: string;
   overview: Collection;
+  overviewHash?: string;
   atlas: Atlas;
   boundaries: Boundary[];
 }
@@ -22,8 +23,21 @@ const base = root + "data/",
   api = "/api/v1/outdoors.php";
 const digest = /^[a-f0-9]{64}$/;
 
-// Only the v1 storage and account readers still share these collections.
-// No retired activity files are needed to install or refresh the map.
+export type MapActivity = "hunting" | "fishing";
+const storageKey = (activity: MapActivity) => (activity === "fishing" ? "fish-data" : "data");
+export const noHunting: Guide["hunting"] = {
+  schema: 1,
+  from: "",
+  through: "",
+  federalFrom: "",
+  federalThrough: "",
+  rules: [],
+  notes: {},
+  units: [],
+  districts: {},
+};
+
+// Preserve the shared rulebook shape without downloading the other activity.
 export const inactive: Pick<Guide, "fishing" | "locations" | "access"> = {
   fishing: {
     schema: 1,
@@ -40,14 +54,25 @@ export const inactive: Pick<Guide, "fishing" | "locations" | "access"> = {
   access: { via: "", sites: [] },
 };
 
-export async function cached(): Promise<Catalogue | undefined> {
-  const stored = await read<Catalogue>("guide", "data").catch(() => undefined);
+// Offline can show the other activity's readiness without opening its large snapshot.
+export async function isInstalled(activity: MapActivity) {
+  const db = await databaseForFieldGuide();
+  const request = db.transaction("guide").objectStore("guide").getKey(storageKey(activity));
+  return new Promise<boolean>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result !== undefined);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function cached(activity: MapActivity = "hunting"): Promise<Catalogue | undefined> {
+  const stored = await read<Catalogue>("guide", storageKey(activity)).catch(() => undefined);
   if (!stored) return;
+  if (activity === "fishing" && !stored.fishing?.rules[0]?.year) return;
   stored.bulletin = (await read<Verified>("guide", "bulletin:" + stored.edition).catch(() => null)) ?? null;
   // Older installations may be offline the first time the new shell runs.
   // Keep the original entry until a full v2 download succeeds. Present its
   // hunting dates as reference only and leave map archives untouched.
-  if (!stored.hunting.rules[0]?.methods) {
+  if (activity === "hunting" && !stored.hunting.rules[0]?.methods) {
     return {
       ...stored,
       ...inactive,
@@ -64,7 +89,7 @@ export async function cached(): Promise<Catalogue | undefined> {
   return stored;
 }
 
-async function install(index: Index): Promise<Catalogue> {
+async function install(index: Index, activity: MapActivity, shared?: Catalogue): Promise<Catalogue> {
   if (
     !index.files ||
     (await sha256(new TextEncoder().encode(JSON.stringify(index.files)).buffer)) !== index.edition
@@ -76,13 +101,31 @@ async function install(index: Index): Promise<Catalogue> {
       throw new Error("Invalid guide file.");
     return checkedJSON<T>(await openPublic(base + name, 90000), ref.sha256, ref.bytes);
   }
-  const [hunting, authorities, sources, overview, atlas] = await Promise.all([
-    file<Guide["hunting"]>("hunt/hunting.json"),
-    file<Guide["authorities"]>("hunt/authorities.json"),
-    file<Guide["sources"]>("hunt/sources.json"),
-    file<Collection>("overview.json"),
-    file<Atlas>("hunt/atlas.json"),
+  const fishing = activity === "fishing";
+  const folder = fishing ? "fish/" : "hunt/";
+  const [hunting, authorities, sources, overview, atlas, fish, locations, access] = await Promise.all([
+    fishing ? noHunting : file<Guide["hunting"]>("hunt/hunting.json"),
+    file<Guide["authorities"]>(folder + "authorities.json"),
+    file<Guide["sources"]>(folder + "sources.json"),
+    shared?.overviewHash && shared.overviewHash === index.files["overview.json"]?.sha256
+      ? shared.overview
+      : file<Collection>("overview.json"),
+    file<Atlas>(folder + "atlas.json"),
+    fishing ? file<Guide["fishing"]>("fish/fishing.json") : inactive.fishing,
+    fishing ? file<Guide["locations"]>("fish/waters.json") : inactive.locations,
+    fishing ? file<Guide["access"]>("access.json") : inactive.access,
   ]);
+  if (
+    fishing &&
+    (fish.schema !== 1 ||
+      !fish.rules.length ||
+      !fish.rules.every((r) => r.year && r.kind !== "other") ||
+      locations.schema !== 1 ||
+      locations.edition !== fish.sha256 ||
+      !access.sites.length ||
+      !atlas.layers.some((l) => l.kind === "fmz" && l.features === 20))
+  )
+    throw new Error("The fishing rules, water index and map editions differ.");
   if (hunting.schema !== 1 || atlas.schema !== 1 || !hunting.rules.every((r) => Array.isArray(r.methods)))
     throw new Error("The hunting guide and map editions differ.");
   const boundaries: Boundary[] = [];
@@ -90,7 +133,12 @@ async function install(index: Index): Promise<Catalogue> {
     if (!/^boundaries\/[a-z-]+\.geojson$/.test(l.file)) throw new Error("Invalid map layer.");
     if (index.files[l.file]?.sha256 !== l.sha256)
       throw new Error("A boundary file does not match this edition.");
-    const geo = await file<Collection<Boundary>>(l.file);
+    // Reuse only layers whose checked digest matches the new index. Each
+    // stored snapshot remains self-contained if the other mode is removed.
+    const reuse = shared?.atlas.layers.some((entry) => entry.file === l.file && entry.sha256 === l.sha256);
+    const geo = reuse
+      ? { features: shared!.boundaries.filter((b) => b.properties.kind === l.kind) }
+      : await file<Collection<Boundary>>(l.file);
     if (geo.features.length !== l.features || !geo.features.every((f) => f.properties.kind === l.kind)) {
       throw new Error("A boundary layer is incomplete.");
     }
@@ -98,7 +146,10 @@ async function install(index: Index): Promise<Catalogue> {
   }
   return {
     edition: index.edition,
-    ...inactive,
+    fishing: fish,
+    locations,
+    access,
+    overviewHash: index.files["overview.json"].sha256,
     hunting,
     authorities,
     sources,
@@ -174,7 +225,12 @@ function validChecks(checks: Notice["checks"]) {
   );
 }
 
-async function loadNotice(data: Catalogue, storageError: () => void): Promise<Catalogue> {
+async function loadNotice(
+  data: Catalogue,
+  storageError: () => void,
+  activity: MapActivity,
+): Promise<Catalogue> {
+  const url = activity === "fishing" ? api + "?activity=fishing" : api;
   const key = "bulletin:" + data.edition;
   const saved = await read<Verified>("guide", key).catch(() => undefined);
   // Another tab can have learned about a change while this tab was asleep.
@@ -187,7 +243,7 @@ async function loadNotice(data: Catalogue, storageError: () => void): Promise<Ca
     data = { ...data, bulletin: saved };
   let note: Notice;
   try {
-    const response = await openPublic(api);
+    const response = await openPublic(url);
     if (!response.headers.get("content-type")?.includes("application/json")) return data;
     const value = await response.json();
     if (!response.ok) return value?.error?.code === "edition_pending" ? hold(data, storageError) : data;
@@ -215,7 +271,10 @@ async function loadNotice(data: Catalogue, storageError: () => void): Promise<Ca
   try {
     if (saved?.release === note.release) reviewed = saved;
     else
-      reviewed = await checkedJSON<Release>(await openPublic(api + "?release=" + note.release), note.release);
+      reviewed = await checkedJSON<Release>(
+        await openPublic(url + (activity === "fishing" ? "&" : "?") + "release=" + note.release),
+        note.release,
+      );
     if (!reviewed.changes || !reviewed.local || reviewed.edition !== note.edition) return pause();
   } catch {
     // Once a new version is known, a cached positive label on an old version is unsafe.
@@ -230,6 +289,8 @@ export async function refresh(
   previous: Catalogue | undefined,
   storageError: () => void,
   retryStorage = false,
+  activity: MapActivity = "hunting",
+  shared?: Catalogue,
 ) {
   const work = async () => {
     let current = previous;
@@ -240,7 +301,7 @@ export async function refresh(
     };
     let index: Index | undefined;
     try {
-      const r = await openPublic(base + "catalog.json");
+      const r = await openPublic(base + (activity === "fishing" ? "fish/" : "") + "catalog.json");
       if (r.ok) index = await r.json();
     } catch {
       /* Lost coverage. Keep the provider's timestamp. */
@@ -248,7 +309,7 @@ export async function refresh(
     if (index && index.schema === 2 && digest.test(index.edition) && current?.edition !== index.edition) {
       try {
         // Replace the cached snapshot only after every file and geometry passed verification.
-        current = await install(index);
+        current = await install(index, activity, shared);
       } catch (e) {
         if (!current) throw e;
         current = await hold(current, failedWrite);
@@ -260,15 +321,15 @@ export async function refresh(
     // Retry the entire snapshot after a failed IndexedDB transaction, even when
     // the server still publishes the same edition.
     if (retryStorage || current.edition !== previous?.edition)
-      await put("guide", "data", { ...current, bulletin: null }).catch(failedWrite);
+      await put("guide", storageKey(activity), { ...current, bulletin: null }).catch(failedWrite);
     const next =
-      index && index.edition !== current.edition ? current : await loadNotice(current, failedWrite);
+      index && index.edition !== current.edition ? current : await loadNotice(current, failedWrite, activity);
     if (retryStorage && next.bulletin && next.bulletin === current.bulletin)
       await put("guide", "bulletin:" + current.edition, next.bulletin).catch(failedWrite);
     if (failed) {
       // Replacing the older bulletin with a smaller hold can still fit when
       // there isn't room for a new correction or the next annual edition.
-      const old = await cached();
+      const old = await cached(activity);
       if (old?.bulletin && version(old) !== version(next))
         await hold(
           old,
@@ -279,5 +340,10 @@ export async function refresh(
     }
     return next;
   };
-  return navigator.locks ? navigator.locks.request("ontario-outdoors:guide", work) : work();
+  return navigator.locks
+    ? navigator.locks.request(
+        activity === "fishing" ? "ontario-outdoors:fish" : "ontario-outdoors:guide",
+        work,
+      )
+    : work();
 }

@@ -27,6 +27,19 @@ if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
     fwrite(STDERR, "A monitor run is still active.\n");
     exit(3);
 }
+// The normal locked check handles both guides. Operators can initialize
+// or inspect a fishing edition without opening the hunting database.
+if (($argv[3] ?? '') === '--fishing' && in_array($mode, ['init', 'status'], true)) {
+    OutdoorsEdition::run('fishing', static function () use ($root, $mode) {
+        $db = outdoors_store($root, $mode === 'init');
+        if ($mode === 'init') {
+            echo outdoors_initialize($db, $root)." fishing sources registered. New editions require review.\n";
+        } else {
+            echo json_encode(outdoors_report($db, $root, time()), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
+        }
+    });
+    exit;
+}
 $db = outdoors_store($root, $mode === 'init');
 if ($mode === 'init') {
     $count = outdoors_initialize($db, $root);

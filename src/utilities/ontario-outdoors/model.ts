@@ -17,7 +17,13 @@ export const methodLabels = {
 } as const;
 export type Method = keyof typeof methodLabels;
 export const methods = Object.keys(methodLabels) as Method[];
+// These workbook rows are zone defaults for non-Canadian residents. Their
+// water IDs provide FMZ associations but do not describe selectable reaches.
+export const fmz5VisitorDefaults = { lakeTrout: "w125209716", walleyeSauger: "w125429627" };
+
 export interface Rule {
+  /** Angling expressions and corrections are scoped to a single civil year. */
+  year?: number;
   /** Absent in the legacy cache. Never infer a legal method from a title. */
   methods?: Method[];
   yearRound?: boolean;
@@ -78,6 +84,8 @@ export interface Water {
   id: string;
   name: string;
   aliases: string[];
+  /** Explicit whole-water coverage, distinct from candidate reaches. */
+  whole?: string[];
   links: string[];
   point: Point | null;
 }

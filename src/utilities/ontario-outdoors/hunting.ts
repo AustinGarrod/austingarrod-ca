@@ -80,7 +80,7 @@ const resident = (r: Pick<Rule, "resident">, who: HuntSelection["residency"]) =>
   !r.resident || r.resident === (who === "ontario" ? "resident" : "visitor");
 export const sunday = (date: string) => new Date(date + "T12:00:00Z").getUTCDay() === 0;
 const days = new Map<string, string>();
-function dayAfter(date: string): string {
+export function dayAfter(date: string): string {
   let next = days.get(date);
   if (!next) {
     next = new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10);
@@ -88,7 +88,7 @@ function dayAfter(date: string): string {
   }
   return next;
 }
-function dayBefore(date: string) {
+export function dayBefore(date: string) {
   return new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
 }
 
@@ -149,7 +149,7 @@ export function selectedMethods(item: HuntResult, method: HuntSelection["method"
 
 // Keep the first comparison distinct from a change to a previously reviewed rule.
 // A successful download alone can never promote a calendar entry to verified.
-function verification(book: Rulebook, ids: string[], now: number): Review {
+export function verification(book: Rulebook, ids: string[], now: number): Review {
   if (book.data.bulletin?.held) return "held";
   const health = book.health(ids, now);
   if (health.fresh) return "verified";

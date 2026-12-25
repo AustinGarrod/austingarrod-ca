@@ -9,7 +9,7 @@ import { build } from "esbuild";
 const root = resolve(import.meta.dirname, "../..");
 const dir = resolve(root, "dist"),
   route = "/utilities/ontario-outdoors/";
-const output = resolve(root, "output/ontario-outdoors/Ontario Hunting Map.html");
+const output = resolve(root, "output/ontario-outdoors/Ontario Hunting & Fishing Map.html");
 function asset(path) {
   const target = resolve(dir, "." + path);
   assert(path.startsWith("/") && target.startsWith(dir + sep));
@@ -20,9 +20,9 @@ const hash = (data) => createHash("sha256").update(data).digest("hex");
 const compress = (data) => gzipSync(data, { level: 9 }).toString("base64");
 const catalogue = JSON.parse(text(route + "data/catalog.json"));
 assert.equal(catalogue.edition, hash(JSON.stringify(catalogue.files)));
-const read = (name) => {
+const read = (name, index = catalogue) => {
   const data = asset(route + "data/" + name);
-  assert.equal(catalogue.files[name].sha256, hash(data), name);
+  assert.equal(index.files[name].sha256, hash(data), name);
   return JSON.parse(data);
 };
 const atlas = read("hunt/atlas.json");
@@ -35,6 +35,24 @@ const snapshot = {
   hunting: read("hunt/hunting.json"),
   bulletin: null,
   boundaries: atlas.layers.flatMap((l) => read(l.file).features),
+};
+const fishIndex = JSON.parse(text(route + "data/fish/catalog.json"));
+assert.equal(fishIndex.edition, hash(JSON.stringify(fishIndex.files)));
+const fishRead = (name) => read(name, fishIndex);
+const fishAtlas = fishRead("fish/atlas.json");
+for (const [key, meta] of Object.entries(fishIndex.files)) {
+  if (catalogue.files[key]) assert.equal(catalogue.files[key].sha256, meta.sha256, key);
+}
+const fish = {
+  edition: fishIndex.edition,
+  atlas: fishAtlas,
+  bulletin: null,
+  fishing: fishRead("fish/fishing.json"),
+  locations: fishRead("fish/waters.json"),
+  sources: fishRead("fish/sources.json"),
+  authorities: fishRead("fish/authorities.json"),
+  access: fishRead("access.json"),
+  boundaries: fishRead("boundaries/fmz.geojson").features,
 };
 const bundle = await build({
   absWorkingDir: root,
@@ -73,14 +91,20 @@ async function boot() {
     return new Response(new Blob([encoded(id)]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
   }
   try {
-    const [guide, worker, reference] = await Promise.all([
+    const [guide, worker, reference, angling] = await Promise.all([
       unpack("atlas"),
       unpack("field-worker"),
       unpack("algonquin"),
+      unpack("angling"),
     ]);
     const url = URL.createObjectURL(new Blob([worker], { type: "text/javascript" }));
+    const catalogue = JSON.parse(guide);
+    const fish = JSON.parse(angling);
+    fish.overview = catalogue.overview;
+    fish.boundaries.push(...catalogue.boundaries.filter((b) => b.properties.kind !== "wmu"));
     fieldGuide.startOutdoors({
-      catalogue: JSON.parse(guide),
+      catalogue,
+      fish,
       worker: url,
       reference: JSON.parse(reference),
       roads: encoded("roads").buffer,
@@ -117,11 +141,12 @@ const inline = text(route + "index.html")
       policy +
       '">',
   )
-  .replace(/<title>[^<]*<\/title>/, "<title>Ontario Hunting Map · Local preview</title>")
+  .replace(/<title>[^<]*<\/title>/, "<title>Ontario Hunting & Fishing Map · Local preview</title>")
   .replace(/<\/body>/, () =>
     [
       '<script type="text/plain" id="licences">' + credits.replaceAll("<", "&lt;") + "</script>",
       '<script type="text/plain" id="atlas">' + compress(JSON.stringify(snapshot)) + "</script>",
+      '<script type="text/plain" id="angling">' + compress(JSON.stringify(fish)) + "</script>",
       '<script type="text/plain" id="algonquin">' +
         compress(asset(route + "reference/algonquin.geojson")) +
         "</script>",

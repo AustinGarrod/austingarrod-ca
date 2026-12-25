@@ -4,6 +4,10 @@ import { seasonLabel } from "../ontario-outdoors/seasons";
 import { maxAge, validDate } from "../ontario-outdoors/rules";
 import { sha256 } from "../ontario-outdoors/storage";
 
+function ruleLabel(r: Rule) {
+  return r.year ? `${r.year} · FMZ ${r.zone} · ${r.kind}` : seasonLabel(r);
+}
+
 interface Entry extends Source {
   checked: number | null;
   attempted: number | null;
@@ -148,6 +152,7 @@ function amendments(
   restrictions.type = "checkbox";
   warning.role = "status";
   for (const key of ["open", "closed", "restricted", "unknown"]) mode.add(new Option(key, key));
+  if (info.rules.some((r) => r.year && r.link)) mode.add(new Option("Use the zone season", "inherit"));
   const current = () => info.rules.find((r) => r.id === choose.value);
   function show() {
     const r = current();
@@ -155,8 +160,12 @@ function amendments(
     scope.textContent = r
       ? [
           r.id,
-          seasonLabel(r),
-          r.methods?.length ? r.methods.map((m) => methodLabels[m]).join(", ") : "No classified method",
+          ruleLabel(r),
+          r.year
+            ? r.link
+            : r.methods?.length
+              ? r.methods.map((m) => methodLabels[m]).join(", ")
+              : "No classified method",
           r.area,
           r.district,
           r.resident,
@@ -181,7 +190,18 @@ function amendments(
     choose.replaceChildren(
       ...info.rules
         .filter((r) =>
-          [r.id, r.zone, r.area, r.species, r.huntCode, seasonLabel(r), r.methods?.map((m) => methodLabels[m]).join(" ")].join(" ").toLowerCase().includes(term),
+          [
+            r.id,
+            r.zone,
+            r.area,
+            r.species,
+            r.huntCode,
+            ruleLabel(r),
+            r.methods?.map((m) => methodLabels[m]).join(" "),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(term),
         )
         .sort((a, b) => (order ? Number(unresolved(b)) - Number(unresolved(a)) : 0))
         .map(
@@ -190,7 +210,7 @@ function amendments(
               (unresolved(r) ? "Review · " : "") +
                 r.zone +
                 " · " +
-                [r.species, seasonLabel(r)].filter(Boolean).join(" · ") +
+                [r.species, ruleLabel(r)].filter(Boolean).join(" · ") +
                 " · " +
                 (r.area || r.season).slice(0, 84) +
                 " · " +
@@ -219,9 +239,18 @@ function amendments(
       const pairs = lines(windows.value).map((s) => s.split(/\s+/));
       if (
         pairs.some((p) => p.length !== 2 || p.some((s) => !validDate(s)) || p[0] > p[1]) ||
-        (["open", "restricted"].includes(mode.value) && !pairs.length)
+        (["open", "restricted"].includes(mode.value) && !pairs.length) ||
+        (r.year &&
+          (pairs.some((pair) => pair.some((day) => !day.startsWith(r.year + "-"))) ||
+            (mode.value === "closed" && !pairs.length) ||
+            (mode.value === "inherit" && (!r.link || r.kind === "sanctuary")) ||
+            (["inherit", "unknown"].includes(mode.value) && pairs.length)))
       ) {
-        warning.textContent = "Enter one inclusive pair of ISO dates per line.";
+        warning.textContent = r.year
+          ? "Use inclusive pairs of " +
+            r.year +
+            " dates. Leave dates empty only for inherited or unknown seasons."
+          : "Enter one inclusive pair of ISO dates per line.";
         return;
       }
       staged[r.id] = {
@@ -244,7 +273,10 @@ function amendments(
   );
   form.append(
     el("h4", "Affected rules · " + info.rules.length),
-    label("Filter by WMU, species, method or ID", query),
+    label(
+      info.rules[0]?.year ? "Filter by year, FMZ, water or species" : "Filter by WMU, species, method or ID",
+      query,
+    ),
     label("Entry", choose),
     scope,
     label("Published season", season),
@@ -262,6 +294,7 @@ function amendments(
 function localChanges(
   form: HTMLElement,
   info: Comparison,
+  guide: string,
   staged: Record<string, Correction[]>,
   update: () => void,
 ) {
@@ -298,13 +331,12 @@ function localChanges(
         effect = el("select"),
         from = el("input"),
         through = el("input");
-      activity.add(new Option("Hunting", "hunting"));
+      activity.add(new Option(guide === "hunting" ? "Hunting" : "Fishing", guide));
       for (const k of ["note", "restricted", "closed"]) effect.add(new Option(k, k));
       from.type = through.type = "date";
       if (r) {
         scope.value = r.applies;
         text.value = r.text;
-        activity.value = "hunting";
         effect.value = r.effect;
         from.value = r.from || "";
         through.value = r.through || "";
@@ -358,6 +390,7 @@ export function attachOutdoorReview(
   const panel = document.querySelector<HTMLDetailsElement>("#outdoors-review")!;
   const detail = get("detail"),
     list = get("list"),
+    guide = get<HTMLSelectElement>("activity"),
     filter = get<HTMLSelectElement>("filter"),
     query = get<HTMLInputElement>("search");
   const prev = get<HTMLButtonElement>("prev"),
@@ -371,6 +404,7 @@ export function attachOutdoorReview(
   function reset() {
     ++ticket;
     panel.open = false;
+    guide.value = "hunting";
     queue = null;
     selected = "";
     start = 0;
@@ -439,7 +473,7 @@ export function attachOutdoorReview(
     queue = null;
     status.textContent = "Checking the source queue…";
     try {
-      const value = await requestUtilityAdmin<Queue>(id, "outdoors-queue");
+      const value = await requestUtilityAdmin<Queue>(id, "outdoors-queue", { activity: guide.value });
       if (ticket !== own || identity() !== id) return;
       queue = value;
       render();
@@ -451,12 +485,13 @@ export function attachOutdoorReview(
     const id = identity();
     if (!id) return;
     const own = ++ticket;
-    const current = () => ticket === own && identity() === id;
+    const activity = guide.value;
+    const current = () => ticket === own && identity() === id && guide.value === activity;
     selected = source;
     render();
     detail.replaceChildren(el("p", "Opening source comparison…"));
     try {
-      const value = await requestUtilityAdmin<Comparison>(id, "outdoors-compare", { id: source });
+      const value = await requestUtilityAdmin<Comparison>(id, "outdoors-compare", { id: source, activity });
       if (!current()) return;
       const row = value.source,
         link = el("a", "Open official source");
@@ -486,6 +521,7 @@ export function attachOutdoorReview(
                   notice.textContent =
                     "Reading " + page.type.toUpperCase() + " · Part " + (part + 1) + " of " + page.parts;
                   const data = await requestUtilityAdmin<{ file: string }>(id, "outdoors-file", {
+                    activity,
                     id: source,
                     hash: page.hash,
                     part,
@@ -535,7 +571,7 @@ export function attachOutdoorReview(
       const allow = (row.pending || holds.length) && !row.problem && !overdue(row) && row.observed;
       if (allow) {
         amendments(form, row.pending ? value : { ...value, rules: holds }, changes, update);
-        localChanges(form, value, local, update);
+        localChanges(form, value, activity, local, update);
         update();
         form.append(
           el("h4", "Staged changes"),
@@ -543,7 +579,7 @@ export function attachOutdoorReview(
           el(
             "p",
             holds.length
-              ? "Entries listed under keepPaused will continue to show Check current rules. You can finish them later under Paused entries."
+              ? "Entries listed under keepPaused will keep their specific warnings. You can resolve them later under Paused entries."
               : "Only staged edits will publish. Leave both sets empty if the source has no effect on the guide.",
           ),
         );
@@ -563,6 +599,7 @@ export function attachOutdoorReview(
         actions.inert = true;
         try {
           await requestUtilityAdmin(id, rollback ? "outdoors-rollback" : "outdoors-approve", {
+            activity,
             id: source,
             observed: row.observed,
             approved: row.approved,
@@ -578,7 +615,7 @@ export function attachOutdoorReview(
           });
           if (current()) {
             await load();
-            if (identity() === id)
+            if (identity() === id && guide.value === activity)
               status.textContent =
                 (rollback ? "Rolled back and paused. " : "Review approved. ") + status.textContent;
           }
@@ -637,6 +674,12 @@ export function attachOutdoorReview(
   query.oninput = filter.onchange = () => {
     start = 0;
     render();
+  };
+  guide.onchange = () => {
+    start = 0;
+    query.value = "";
+    filter.value = "attention";
+    void load();
   };
   get("refresh").onclick = () => void load();
   panel.ontoggle = () => {

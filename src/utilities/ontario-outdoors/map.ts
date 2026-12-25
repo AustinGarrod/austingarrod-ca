@@ -37,7 +37,8 @@ interface LayerClick {
 interface MapSurface {
   on(type: "click", fn: (e: LayerClick) => void): void;
   on(type: "error", fn: (e: { error: Error }) => void): void;
-  on(type: "moveend" | "load", fn: () => void): void;
+  on(type: "moveend" | "load" | "render", fn: () => void): void;
+  isSourceLoaded(name: string): boolean;
   resize(): void;
   remove(): void;
   addSource(id: string, source: unknown): void;
@@ -91,6 +92,7 @@ export interface Scene {
   roads?: ArrayBuffer;
   trails?: ArrayBuffer;
   selectedTrail: number;
+  sanctuaries?: { point: Point; key: string }[];
   showWaters: boolean;
   showAccess: boolean;
   showParks: boolean;
@@ -196,6 +198,7 @@ export function fieldMap(
           centres: empty(),
           index: { ...empty(), cluster: true, clusterMaxZoom: 8, clusterRadius: 42 },
           access: empty(),
+          sanctuaries: empty(),
           local: empty(),
           pin: empty(),
           ...placeLabels(),
@@ -399,8 +402,18 @@ export function fieldMap(
       for (const id of ["trail-highlight", "trail-halo"])
         map.setFilter(id, ["==", ["id"], scene.selectedTrail]);
     }
+    if (scene.sanctuaries !== previous?.sanctuaries) {
+      set("sanctuaries", collection((scene.sanctuaries ?? []).map(({ point, key }) => dot(point, { key }))));
+    }
     if (changed) {
-      set("overview", data.overview);
+      if (previous?.activity && activity !== previous.activity) {
+        // The renderer replaces its GeoJSON asynchronously. Keep old WMUs
+        // and their click targets out of the FMZ view (and vice versa).
+        container.dataset.switching =
+          activity === "fishing" ? "Drawing fishing zones…" : "Drawing hunting units…";
+        container.setAttribute("aria-busy", "true");
+      }
+      if (!previous) set("overview", data.overview);
       set("cities", places(data.authorities));
       set(
         "access",
@@ -427,6 +440,14 @@ export function fieldMap(
       set("local", collection(data.boundaries.filter((f) => !["wmu", "fmz"].includes(f.properties.kind))));
     }
     if (changed || activity !== previous?.activity) {
+      if (activity === "fishing" || previous?.activity === "fishing") {
+        map.setLayoutProperty(
+          "zone-label",
+          "icon-text-fit-padding",
+          activity === "fishing" ? [4, 5, 4, 5] : [6, 8, 6, 8],
+        );
+        map.setLayoutProperty("zone-label", "icon-padding", activity === "fishing" ? 1 : 2);
+      }
       set("zones", collection(data.boundaries.filter((f) => f.properties.kind === zoneKind(activity))));
     }
     if (
@@ -506,13 +527,24 @@ export function fieldMap(
   map.on("moveend", () => {
     if (ready && scene) syncPacks(scene.packs);
   });
+  map.on("render", () => {
+    if (
+      container.dataset.switching &&
+      ["zones", "centres", "index", "waters", "sanctuaries", "access"].every((id) => map.isSourceLoaded(id))
+    ) {
+      delete container.dataset.switching;
+      container.removeAttribute("aria-busy");
+    }
+  });
   map.on("click", (e) => {
+    if (container.dataset.switching) return;
     const hit = map.queryRenderedFeatures(e.point, {
       layers: [
         "zone-label",
         "zone-number",
         "index-group",
         "district-reference",
+        "sanctuary-point",
         "water-point",
         "water-label",
         "park-point",

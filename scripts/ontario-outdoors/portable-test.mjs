@@ -10,7 +10,7 @@ const browser =
     ? await webkit.launch()
     : await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
 const file = pathToFileURL(
-  resolve(process.argv[2] ?? "output/ontario-outdoors/Ontario Hunting Map.html"),
+  resolve(process.argv[2] ?? "output/ontario-outdoors/Ontario Hunting & Fishing Map.html"),
 ).href;
 const ledger = pathToFileURL(resolve(process.argv[3] ?? "output/ontario-outdoors/jurisdictions.html")).href;
 const total = JSON.parse(
@@ -111,6 +111,18 @@ try {
     await page.locator("#od-search").fill("Hardy Lake Provincial Park");
     await page.locator("#od-suggestions button").first().click();
     await expect(page.locator("#od-results")).toContainText("lists hunting as prohibited");
+    await page.locator('button[data-activity="fishing"]').click();
+    await expect(page.locator(".od-unit")).toHaveCount(20);
+    if (mobile) await page.click("#od-map-edit");
+    await page.locator("#od-species").selectOption("fishing:walleye");
+    await page.locator("#od-date").fill("2027-06-01");
+    if (mobile) await page.click("#od-done");
+    await page.locator("#od-search").fill("Lake Scugog");
+    await page.locator("#od-suggestions button").first().click();
+    await expect(page.locator("#od-zone")).toHaveValue("17");
+    await expect(page.locator(".od-animal")).toHaveAttribute("data-status", "closed");
+    await expect(page.locator("#od-guide-state")).toContainText("Offline calendar");
+    await page.locator('button[data-activity="hunting"]').click();
     await page.locator('[data-tab="offline"]').click();
     await expect(page.locator("#od-offline")).toContainText("Offline preview");
     await expect(page.getByLabel("Show Ontario roads on map")).toBeChecked();

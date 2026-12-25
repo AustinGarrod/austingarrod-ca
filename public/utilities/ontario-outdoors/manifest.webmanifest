@@ -1,8 +1,8 @@
 {
   "id": "/utilities/ontario-outdoors/",
-  "name": "Ontario Hunting Map",
-  "short_name": "Hunting Map",
-  "description": "Compare Ontario hunting seasons by wildlife management unit, species, method and date. Save units and download maps for offline use.",
+  "name": "Ontario Hunting & Fishing Map",
+  "short_name": "Hunt & Fish",
+  "description": "Compare hunting and fishing seasons, methods and limits across Ontario. Save units, waters and species and download maps for offline use.",
   "start_url": "/utilities/ontario-outdoors/",
   "scope": "/utilities/ontario-outdoors/",
   "display": "standalone",
