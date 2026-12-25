@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { chromium, expect } from "@playwright/test";
+import { chromium, webkit, expect } from "@playwright/test";
+import sharp from "sharp";
 import { app, fixtures, origin } from "../../tests/ontario-outdoors/site.mjs";
 import { exerciseUpdate } from "../../tests/ontario-outdoors/shell.mjs";
 
@@ -12,7 +13,10 @@ const dir = resolve("output/ontario-outdoors/browser");
 mkdirSync(dir, { recursive: true });
 const url = origin + app;
 const enabled = (name) => process.argv.length < 3 || process.argv.slice(2).includes(name);
-const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+const browser =
+  process.env.OUTDOORS_WEBKIT === "1"
+    ? await webkit.launch()
+    : await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
 let current;
 async function environment(
   width = 1400,
@@ -511,6 +515,60 @@ async function mode(p, activity) {
   await expect(p.locator("#od-results")).toHaveAttribute("data-mode", activity);
   await expect(p.locator("#od-canvas")).not.toHaveAttribute("aria-busy", "true", { timeout: 15000 });
 }
+async function exerciseCanvas() {
+  const { p, close } = await environment(390, 844, { guide: "pending" });
+  await visit(p);
+  // A WebGL context can report loaded data and clickable features while
+  // displaying a blank surface. Inspect the centre of the province itself.
+  const painted = async () => {
+    await p.waitForFunction(() => window.field?.loaded());
+    const box = await p.locator("#od-map").boundingBox();
+    const clip = {
+      x: Math.round(box.x + box.width / 2 - 80),
+      y: Math.round(box.y + box.height / 2 - 80),
+      width: 160,
+      height: 160,
+    };
+    await expect
+      .poll(
+        async () => {
+          const pixels = await p.screenshot({ clip });
+          const stats = await sharp(pixels).stats();
+          return Math.max(...stats.channels.map((c) => c.stdev));
+        },
+        { timeout: 7000, message: "Map must be painted after switching views" },
+      )
+      .toBeGreaterThan(6);
+  };
+  await painted();
+  await mode(p, "fishing");
+  await painted();
+  await tab(p, "offline");
+  await expect(p.locator("#od-workspace")).toHaveAttribute("inert", "");
+  const zoneSearch = p.locator("#od-workspace").getByRole("searchbox");
+  await expect(zoneSearch).toHaveCount(0);
+  await p.locator("#od-search").evaluate((input) => input.focus());
+  await expect(p.locator("#od-search")).not.toBeFocused();
+  await openMap(p);
+  await expect(zoneSearch).toHaveCount(1);
+  await painted();
+  const camera = () => p.evaluate(() => [...window.field.getCenter().toArray(), window.field.getZoom()]);
+  const initial = await camera();
+  for (const viewport of [
+    { width: 740, height: 390 },
+    { width: 390, height: 844 },
+  ]) {
+    await p.setViewportSize(viewport);
+    await painted();
+    const position = await camera();
+    initial.forEach((value, i) => assert(Math.abs(value - position[i]) < 0.00001));
+  }
+  await mode(p, "hunting");
+  await painted();
+  await close();
+  console.log("Verified the map stays visible across mode switches, downloads and phone rotation");
+}
+
 async function setFish(p, name, date, licence = "sport", method = "water", residency = "ontario") {
   const mobile = await p.locator("#od-map-edit").isVisible();
   if (mobile) await p.click("#od-map-edit");
@@ -1192,6 +1250,7 @@ async function exerciseSite() {
 try {
   for (const [name, run] of Object.entries({
     preview: exercisePreview,
+    canvas: exerciseCanvas,
     fishing: exerciseFishing,
     fishOffline: exerciseFishingOffline,
     fishAccount: exerciseFishingAccount,

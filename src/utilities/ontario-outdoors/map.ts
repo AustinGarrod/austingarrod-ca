@@ -57,6 +57,7 @@ interface MapSurface {
   fitBounds(bounds: Bounds, options: object): void;
   jumpTo(options: object): void;
   zoomTo(zoom: number, options: object): void;
+  getCenter(): LngLat;
   getZoom(): number;
   getBounds(): { getWest(): number; getSouth(): number; getEast(): number; getNorth(): number };
   queryRenderedFeatures(
@@ -141,11 +142,36 @@ function prepare(gl: NonNullable<Window["maplibregl"]>, worker?: string) {
   installed = true;
 }
 
+type Camera = { center: Point; zoom: number };
 export function fieldMap(
   container: HTMLElement,
   select: (p: Point, key?: string) => void,
   notice: (text: string) => void,
   worker?: string,
+): View {
+  let view: View;
+  function mount(camera?: Camera, scene?: Scene) {
+    view?.destroy();
+    view = createView(container, select, notice, worker, camera, mount);
+    if (scene) view.update(scene);
+  }
+  mount();
+  return {
+    update: (scene) => view.update(scene),
+    focus: (point) => view.focus(point),
+    frame: (bounds) => view.frame(bounds),
+    zoom: (delta) => view.zoom(delta),
+    destroy: () => view.destroy(),
+  };
+}
+
+function createView(
+  container: HTMLElement,
+  select: (p: Point, key?: string) => void,
+  notice: (text: string) => void,
+  worker: string | undefined,
+  camera: Camera | undefined,
+  restore: (camera: Camera, scene: Scene) => void,
 ): View {
   const gl = window.maplibregl;
   const simple = () => {
@@ -181,8 +207,10 @@ export function fieldMap(
       ],
       minZoom: 2.2,
       maxZoom: 17,
-      bounds: ontarioExtent,
-      fitBoundsOptions: { padding: padding(container.clientWidth < 540 ? 15 : 38) },
+      ...(camera ?? {
+        bounds: ontarioExtent,
+        fitBoundsOptions: { padding: padding(container.clientWidth < 540 ? 15 : 38) },
+      }),
       canvasContextAttributes: { preserveDrawingBuffer: false },
       fadeDuration: 0,
       style: {
@@ -210,10 +238,26 @@ export function fieldMap(
     container.classList.remove("od-gl");
     return simple();
   }
-  // A hidden Map tab has no width or height. Keep the last real viewport
-  // instead of letting the renderer fit future bounds to its fallback size.
+  // WebKit can still report valid pixels and hit targets while presenting
+  // an empty frame after a WebGL buffer resize. Recreate just its renderer
+  // once the new dimensions settle. Sheet and mode changes keep this size.
+  const webkit = navigator.vendor === "Apple Computer, Inc.";
+  let w = container.clientWidth,
+    h = container.clientHeight;
+  let resizeTimer: number | undefined;
   const resize = new ResizeObserver(() => {
-    if (container.clientWidth && container.clientHeight) map.resize();
+    const { clientWidth: width, clientHeight: height } = container;
+    if (!width || !height || (width === w && height === h)) return;
+    w = width;
+    h = height;
+    map.resize();
+    if (!webkit) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      if (!scene || !ready) return;
+      const { lng, lat } = map.getCenter();
+      restore({ center: [lng, lat], zoom: map.getZoom() }, scene);
+    }, 200);
   });
   resize.observe(container);
   const loaded = new Map<string, Pack>();
@@ -382,7 +426,7 @@ export function fieldMap(
   let scene: Scene | undefined,
     ready = false,
     previous: Scene | undefined;
-  let frame: Bounds | undefined = ontarioExtent,
+  let frame: Bounds | undefined = camera ? undefined : ontarioExtent,
     target: Point | undefined;
   function set(name: string, data: Collection) {
     map.getSource(name).setData(data);
@@ -593,7 +637,11 @@ export function fieldMap(
     },
     destroy() {
       resize.disconnect();
+      clearTimeout(resizeTimer);
       map.remove();
+      delete container.dataset.loaded;
+      delete container.dataset.switching;
+      container.removeAttribute("aria-busy");
       container.classList.remove("od-gl");
       archives.clear();
     },

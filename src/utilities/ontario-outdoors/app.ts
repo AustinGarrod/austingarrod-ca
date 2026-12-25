@@ -553,7 +553,14 @@ export function startOutdoors(file?: {
     tabs.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === tab)));
     app.dataset.view = tab;
     get("od-loading").hidden = !!places;
-    get("od-workspace").hidden = tab !== "map" || !places;
+    // Removing a mounted WebGL canvas from layout can leave WebKit with
+    // a blank surface even after the renderer reports loaded features.
+    const workspace = get("od-workspace");
+    const covered = tab !== "map" || !places;
+    workspace.hidden = !map && covered;
+    workspace.inert = covered;
+    if (covered) workspace.setAttribute("aria-hidden", "true");
+    else workspace.removeAttribute("aria-hidden");
     for (const name of ["saved", "offline", "about"]) get("od-" + name).hidden = name !== tab || !places;
     if (!places) return;
     if (file && (tab === "saved" || tab === "offline")) {

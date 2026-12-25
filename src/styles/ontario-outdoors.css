@@ -635,6 +635,17 @@
   display: block;
   padding: 32px;
 }
+/* Keep the canvas in layout. Other views cover the inert workspace. */
+#outdoors-panel {
+  position: relative;
+}
+#od-loading,
+.od-subpage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--canvas);
+}
 #outdoors-panel,
 .od-sidebar,
 #od-sheet,
@@ -643,6 +654,7 @@
   min-width: 0;
 }
 #od-workspace {
+  z-index: 0;
   height: 100%;
   display: grid;
   grid-template-columns: clamp(396px, 31vw, 460px) minmax(0, 1fr);
