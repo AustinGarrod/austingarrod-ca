@@ -1,5 +1,5 @@
-import { root, type Bounds, type Point, type Status } from "./model";
-import { colours, ontarioExtent, zoneKind, type Collection } from "./geo";
+import { root, type Bounds, type Point } from "./model";
+import { colours, ontarioExtent, zoneKind, type Collection, type MapTone } from "./geo";
 import type { Activity } from "./library";
 import type { Catalogue } from "./catalog";
 import {
@@ -83,7 +83,7 @@ export interface Scene {
   data: Catalogue;
   activity: Activity;
   zone: string;
-  status: Record<string, Status>;
+  status: Record<string, MapTone>;
   point?: Point;
   packs: Pack[];
   detail?: ReferenceLayer;
@@ -106,7 +106,7 @@ export interface View {
 function badges(map: MapSurface) {
   for (const [name, tone] of Object.entries({
     ...colours,
-    zone: "#00675d",
+    zone: "#294b4e",
     chosen: "#091c23",
     group: "#0b1c30",
   })) {
@@ -153,8 +153,20 @@ export function fieldMap(
   if (!gl) return simple();
   const empty = () => geography(collection());
   let map: MapSurface;
+  // A number of WebKit versions lose the composited WebGL frame when
+  // resizing the backing canvas under an expanding sheet. Keep it centred
+  // in the clipped map viewport and fit bounds to the visible portion.
+  const viewport = container.parentElement!;
+  function padding(gutter: number) {
+    const h = viewport.clientHeight;
+    const edge = Math.min(gutter, Math.floor(Math.min(h, container.clientWidth) / 6));
+    const vertical = edge + Math.max(0, (container.clientHeight - h) / 2);
+    return { top: vertical, bottom: vertical, left: edge, right: edge };
+  }
   try {
     prepare(gl, worker);
+    container.style.setProperty("--map-top", viewport.getBoundingClientRect().top + "px");
+    container.classList.add("od-gl");
     map = new gl.Map({
       container,
       attributionControl: false,
@@ -168,7 +180,7 @@ export function fieldMap(
       minZoom: 2.2,
       maxZoom: 17,
       bounds: ontarioExtent,
-      fitBoundsOptions: { padding: 38 },
+      fitBoundsOptions: { padding: padding(container.clientWidth < 540 ? 15 : 38) },
       canvasContextAttributes: { preserveDrawingBuffer: false },
       fadeDuration: 0,
       style: {
@@ -192,6 +204,7 @@ export function fieldMap(
       },
     });
   } catch {
+    container.classList.remove("od-gl");
     return simple();
   }
   // A hidden Map tab has no width or height. Keep the last real viewport
@@ -475,7 +488,7 @@ export function fieldMap(
     if ((frame || target) && container.clientWidth && container.clientHeight) map.resize();
     if (frame)
       map.fitBounds(frame, {
-        padding: Math.min(65, Math.floor(Math.min(container.clientHeight, container.clientWidth) / 6)),
+        padding: padding(container.clientWidth < 540 ? 16 : 65),
         animate: false,
         maxZoom: 13,
       });
@@ -549,6 +562,7 @@ export function fieldMap(
     destroy() {
       resize.disconnect();
       map.remove();
+      container.classList.remove("od-gl");
       archives.clear();
     },
   };

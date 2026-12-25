@@ -1,28 +1,28 @@
 ---
 import "@styles/ontario-outdoors.css";
 import BaseLayout from "@layouts/BaseLayout.astro";
-import OutdoorsShore from "@components/OutdoorsShore.astro";
 import UtilityUpdateNotice from "@components/UtilityUpdateNotice.astro";
 import { utilities } from "@data/profile";
 import { createUtilityApplicationSchema } from "@data/seo";
 import {
   ArrowRight, ArrowUpRight, Bookmark, BookmarkCheck, CalendarDays, ChevronDown, ChevronLeft,
-  BookOpen, PawPrint, RotateCcw, Crosshair, Download, Fish, Layers, ListFilter, Map, Maximize, Minus, Plus, Search, Trees, X,
+  ChevronUp, RotateCcw, Crosshair, Download, Layers, ListFilter, Map, Maximize,
+  Minus, Plus, Search, Trees, X, Info, CircleAlert,
 } from "@lucide/astro";
 
 const tool = utilities.find(u => u.slug === "ontario-outdoors");
-if (!tool) throw new Error("Ontario Outdoors is missing from the utility directory.");
+if (!tool) throw new Error("Ontario Hunting Map is missing from the utility directory.");
 const href = "/account/?returnTo=%2Futilities%2Fontario-outdoors%2F";
 const base = "/utilities/ontario-outdoors/";
 ---
-<BaseLayout shell="utility" title="Ontario Outdoors — Fishing, hunting and trapping seasons"
+<BaseLayout shell="utility" title="Ontario Hunting Map — WMU seasons and methods"
   description={tool.summary} breadcrumbLabel={tool.title} structuredData={createUtilityApplicationSchema(tool)}
   bodyClass="outdoors-page" skipTarget="outdoors-panel" manifestPath={base+"manifest.webmanifest"}
-  privatePage noIndex={tool.status === "Preview"} themeColor="#e9f4ef">
+  privatePage noIndex={tool.status === "Preview"} themeColor="#ffffff">
   <Fragment slot="head">
     <meta name="application-name" content={tool.title}/>
     <meta name="apple-mobile-web-app-capable" content="yes"/>
-    <meta name="apple-mobile-web-app-title" content="Outdoors"/>
+    <meta name="apple-mobile-web-app-title" content="Hunting Map"/>
     <link rel="apple-touch-icon" sizes="180x180" href={base+"icons/apple-touch-icon.png"}/>
     <link rel="icon" type="image/svg+xml" href={base+"icons/outdoors.svg"}/>
     <link rel="stylesheet" href={base+"vendor/maplibre-5.7.3/maplibre-gl.css"}/>
@@ -30,136 +30,108 @@ const base = "/utilities/ontario-outdoors/";
     <script is:inline defer src={base+"vendor/maplibre-5.7.3/maplibre-gl-csp.js"}></script>
   </Fragment>
   <UtilityUpdateNotice releasePath={base+"utility-release.json"}/>
-  <div class="outdoors rr-block" data-analytics-private id="outdoors" data-view="explore">
+  <div class="outdoors rr-block" data-analytics-private id="outdoors" data-view="map">
     <header class="od-masthead">
-      <div class="od-wrap od-head-grid">
-        <div class="od-identity">
-          <a href="/utilities/" aria-label="Back to utilities"><ChevronLeft size={17}/>Utilities</a>
-          <h1 id="od-heading"><Trees aria-hidden="true" size={24}/>Ontario Outdoors</h1>
-          {tool.status === "Preview" && <span class="od-tag">Preview</span>}
-        </div>
-        <nav class="od-tabs" aria-label="Field guide">
-          <button data-tab="explore" aria-pressed="true"><BookOpen size={18}/>Guide</button>
-          <button data-tab="map" aria-pressed="false"><Map size={18}/>Map</button>
-          <button data-tab="saved" aria-pressed="false"><Bookmark size={18}/>Saved</button>
-          <button data-tab="offline" aria-pressed="false"><Download size={18}/>Offline</button>
-        </nav>
+      <div class="od-identity">
+        <a href="/utilities/" aria-label="Back to utilities" title="Back to utilities"><ChevronLeft size={18}/></a>
+        <Trees aria-hidden="true" size={25}/><h1 id="od-heading">{tool.title}</h1>
+        {tool.status === "Preview" && <span class="od-tag">Preview</span>}
+      </div>
+      <nav class="od-tabs" aria-label="Hunting map">
+        <button data-tab="map" aria-pressed="true"><Map size={17}/>Map</button>
+        <button data-tab="saved" aria-pressed="false"><Bookmark size={17}/>Saved</button>
+        <button data-tab="offline" aria-pressed="false"><Download size={17}/>Offline</button>
+      </nav>
+      <div class="od-utilities">
+        <button class="od-icon" id="od-info" aria-label="Guide and sources" title="Guide and sources"><Info size={18}/></button>
         <a id="outdoors-account" class="od-account" href={href}>Sign in</a>
       </div>
     </header>
     <div id="od-announce" aria-live="polite" class="sr-only"></div>
     <div id="od-feedback" role="status" hidden></div>
-    <section class="od-panel" id="outdoors-panel" tabindex="-1" aria-labelledby="od-heading">
-      <div id="od-loading" class="od-wrap" role="status">Opening the field guide…</div>
-      <noscript>Enable JavaScript to search the guide. Read the <a href="https://www.ontario.ca/document/ontario-fishing-regulations-summary">fishing</a>, <a href="https://www.ontario.ca/document/ontario-hunting-regulations-summary">hunting</a> and <a href="https://www.ontario.ca/page/ontario-trapping-regulations-summary">trapping</a> guides online.</noscript>
-      <section id="od-explore" aria-label="Look up a season" hidden>
-        <div class="od-banner">
-          <div class="od-wrap od-banner-inner">
-            <OutdoorsShore/>
-            <div class="od-intro">
-              <h2>What’s in season?</h2>
-              <p>Find a place or compare seasons across Ontario.</p>
-            </div>
+    <section id="outdoors-panel" tabindex="-1" aria-labelledby="od-heading">
+      <div id="od-loading" role="status">Opening the hunting map…</div>
+      <noscript>Enable JavaScript to browse the map or read the <a href="https://www.ontario.ca/document/ontario-hunting-regulations-summary">Ontario hunting guide</a>.</noscript>
+      <section id="od-workspace" aria-label="Find a wildlife management unit" hidden>
+        <div class="od-sidebar">
+          <div class="od-tools">
             <div class="od-searchbar">
               <div id="od-search-wrap">
                 <form id="od-search-form" role="search" autocomplete="off">
-                  <Search size={20} aria-hidden="true"/>
-                  <input id="od-search" type="search" aria-label="Search by water, park, town, zone, species, season type or coordinates"
-                    placeholder="Place, species or season" maxlength="140" autocomplete="off" spellcheck="false"
-                    aria-controls="od-suggestions" enterkeyhint="search"/>
-                  <button type="button" id="od-clear-search" class="od-icon" aria-label="Clear search" hidden><X size={18}/></button>
+                  <Search size={18} aria-hidden="true"/>
+                  <input id="od-search" type="search" aria-label="Find a WMU, town, park, species or coordinates"
+                    placeholder="WMU, town or coordinates" maxlength="140" autocomplete="off" spellcheck="false"
+                    aria-controls="od-suggestions" aria-expanded="false" enterkeyhint="search"/>
+                  <button type="button" id="od-clear-search" class="od-icon" aria-label="Clear search" hidden><X size={17}/></button>
                 </form>
                 <div id="od-suggestions" aria-label="Search suggestions" hidden></div>
               </div>
-              <button class="od-icon" id="od-locate" aria-label="Find my location" title="Find my location"><Crosshair size={19}/><span>Use my location</span></button>
+              <button class="od-icon" id="od-locate" aria-label="Find my location" title="Find my location"><Crosshair size={19}/></button>
+              <button class="od-icon" id="od-map-edit" aria-label="Edit filters" aria-expanded="false" aria-controls="od-controls"><ListFilter size={19}/></button>
             </div>
-            <button id="od-map-edit" class="od-button" aria-label="Edit map filters" aria-expanded="false" aria-controls="od-controls"><ListFilter size={18}/><span>Filters</span></button>
-          </div>
-        </div>
-        <div class="od-fields" id="od-controls">
-          <div class="od-wrap">
-            <div class="od-activity">
-              <div class="od-switch" role="group" aria-label="Activity">
-                <button id="od-fishing" aria-pressed="true"><Fish size={19}/>Fishing</button>
-                <button id="od-hunting" aria-pressed="false"><Trees size={19}/>Hunting</button>
-                <button id="od-trapping" aria-pressed="false"><PawPrint size={19}/>Trapping</button>
+            <div class="od-fields" id="od-controls">
+              <div class="od-field-head">
+                <span>Season filters</span>
+                <button id="od-reset" class="od-link"><RotateCcw size={14}/>Reset</button>
               </div>
-              <button id="od-reset" class="od-link" hidden><RotateCcw size={15}/>Reset</button>
-            </div>
-            <div class="od-finder">
-              <label for="od-zone">
-                <span id="od-zone-label">Fishing zone</span>
-                <span class="od-select-body">
-                  <select id="od-zone"></select>
-                  <span id="od-zone-text" aria-hidden="true"></span>
-                  <ChevronDown size={15} aria-hidden="true"/>
-                </span>
+              <label class="od-field" for="od-species">Species
+                <span class="od-input"><select id="od-species"></select><ChevronDown size={15}/></span>
               </label>
-              <div class="od-species">
-                <label for="od-species">Species<span class="od-select-body"><select id="od-species"></select><span id="od-species-text" aria-hidden="true"></span><ChevronDown size={15} aria-hidden="true"/></span></label>
-                <div id="od-species-save" hidden></div>
-              </div>
-              <label id="od-season-label" for="od-season" hidden>Season type<span class="od-select-body"><select id="od-season"></select><span id="od-season-text" aria-hidden="true"></span><ChevronDown size={15} aria-hidden="true"/></span></label>
-              <div class="od-when">
-                <div><label for="od-date">Date</label><button id="od-today" type="button" class="od-link">Today</button></div>
+              <label class="od-field" for="od-method">Method
+                <span class="od-input"><select id="od-method"></select><ChevronDown size={15}/></span>
+              </label>
+              <div class="od-field">
+                <div class="od-when"><label for="od-date">Date</label><button class="od-link" id="od-today">Today</button></div>
                 <input id="od-date" type="date" required/>
               </div>
-              <details id="od-options">
-                <summary><ListFilter size={16}/><span id="od-options-label">Filters</span><ChevronDown size={15}/></summary>
-                <div class="od-filters">
-                  <label id="od-licence-label" for="od-licence">Fishing licence
-                    <select id="od-licence"><option value="sport">Sport</option><option value="conservation">Conservation</option></select>
-                  </label>
-                  <label id="od-residency-label" for="od-residency">Residency
-                    <select id="od-residency"><option value="ontario">Ontario</option><option value="canada">Elsewhere in Canada</option><option value="visitor">Outside Canada</option></select>
-                  </label>
-                  <label class="od-check"><input id="od-active" type="checkbox"/>In season on this date</label>
-                  <p class="od-fine">Dates alone don’t establish permission. Check local rules and licence conditions.</p>
-                  <button class="od-button od-primary od-wide" id="od-done">Done</button>
-                </div>
-              </details>
+              <label class="od-field" for="od-residency">Residency
+                <span class="od-input"><select id="od-residency">
+                  <option value="ontario">Ontario</option><option value="canada">Other Canadian</option><option value="visitor">Outside Canada</option>
+                </select><ChevronDown size={15}/></span>
+              </label>
+              <button id="od-done" class="od-button od-primary">Show map</button>
             </div>
-            <button class="od-button od-primary od-wide" id="od-apply-map">Show map</button>
+            <button id="od-compact" class="od-compact" aria-controls="od-controls"></button>
           </div>
+          <section id="od-sheet" aria-label="Seasons by unit">
+            <button id="od-expand" aria-controls="od-results" aria-expanded="false">
+              <span id="od-caption"></span><ChevronUp size={18}/>
+            </button>
+            <div id="od-guide-state" role="status"></div>
+            <div id="od-results" tabindex="-1" aria-label="Hunting seasons"></div>
+          </section>
         </div>
-        <div class="od-wrap" id="od-results" tabindex="-1"></div>
+        <section class="od-map" id="od-map" aria-label="Ontario wildlife management units">
+          <div id="od-canvas" aria-label="Interactive Ontario map. Search or choose a WMU for the same information."></div>
+          <div class="od-controls">
+            <button class="od-icon" id="od-in" aria-label="Zoom in" title="Zoom in"><Plus size={19}/></button>
+            <button class="od-icon" id="od-out" aria-label="Zoom out" title="Zoom out"><Minus size={19}/></button>
+            <button class="od-icon" id="od-fit" aria-label="Show Ontario" title="Show Ontario"><Maximize size={17}/></button>
+            <button class="od-icon" id="od-layers" aria-label="Map layers" title="Map layers"
+              aria-expanded="false" aria-controls="od-layer-list"><Layers size={19}/></button>
+          </div>
+          <div id="od-layer-list" role="group" aria-label="Map layers" hidden>
+            <strong class="od-heading">Map layers</strong>
+            <label class="od-check"><input type="checkbox" id="od-showParks"/><i class="od-marker od-park-key"></i>Parks and reserves</label>
+            <div class="od-layer-files">
+              <label class="od-check" hidden><input type="checkbox" id="od-visible-roads"/>Ontario roads</label>
+              <label class="od-check" hidden><input type="checkbox" id="od-visible-trails"/>Ontario trails</label>
+              <label class="od-check" hidden><input type="checkbox" id="od-visible-relief"/>Regional contours</label>
+              <label class="od-check" hidden><input type="checkbox" id="od-visible-algonquin"/>Algonquin detail</label>
+            </div>
+            <button type="button" class="od-link" id="od-layer-link">Manage offline maps</button>
+          </div>
+          <div class="od-map-caption">
+            <div id="od-map-note" role="status" hidden></div>
+            <div id="od-legend"></div>
+          </div>
+          <div class="od-credit"><span id="od-overview-credit">Natural Earth · Ontario</span><a id="od-base-credit" href="https://www.openstreetmap.org/copyright" hidden target="_blank" rel="noreferrer noopener">© OpenStreetMap contributors</a><button id="od-credits">Map sources</button></div>
+        </section>
       </section>
-      <section id="od-saved" class="od-wrap od-subpage" aria-label="Saved places and species" hidden></section>
-      <section id="od-offline" class="od-wrap od-subpage" aria-label="Offline downloads" hidden></section>
-      <section id="od-about" class="od-wrap od-subpage" aria-label="Field guide information" hidden></section>
+      <section id="od-saved" class="od-subpage" aria-label="Saved units and species" hidden></section>
+      <section id="od-offline" class="od-subpage" aria-label="Offline downloads" hidden></section>
+      <section id="od-about" class="od-subpage" aria-label="Guide and sources" hidden></section>
     </section>
-    <section class="od-map" id="od-map" aria-label="Ontario reference map" hidden>
-      <div id="od-canvas" aria-label="Interactive Ontario map. Search or choose a zone for the same information."></div>
-      <div class="od-controls">
-        <button class="od-icon" id="od-in" aria-label="Zoom in" title="Zoom in"><Plus size={19}/></button>
-        <button class="od-icon" id="od-out" aria-label="Zoom out" title="Zoom out"><Minus size={19}/></button>
-        <button class="od-icon" id="od-fit" aria-label="Show Ontario" title="Show Ontario"><Maximize size={17}/></button>
-        <button class="od-icon" id="od-layers" aria-label="Map layers" title="Map layers"
-          aria-expanded="false" aria-controls="od-layer-list"><Layers size={19}/></button>
-      </div>
-      <div id="od-layer-list" role="group" aria-label="Map layers" hidden>
-        <strong class="od-heading">Map layers</strong>
-        <label class="od-check"><input type="checkbox" id="od-showWaters"/><i class="od-marker od-water-key"></i>Named waters</label>
-        <label class="od-check"><input type="checkbox" id="od-showAccess"/><i class="od-marker od-access-key"></i>Access points</label>
-        <label class="od-check"><input type="checkbox" id="od-showParks"/><i class="od-marker od-park-key"></i>Parks and reserves</label>
-        <div class="od-layer-files">
-          <label class="od-check" hidden><input type="checkbox" id="od-visible-roads"/>Ontario roads</label>
-          <label class="od-check" hidden><input type="checkbox" id="od-visible-trails"/>Ontario trails</label>
-          <label class="od-check" hidden><input type="checkbox" id="od-visible-relief"/>Regional contours</label>
-          <label class="od-check" hidden><input type="checkbox" id="od-visible-algonquin"/>Algonquin detail</label>
-        </div>
-        <button type="button" class="od-link" id="od-layer-link">Manage offline maps</button>
-      </div>
-      <div class="od-map-caption">
-        <div id="od-map-note" role="status" hidden></div>
-        <div id="od-legend"></div>
-      </div>
-      <div class="od-credit"><span id="od-overview-credit">Natural Earth · Ontario</span><a id="od-base-credit" href="https://www.openstreetmap.org/copyright" hidden target="_blank" rel="noreferrer noopener">© OpenStreetMap contributors</a><button id="od-credits">Map sources</button></div>
-    </section>
-    <div class="od-map-action" id="od-map-action" hidden>
-      <div id="od-map-selection" aria-live="polite"></div>
-      <button class="od-button od-primary" id="od-see-rules">View rules<ArrowRight size={16}/></button>
-    </div>
     <template id="od-icons">
       <span data-icon="bookmark"><Bookmark size={17}/></span>
       <span data-icon="saved"><BookmarkCheck size={18}/></span>
@@ -170,9 +142,9 @@ const base = "/utilities/ontario-outdoors/";
       <span data-icon="calendar"><CalendarDays size={16}/></span>
       <span data-icon="layers"><Layers size={16}/></span>
       <span data-icon="map"><Map size={16}/></span>
-      <span data-icon="pin"><Crosshair size={17}/></span>
-      <span data-icon="fish"><Fish size={19}/></span>
-      <span data-icon="wildlife"><PawPrint size={19}/></span>
+      <span data-icon="down"><ChevronDown size={17}/></span>
+      <span data-icon="alert"><CircleAlert size={16}/></span>
+      <span data-icon="info"><Info size={16}/></span>
     </template>
   </div>
   <script>

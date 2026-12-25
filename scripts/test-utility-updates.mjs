@@ -15,7 +15,22 @@ try {
     ["narrow", { ...devices["Pixel 7"], viewport: { width: 320, height: 568 } }],
   ]) {
     const context = await browser.newContext({ ...device, serviceWorkers: "block" });
-    await context.route((url) => url.origin !== origin && url.hostname !== "tile.openstreetmap.org", (route) => route.abort());
+    if (process.argv.includes("--in-process")) {
+      // Workspaces without loopback access can test the same built assets
+      // in process, including HEAD probes for updated bundles.
+      await context.route("**/*", async (route) => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin || url.pathname.includes("/api/")) return route.abort();
+        const path = url.pathname + (url.pathname.endsWith("/") ? "index.html" : "");
+        try {
+          await route.fulfill({ path: resolve("dist", "." + path), headers: { "cache-control": "no-store" } });
+        } catch {
+          await route.fulfill({ status: 404 });
+        }
+      });
+    } else {
+      await context.route((url) => url.origin !== origin && url.hostname !== "tile.openstreetmap.org", (route) => route.abort());
+    }
     try {
       for (const [slug, entry] of [
         ["pokemon-binder", ""],
@@ -67,9 +82,13 @@ try {
         if (shareToken) {
           await expect(page.locator("#shared-read-only")).toBeVisible();
         } else if (slug === "ontario-outdoors") {
-          await page.locator("#od-zone").selectOption("17");
-          await page.locator("#od-species").selectOption("fishing:walleye");
-          await expect(page.locator("#od-results")).toContainText("Walleye");
+          await page.locator("#od-search").fill("WMU 73");
+          await page.locator("#od-search").press("Enter");
+          await expect(page.locator("#od-zone")).toHaveValue("73");
+          if (await page.locator("#od-map-edit").isVisible()) await page.click("#od-map-edit");
+          await page.locator("#od-species").selectOption("hunting:wild-turkey");
+          if (await page.locator("#od-done").isVisible()) await page.click("#od-done");
+          await expect(page.locator("#od-results")).toContainText("Wild Turkey");
         } else if (slug === "screen-cut-calculator") {
           await page.locator("#opening-width").fill("815");
           await page.locator("#opening-height").fill("536");
@@ -150,8 +169,8 @@ try {
           expect(new URL(page.url()).hash).toBe(`#${shareToken}`);
           await expect(page.locator("#shared-read-only")).toBeVisible();
         } else if (slug === "ontario-outdoors") {
-          await expect(page.locator('#od-zone option[value="17"]')).toHaveCount(1);
-          await expect(page.locator("#od-results")).toBeVisible();
+          await expect(page.locator("#od-map")).toBeVisible();
+          await expect(page.locator('.od-unit[data-zone="73"]')).toHaveCount(1);
         } else if (slug === "screen-cut-calculator") {
           await expect(page.locator("#opening-width")).toHaveValue("815");
           await expect(page.locator("#opening-height")).toHaveValue("536");

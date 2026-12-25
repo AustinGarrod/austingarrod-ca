@@ -166,11 +166,16 @@ export function zoneBounds(layers: Boundary[], activity: Activity, zone: string)
     Math.max(...features.map((f) => f.bbox[3])),
   ];
 }
-export const colours: Record<Status, string> = {
+// Date-only comparisons are map colours, never legal season statuses.
+export type MapTone = Status | "listed" | "other";
+export const colours: Record<MapTone, string> = {
+  listed: "#5034a5",
+  other: "#616f81",
   open: "#007465",
   closed: "#b9442d",
   release: "#2566ae",
   restricted: "#9f6200",
   local: "#775790",
-  check: "#607584",
+  check: "#765098",
+  none: "#69757c",
 };

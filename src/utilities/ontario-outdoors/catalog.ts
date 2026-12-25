@@ -9,7 +9,7 @@ export interface Catalogue extends Guide {
   boundaries: Boundary[];
 }
 interface Index {
-  schema: 1;
+  schema: 2;
   edition: string;
   files: Record<string, { bytes: number; sha256: string }>;
 }
@@ -22,10 +22,45 @@ const base = root + "data/",
   api = "/api/v1/outdoors.php";
 const digest = /^[a-f0-9]{64}$/;
 
+// Only the v1 storage and account readers still share these collections.
+// No retired activity files are needed to install or refresh the map.
+export const inactive: Pick<Guide, "fishing" | "locations" | "access"> = {
+  fishing: {
+    schema: 1,
+    from: "",
+    through: "",
+    rules: [],
+    notes: {},
+    sha256: "",
+    source: "",
+    credit: "",
+    sheets: {},
+  },
+  locations: { schema: 1, edition: "", waters: [], sanctuaries: {} },
+  access: { via: "", sites: [] },
+};
+
 export async function cached(): Promise<Catalogue | undefined> {
   const stored = await read<Catalogue>("guide", "data").catch(() => undefined);
   if (!stored) return;
   stored.bulletin = (await read<Verified>("guide", "bulletin:" + stored.edition).catch(() => null)) ?? null;
+  // Older installations may be offline the first time the new shell runs.
+  // Keep the original entry until a full v2 download succeeds. Present its
+  // hunting dates as reference only and leave map archives untouched.
+  if (!stored.hunting.rules[0]?.methods) {
+    return {
+      ...stored,
+      ...inactive,
+      trapping: undefined,
+      atlas: { ...stored.atlas, layers: stored.atlas.layers.filter((l) => l.kind !== "fmz") },
+      boundaries: stored.boundaries.filter((b) => b.properties.kind !== "fmz"),
+      sources: stored.sources.filter(
+        (s) =>
+          !["map:fmz", "map:access", "fishing", "trapping"].includes(s.scope) && !s.scope.startsWith("fmz:"),
+      ),
+      bulletin: stored.bulletin && { ...stored.bulletin, held: true, checks: {} },
+    };
+  }
   return stored;
 }
 
@@ -41,27 +76,15 @@ async function install(index: Index): Promise<Catalogue> {
       throw new Error("Invalid guide file.");
     return checkedJSON<T>(await openPublic(base + name, 90000), ref.sha256, ref.bytes);
   }
-  const [fishing, hunting, trapping, locations, authorities, sources, overview, atlas, access] =
-    await Promise.all([
-      file<Guide["fishing"]>("fishing.json"),
-      file<Guide["hunting"]>("hunting.json"),
-      file<NonNullable<Guide["trapping"]>>("trapping.json"),
-      file<Guide["locations"]>("waters.json"),
-      file<Guide["authorities"]>("authorities.json"),
-      file<Guide["sources"]>("sources.json"),
-      file<Collection>("overview.json"),
-      file<Atlas>("atlas.json"),
-      file<Guide["access"]>("access.json"),
-    ]);
-  if (
-    locations.edition !== fishing.sha256 ||
-    locations.schema !== 1 ||
-    fishing.schema !== 1 ||
-    hunting.schema !== 1 ||
-    trapping.schema !== 1 ||
-    atlas.schema !== 1
-  )
-    throw new Error("The guide editions differ.");
+  const [hunting, authorities, sources, overview, atlas] = await Promise.all([
+    file<Guide["hunting"]>("hunt/hunting.json"),
+    file<Guide["authorities"]>("hunt/authorities.json"),
+    file<Guide["sources"]>("hunt/sources.json"),
+    file<Collection>("overview.json"),
+    file<Atlas>("hunt/atlas.json"),
+  ]);
+  if (hunting.schema !== 1 || atlas.schema !== 1 || !hunting.rules.every((r) => Array.isArray(r.methods)))
+    throw new Error("The hunting guide and map editions differ.");
   const boundaries: Boundary[] = [];
   for (const l of atlas.layers) {
     if (!/^boundaries\/[a-z-]+\.geojson$/.test(l.file)) throw new Error("Invalid map layer.");
@@ -75,13 +98,10 @@ async function install(index: Index): Promise<Catalogue> {
   }
   return {
     edition: index.edition,
-    fishing,
+    ...inactive,
     hunting,
-    trapping,
-    locations,
     authorities,
     sources,
-    access,
     overview,
     atlas,
     boundaries,
@@ -95,7 +115,20 @@ export function corrected(data: Catalogue): Guide {
   function apply<T extends NonNullable<Guide["trapping"]>>(guide: T) {
     return {
       ...guide,
-      rules: guide.rules.map((r) => (release?.changes[r.id] ? { ...r, ...release.changes[r.id] } : r)),
+      rules: guide.rules.map((r) => {
+        const correction = release?.changes[r.id];
+        if (!correction) return r;
+        const updated = { ...r, ...correction };
+        if (
+          updated.yearRound &&
+          (updated.mode !== "open" ||
+            updated.windows.length !== 1 ||
+            updated.windows[0][0] !== guide.from ||
+            updated.windows[0][1] !== guide.through)
+        )
+          delete updated.yearRound;
+        return updated;
+      }),
     };
   }
   return {
@@ -212,7 +245,7 @@ export async function refresh(
     } catch {
       /* Lost coverage. Keep the provider's timestamp. */
     }
-    if (index && index.schema === 1 && digest.test(index.edition) && current?.edition !== index.edition) {
+    if (index && index.schema === 2 && digest.test(index.edition) && current?.edition !== index.edition) {
       try {
         // Replace the cached snapshot only after every file and geometry passed verification.
         current = await install(index);

@@ -22,7 +22,7 @@ switch ($request->action) {
         break;
     case 'simulate-change':
         $after = "Example for a local test\nRevised text";
-        $row = outdoors_source($db,$root,$request->source ?? 'fmz-17');
+        $row = outdoors_source($db,$root,$request->source ?? 'turkey');
         outdoors_record($db,$row,['format'=>'text','content'=>$after,'hash'=>hash('sha256',$after)],null,time()-1);
         break;
     case 'release':

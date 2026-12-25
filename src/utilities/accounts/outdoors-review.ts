@@ -1,5 +1,5 @@
 import { requestUtilityAdmin } from "../../../packages/accounts/client";
-import { type LocalRule, type Rule, type Source } from "../ontario-outdoors/model";
+import { methodLabels, type LocalRule, type Rule, type Source } from "../ontario-outdoors/model";
 import { seasonLabel } from "../ontario-outdoors/seasons";
 import { maxAge, validDate } from "../ontario-outdoors/rules";
 import { sha256 } from "../ontario-outdoors/storage";
@@ -147,7 +147,7 @@ function amendments(
   query.type = "search";
   restrictions.type = "checkbox";
   warning.role = "status";
-  for (const key of ["open", "closed", "restricted", "inherit", "unknown"]) mode.add(new Option(key, key));
+  for (const key of ["open", "closed", "restricted", "unknown"]) mode.add(new Option(key, key));
   const current = () => info.rules.find((r) => r.id === choose.value);
   function show() {
     const r = current();
@@ -156,6 +156,7 @@ function amendments(
       ? [
           r.id,
           seasonLabel(r),
+          r.methods?.length ? r.methods.map((m) => methodLabels[m]).join(", ") : "No classified method",
           r.area,
           r.district,
           r.resident,
@@ -180,7 +181,7 @@ function amendments(
     choose.replaceChildren(
       ...info.rules
         .filter((r) =>
-          [r.id, r.zone, r.area, r.species, seasonLabel(r)].join(" ").toLowerCase().includes(term),
+          [r.id, r.zone, r.area, r.species, r.huntCode, seasonLabel(r), r.methods?.map((m) => methodLabels[m]).join(" ")].join(" ").toLowerCase().includes(term),
         )
         .sort((a, b) => (order ? Number(unresolved(b)) - Number(unresolved(a)) : 0))
         .map(
@@ -243,7 +244,7 @@ function amendments(
   );
   form.append(
     el("h4", "Affected rules · " + info.rules.length),
-    label("Filter by unit, species, water or ID", query),
+    label("Filter by WMU, species, method or ID", query),
     label("Entry", choose),
     scope,
     label("Published season", season),
@@ -297,14 +298,13 @@ function localChanges(
         effect = el("select"),
         from = el("input"),
         through = el("input");
-      for (const k of ["both", "fishing", "hunting", "trapping"])
-        activity.add(new Option(k === "both" ? "Fishing and hunting" : k, k));
+      activity.add(new Option("Hunting", "hunting"));
       for (const k of ["note", "restricted", "closed"]) effect.add(new Option(k, k));
       from.type = through.type = "date";
       if (r) {
         scope.value = r.applies;
         text.value = r.text;
-        activity.value = r.activity;
+        activity.value = "hunting";
         effect.value = r.effect;
         from.value = r.from || "";
         through.value = r.through || "";

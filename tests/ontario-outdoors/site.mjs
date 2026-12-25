@@ -32,7 +32,7 @@ export function fixtures(nativeTerrain = false) {
     requests = [],
     errors = [];
   const adminApps = [...text("/account/admin/index.html").matchAll(/data-admin-app="([^"]+)"/g)].map((m) => m[1]);
-  assert(adminApps.includes("ontario-outdoors"), "Missing the Ontario Outdoors admin totals");
+  assert(adminApps.includes("ontario-outdoors"), "Missing the Ontario Hunting Map admin totals");
   const state = {
     user: null,
     offline: false,
@@ -53,7 +53,7 @@ export function fixtures(nativeTerrain = false) {
   };
   const flags = { enabled: true, migrationEnabled: true, csrfToken: "browser-session-fixture" };
   const notice = JSON.parse(php({ action: "initialize" }));
-  assert.equal(notice.checks["fmz-17"].approved, true);
+  assert.equal(notice.checks["turkey"].approved, true);
   async function api(r, url) {
     const request = r.request();
     if (url.pathname === "/api/v1/outdoors.php") {

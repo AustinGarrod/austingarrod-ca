@@ -3,13 +3,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium, expect } from "@playwright/test";
+import { chromium, webkit, expect } from "@playwright/test";
 
-const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
-const file = pathToFileURL(resolve(process.argv[2] ?? "output/ontario-outdoors/Ontario Outdoors.html")).href;
+const browser =
+  process.env.OUTDOORS_WEBKIT === "1"
+    ? await webkit.launch()
+    : await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+const file = pathToFileURL(
+  resolve(process.argv[2] ?? "output/ontario-outdoors/Ontario Hunting Map.html"),
+).href;
 const ledger = pathToFileURL(resolve(process.argv[3] ?? "output/ontario-outdoors/jurisdictions.html")).href;
 const total = JSON.parse(
-  readFileSync("public/utilities/ontario-outdoors/data/authorities.json", "utf8"),
+  readFileSync("public/utilities/ontario-outdoors/data/hunt/authorities.json", "utf8"),
 ).length;
 try {
   for (const [width, height] of [
@@ -33,30 +38,77 @@ try {
         console.error(errors.at(-1));
       }
     });
+    await page.addInitScript(() => {
+      document.addEventListener(
+        "DOMContentLoaded",
+        () => {
+          const lib = window.maplibregl;
+          if (!lib) return;
+          lib.Map = class extends lib.Map {
+            constructor(options) {
+              super(options);
+              window.field = this;
+            }
+          };
+        },
+        { once: true },
+      );
+    });
     await page.goto(file);
-    await expect(page.locator("#od-zone option")).toHaveCount(21);
-    await expect(page.locator("#od-map")).toBeHidden();
-    await page.locator('[data-tab="map"]').click();
+    await expect(page.locator("#od-map")).toBeVisible();
     await expect(page.locator("#od-canvas")).toHaveAttribute("data-loaded", "true");
-    await page.locator('[data-tab="explore"]').click();
     await expect(page.locator("#outdoors-account")).toHaveText("Local preview");
-    await page.locator("#od-search").fill("Lake Scugog");
-    await page.locator("#od-suggestions button").first().click();
-    await expect(page.locator("#od-zone")).toHaveValue("17");
-    await page.locator("#od-species").selectOption("fishing:walleye");
-    await expect(page.locator("#od-results")).toContainText("Check current rules");
-    await expect(page.locator("#od-results .od-rule").first()).toContainText(
-      /Closed · Jan 1, 2026 – Dec 31, 2026/,
+    await expect(page.locator(".od-unit")).toHaveCount(151);
+    await page.waitForFunction(
+      () =>
+        window.field?.loaded() && window.field.queryRenderedFeatures({ layers: ["zone-label"] }).length > 0,
     );
-    await page.locator("#od-search").fill("Earl Rowe Provincial Park");
+    const initialHeight = await page.locator("#od-canvas canvas").evaluate((c) => c.height);
+    const mobile = width < 781;
+    if (mobile) await page.click("#od-map-edit");
+    await page.locator("#od-species").selectOption("hunting:wild-turkey");
+    await page.locator("#od-date").fill("2026-10-20");
+    // No blur or button press should be needed to commit a complete date.
+    await expect(page.locator("#od-legend")).toContainText("Verify all");
+    if (mobile) await page.click("#od-done");
+    await expect(page.locator(".od-province .od-totals")).toContainText("151 to verify");
+    await expect(page.locator(".od-unit[data-zone='73']")).toHaveAttribute("data-status", "check");
+    await expect(page.locator(".od-unit[data-zone='1A']")).toHaveAttribute("data-status", "check");
+    const tones = await page.evaluate(() => {
+      const fill = window.field.getPaintProperty("zones", "fill-color");
+      return ["73", "1A"].map((zone) => fill[fill.indexOf(zone) + 1]);
+    });
+    assert.deepEqual(tones, ["#5034a5", "#616f81"]);
+    await page.locator("#od-search").fill("WMU 73");
     await page.locator("#od-suggestions button").first().click();
-    const area = page.locator("#od-results .od-authority").first();
-    await expect(area).toContainText("Named water rules");
-    await area
-      .getByRole("button", { name: /Boyne River/ })
-      .first()
-      .click();
-    await expect(page.locator("#od-results")).toContainText("Tosorontio");
+    await expect(page.locator("#od-zone")).toHaveValue("73");
+    await expect(page.locator("#od-results")).toContainText("Check current rules");
+    await expect(page.locator(".od-method[data-method=bow]")).toContainText("Oct 31, 2026");
+    await expect(page.locator(".od-method[data-method=shotgun]")).toContainText("Oct 25, 2026");
+    await expect(page.locator(".od-method .od-flag.open")).toHaveCount(0);
+    await page.waitForFunction(
+      () =>
+        window.field?.loaded() &&
+        window.field
+          .queryRenderedFeatures({ layers: ["zone-label"] })
+          .some((f) => f.properties.key === "wmu:73"),
+    );
+    if (mobile) {
+      const height = await page.locator("#od-canvas canvas").evaluate((c) => c.height);
+      assert.equal(height, initialHeight, "The sheet should not resize the WebGL buffer");
+    }
+    if (mobile) await page.click("#od-map-edit");
+    await page.locator("#od-species").selectOption("hunting:ducks");
+    if (mobile) await page.click("#od-done");
+    for (const method of ["falconry", "muzzle"]) {
+      const row = page.locator(".od-method[data-method=" + method + "]");
+      await expect(row).toContainText("Verify");
+      await expect(row.locator(".od-dates")).toHaveCount(0);
+    }
+    await expect(page.locator(".od-method[data-method=shotgun]")).toContainText("Date listed");
+    await page.locator("#od-search").fill("Hardy Lake Provincial Park");
+    await page.locator("#od-suggestions button").first().click();
+    await expect(page.locator("#od-results")).toContainText("lists hunting as prohibited");
     await page.locator('[data-tab="offline"]').click();
     await expect(page.locator("#od-offline")).toContainText("Offline preview");
     await expect(page.getByLabel("Show Ontario roads on map")).toBeChecked();
@@ -72,19 +124,16 @@ try {
     await expect(page.locator("#od-base-credit")).toBeVisible();
     await page.locator('[data-tab="saved"]').click();
     await expect(page.locator("#od-saved")).toContainText("requires the website");
-    await page.locator('[data-tab="explore"]').click();
-    await page.locator("#od-hunting").click();
-    await expect(page.locator("#od-zone option")).toHaveCount(152);
+    await page.locator('[data-tab="map"]').click();
+    await page.locator("#od-search").fill("WMU 3");
+    await page.locator("#od-search").press("Enter");
+    await expect(page.locator("#od-zone option")).toHaveCount(151);
+    if (mobile) await page.click("#od-map-edit");
     await page.locator("#od-species").selectOption("hunting:moose");
-    await expect(page.locator("#od-results")).toContainText("151 wildlife units");
-    await page.locator("#od-season").selectOption("archery");
-    await page.locator("#od-zone").selectOption("3");
+    await page.locator("#od-method").selectOption("bow");
+    if (mobile) await page.click("#od-done");
     await expect(page.locator("#od-results")).toContainText("Bows only");
-    await page.locator("#od-trapping").click();
-    await expect(page.locator("#od-zone")).toHaveValue("3");
-    await page.locator("#od-species").selectOption("trapping:beaver");
-    await expect(page.locator(".od-event").first()).toContainText("Trapping");
-    await expect(page.locator(".od-outcome")).toContainText("Check current rules");
+    await expect(page.locator("#od-results")).not.toContainText("Trapping");
     await expect(page.locator("#od-map-note")).toBeHidden();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2), false);
     await page.goto(ledger);
@@ -97,11 +146,11 @@ try {
     await page.locator("#kind").selectOption({ label: "Provincial park" });
     await expect(shown).toHaveText("344 of " + total + " records");
     await page.locator("#state").selectOption({ label: "Local summary" });
-    await page.locator("#query").fill("Old Ausable Channel");
+    await page.locator("#query").fill("Hardy Lake");
     await expect(shown).toHaveText("1 of " + total + " records");
     const entry = page.locator("tbody tr:not([hidden])");
     await entry.locator("summary").click();
-    await expect(entry).toContainText("Pinery Provincial Park");
+    await expect(entry).toContainText("Hardy Lake Provincial Park");
     await expect(entry.getByRole("link", { name: "Contact" })).toHaveAttribute("href", /^https:/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2), false);
     await context.close();

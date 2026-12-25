@@ -43,4 +43,4 @@ const body =
   ";\n" +
   source;
 await writeFile(join(path, "sw.js"), body);
-console.log("Ontario Outdoors shell · " + assets.length + " files · " + version.slice(0, 12));
+console.log("Ontario Hunting Map shell · " + assets.length + " files · " + version.slice(0, 12));

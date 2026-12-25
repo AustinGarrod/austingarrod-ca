@@ -207,7 +207,8 @@ export class Offline {
         button("View bounds", () => this.focus(r.bounds), "od-link"),
       ),
     );
-    const zones = r.zones?.map((z) => z.replace(/([A-E])(\d)$/, "$1-$2")) ?? [];
+    const zones =
+      r.zones?.filter((z) => z.startsWith("WMU ")).map((z) => z.replace(/([A-E])(\d)$/, "$1-$2")) ?? [];
     const terms = this.areaQuery.toLowerCase().trim();
     const found = names.filter((n) => n.toLowerCase().includes(terms)).slice(0, 2);
     if (found.length) row.append(fine(found.join(" · ")));
@@ -240,7 +241,7 @@ export class Offline {
       credits.append(fine(label + " · " + p.date), external(p.attribution, p.license));
     }
     row.append(
-      disclosure("Zones and map credits", ...(zones.length ? [fine(zones.join(" · "))] : []), credits),
+      disclosure("WMUs and map credits", ...(zones.length ? [fine(zones.join(" · "))] : []), credits),
     );
     return row;
   }
@@ -252,7 +253,8 @@ export class Offline {
     point?: Point,
     zone?: string,
   ) {
-    const ready = this.shell.state === "ready" && guideSaved && !this.disabled;
+    const ready =
+      this.shell.state === "ready" && guideSaved && !!data.hunting.rules[0]?.methods && !this.disabled;
     const saving = this.shell.state === "saving" && !this.disabled;
     const different = this.shell.state === "different";
     const root = div(
@@ -270,10 +272,8 @@ export class Offline {
     }
     const details = disclosure(
       "Guide dates and storage",
-      fine("Fishing · " + dated(data.fishing.from, data.fishing.through)),
       fine("Hunting · " + dated(data.hunting.from, data.hunting.through)),
       fine("Migratory birds · " + dated(data.hunting.federalFrom, data.hunting.federalThrough)),
-      ...(data.trapping ? [fine("Trapping · " + dated(data.trapping.from, data.trapping.through))] : []),
       fine(
         "After 48 hours without a successful source check, dates remain readable and season labels switch to “Check current rules”.",
       ),
@@ -403,12 +403,14 @@ export class Offline {
           return this.region(region, names.get(region.id) ?? [], label);
         },
         {
-          label: "Search by area, water, park, town or zone",
+          label: "Search by area, park, town or WMU",
           text: (r) =>
             [
               r.name,
-              ...(r.zones ?? []),
-              ...(r.zones ?? []).map((z) => z.replace(/([A-E])(\d)$/, "$1-$2")),
+              ...(r.zones ?? []).filter((z) => z.startsWith("WMU ")),
+              ...(r.zones ?? [])
+                .filter((z) => z.startsWith("WMU "))
+                .map((z) => z.replace(/([A-E])(\d)$/, "$1-$2")),
               ...(names.get(r.id) ?? []),
             ].join(" "),
           size: 6,

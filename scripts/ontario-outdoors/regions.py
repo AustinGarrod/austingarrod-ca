@@ -1,4 +1,4 @@
-"""Create reproducible, tile-aligned Ontario download areas from the actual FMZ and WMU polygons.
+"""Create reproducible, tile-aligned Ontario download areas from the actual WMU polygons.
 
 The default output is a public coverage plan. Add --base and --date for a local
 Protomaps or OpenMapTiles staging configuration. Files are not downloaded here.
@@ -59,41 +59,19 @@ def occupied(path):
 
 def grid(folder=DATA):
     cells=defaultdict(set)
-    for kind in ('fmz','wmu'):
-        layer=json.loads((folder/'boundaries'/(kind+'.geojson')).read_text(encoding='utf8'))
-        for f in layer['features']:
-            code=f['properties']['code']
-            for polygon in f['geometry']['coordinates']:
-                for tile in occupied(polygon[0]):
-                    cells[tile].add(kind.upper()+' '+code)
-    # A named river can continue beyond the simplified provincial outline.
-    # Include reference locations in downloads without changing zone membership.
-    waters=json.loads((folder/'waters.json').read_text(encoding='utf8'))
-    guide=json.loads((folder/'fishing.json').read_text(encoding='utf8'))
-    zones=defaultdict(set)
-    for row in guide['rules']:
-        if row.get('link'):
-            zones[row['link']].add('FMZ '+row['zone'])
-    def include(point, links):
-        if point:
-            tile=tuple(map(floor, project(*point)))
-            if tile not in cells:
-                cells[tile].update(*(zones[link] for link in links))
-    for water in waters['waters']:
-        include(water['point'], water['links'])
-    for link, points in waters['sanctuaries'].items():
-        for point in points:
-            include(point, [link])
-    for site in json.loads((folder/'access.json').read_text(encoding='utf8'))['sites']:
-        include(site['point'], [])
+    layer=json.loads((folder/'boundaries'/'wmu.geojson').read_text(encoding='utf8'))
+    for f in layer['features']:
+        code=f['properties']['code']
+        for polygon in f['geometry']['coordinates']:
+            for tile in occupied(polygon[0]):
+                cells[tile].add('WMU '+code)
     return cells
 
 
 def choose_names(folder):
     markers=defaultdict(list)
-    authorities=json.loads((folder/'authorities.json').read_text(encoding='utf8'))
-    waters=json.loads((folder/'waters.json').read_text(encoding='utf8'))['waters']
-    for a in authorities + waters:
+    authorities=json.loads((folder/'hunt'/'authorities.json').read_text(encoding='utf8'))
+    for a in authorities:
         if not a.get('point') or not a['name'] or 'Unnamed' in a['name']:
             continue
         name=a['name'].split(', ')[0]

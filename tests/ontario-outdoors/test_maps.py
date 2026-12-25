@@ -48,19 +48,12 @@ class Maps(unittest.TestCase):
     def test_province_plan(self):
         areas = regions.plan()
         self.assertEqual(len(areas),len({r['id'] for r in areas}))
-        self.assertEqual(len({z for r in areas for z in r['zones']}),171)
+        self.assertEqual(len({z for r in areas for z in r['zones']}),151)
         scugog = next(a for a in areas if a['id']=='on-9-143-185')
-        self.assertIn('FMZ 17',scugog['zones'])
+        self.assertNotIn('FMZ 17',scugog['zones'])
         self.assertIn('WMU 73',scugog['zones'])
         self.assertTrue(all(0<len(r['name'])<=120 for r in areas))
-        places = readiness.read(regions.DATA / 'waters.json')
-        points = [r['point'] for r in places['waters']] + [
-            p for group in places['sanctuaries'].values() for p in group]
-        points += [s['point'] for s in readiness.read(regions.DATA/'access.json')['sites']]
-        ids = {r['id'] for r in areas}
-        for point in filter(None, points):
-            x, y = regions.project(*point)
-            self.assertIn(f'on-{regions.ZOOM}-{floor(x)}-{floor(y)}', ids)
+        self.assertTrue(all(z.startswith('WMU ') for a in areas for z in a['zones']))
         self.assertTrue(all(readiness.covered(r['bounds'], [area['bounds'] for area in areas]) for r in areas))
 
     def test_download_coverage_detects_a_hole_between_regions(self):

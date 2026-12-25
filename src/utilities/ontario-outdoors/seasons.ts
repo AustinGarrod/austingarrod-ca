@@ -11,6 +11,7 @@ export const seasonLabels = {
   limited: "Shotgun, muzzle-loading & bows",
   "controlled-gun": "Controlled gun season",
   special: "Special administration",
+  none: "No open season",
   draw: "Elk draw",
   spring: "Spring",
   fall: "Fall",
@@ -33,7 +34,7 @@ export function isSeason(value: unknown): value is SeasonFilter {
   return (
     value === "" ||
     value === "controlled" ||
-    (typeof value === "string" && Object.hasOwn(seasonLabels, value))
+    (typeof value === "string" && value !== "none" && Object.hasOwn(seasonLabels, value))
   );
 }
 

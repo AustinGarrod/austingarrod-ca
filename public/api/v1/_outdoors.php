@@ -23,9 +23,11 @@ function outdoors_home(string $webroot): string
 function outdoors_data(string $root, string $name): array
 {
     $data = $root.'/utilities/ontario-outdoors/data/';
-    $raw = file_get_contents($data.$name.'.json');
-    if ($name !== 'catalog') {
-        $entry = outdoors_data($root, 'catalog')['files'][$name.'.json'] ?? null;
+    $catalog = $name === 'catalog' ? null : outdoors_data($root, 'catalog');
+    $file = (($catalog['schema'] ?? 1) === 2 ? 'hunt/' : '').$name.'.json';
+    $raw = file_get_contents($data.$file);
+    if ($catalog) {
+        $entry = $catalog['files'][$file] ?? null;
         if (!$entry || !hash_equals($entry['sha256'], hash('sha256', $raw))) {
             accounts_fail(503, 'edition_pending', 'An updated guide is being installed.');
         }
@@ -35,7 +37,67 @@ function outdoors_data(string $root, string $name): array
 
 function outdoors_store(string $root, bool $init = false): PDO
 {
-    $path = outdoors_home($root).'/review.sqlite';
+    $home = outdoors_home($root);
+    $index = outdoors_data($root, 'catalog');
+    $path = $home.'/review.sqlite';
+    if (($index['schema'] ?? 1) === 2) {
+        $edition = $index['edition'] ?? '';
+        if (!is_string($edition) || !preg_match('/^[0-9a-f]{64}$/D', $edition)
+            || !hash_equals($edition, hash('sha256', json_encode($index['files'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)))) {
+            accounts_fail(503, 'edition_pending', 'The guide index has not been verified.');
+        }
+        $path = $home.'/review-'.$edition.'.sqlite';
+        if (!$init && !file_exists($path) && !is_link($path)) {
+            // Only the private, locked sources.php check can start this cutover.
+            // Browser requests, status reports and later editions never create a store.
+            if (PHP_SAPI === 'cli' && basename($GLOBALS['argv'][0] ?? '') === 'sources.php'
+                && ($GLOBALS['argv'][1] ?? '') === 'check' && function_exists('outdoors_initialize')
+                && $edition === 'eca0e985b82ebb2e75a9da309f55db7f3d4f39f04af0d8a267cac1b77cbff8eb') {
+                outdoors_start_hunting($root, $path, $edition);
+            } else {
+                accounts_fail(503, 'edition_pending', 'Source reviews for this edition have not started.');
+            }
+        }
+    }
+    return outdoors_connect($path, $init);
+}
+
+/** Stage a brand new review queue beside the original. Never reset the live
+ * queue or treat earlier observations, approvals or patches as current. */
+function outdoors_start_hunting(string $root, string $path, string $edition): void
+{
+    $old = outdoors_connect(dirname($path).'/review.sqlite', false);
+    $old->exec('PRAGMA query_only=ON');
+    $previous = $old->query('SELECT edition,release FROM monitor WHERE id=1')->fetch();
+    if (!$previous || $previous['edition'] !== 'b8163c04ece442c68d44797629d678aac6914f6d0aeaed59b614771e0fe3ac1a') {
+        accounts_fail(503, 'edition_pending', 'Check the prior guide before migrating.');
+    }
+    $published = json_decode(outdoors_bundle($old, $previous['release']), true, 32, JSON_THROW_ON_ERROR);
+    if ($published['edition'] !== $previous['edition'] || $published['changes'] !== [] || $published['local'] !== []) {
+        accounts_fail(503, 'edition_pending', 'Reconcile the published corrections before migrating.');
+    }
+    foreach (['hunting', 'sources', 'authorities', 'atlas'] as $name) outdoors_data($root, $name);
+    $stage = $path.'.'.bin2hex(random_bytes(12)).'.part';
+    $handle = fopen($stage, 'xb');
+    if (!$handle) accounts_fail(503, 'outdoors_unavailable', 'Cannot stage the hunting monitor.');
+    fclose($handle);
+    try {
+        $next = outdoors_connect($stage, true);
+        outdoors_initialize($next, $root);
+        $meta = outdoors_meta($next, $root);
+        if ($meta['edition'] !== $edition || file_exists($path) || is_link($path)) {
+            accounts_fail(503, 'edition_pending', 'The guide changed during migration.');
+        }
+        unset($next);
+        if (!rename($stage, $path)) accounts_fail(503, 'outdoors_unavailable', 'Cannot install the hunting monitor.');
+    } finally {
+        unset($next);
+        if (is_file($stage)) unlink($stage);
+    }
+}
+
+function outdoors_connect(string $path, bool $init): PDO
+{
     if (is_link($path) || (!$init && !is_file($path))) {
         accounts_fail(503, 'outdoors_unavailable', 'The source monitor is offline.');
     }
@@ -165,9 +227,11 @@ function outdoors_scope(string $root, array $source, array $bundle): array
             $areas[$a['id']] = ['name' => $a['name'], 'rules' => $bundle['local'][$a['id']] ?? $a['rules']];
         }
     }
-    if (!str_starts_with($scope, 'local:')) {
-        foreach (['fishing', 'hunting', 'trapping'] as $activity) {
-            $sharedLaw = in_array($source['id'], ['hunt-season', 'hunt-areas'], true) && $activity === 'trapping';
+    $map = outdoors_data($root, 'catalog')['schema'] === 2;
+    if (!str_starts_with($scope, 'local:') || ($map && $source['id'] === 'park-seasons')) {
+        foreach ($map ? ['hunting'] : ['fishing', 'hunting', 'trapping'] as $activity) {
+            $sharedLaw = ($map && $source['id'] === 'park-seasons')
+                || (in_array($source['id'], ['hunt-season', 'hunt-areas'], true) && $activity === 'trapping');
             if (!$sharedLaw && $scope !== $activity && $scope !== 'both' && !str_starts_with($scope, 'fmz:')
                 && !str_starts_with($scope, 'species:') && $scope !== 'birds') {
                 continue;
@@ -227,6 +291,9 @@ function outdoors_rule_update(mixed $patch, array $rule, string $root): array
             || ($values['mode'] === 'inherit' && !isset($rule['link']))) {
             outdoors_reject('Season text, meaning and date ranges must be corrected together.');
         }
+        if (isset($rule['methods']) && !$rule['methods'] && in_array($values['mode'], ['open','restricted'], true)) {
+            outdoors_reject('Publish a new hunting edition with reviewed methods before opening an unclassified season.');
+        }
         $values['season'] = outdoors_text($values['season']);
         $guide = outdoors_data($root, match ($rule['kind']) {
             'trap' => 'trapping', 'hunt', 'bird' => 'hunting', default => 'fishing',
@@ -249,13 +316,13 @@ function outdoors_rule_update(mixed $patch, array $rule, string $root): array
     return $values;
 }
 
-function outdoors_local_update(mixed $items, string $id, string $source, array $prior): array
+function outdoors_local_update(mixed $items, string $id, string $source, array $prior, bool $map = false): array
 {
     if (!is_array($items) || count($items) > 100) outdoors_reject();
     $kept = array_values(array_filter($prior, fn($item) => $item['source'] !== $source));
     foreach ($items as $i => $item) {
         if (!accounts_fields($item, ['activity','text','effect','applies'], ['from','through'])
-            || !in_array($item->activity, ['hunting','fishing','trapping','both'], true)
+            || !in_array($item->activity, $map ? ['hunting', 'both'] : ['hunting','fishing','trapping','both'], true)
             || !in_array($item->effect, ['note','closed','restricted'], true)) outdoors_reject();
         $entry = ['id' => $id.'-'.substr(hash('sha256', $source), 0, 10).'-'.$i, 'source' => $source,
             'activity' => $item->activity, 'text' => outdoors_text($item->text),
@@ -288,6 +355,7 @@ function outdoors_required(string $root, array $bundle): array
 function outdoors_holds(string $root, array $bundle): array
 {
     $holds = [];
+    if (outdoors_data($root, 'catalog')['schema'] === 2) return $holds;
     foreach (outdoors_data($root, 'fishing')['rules'] as $r) {
         if (!empty($r['review']) && empty($bundle['changes'][$r['id']]['resolved'])) {
             $holds['order-'.$r['zone']][] = $r['id'];
@@ -359,7 +427,8 @@ function outdoors_decision(PDO $db, string $root, stdClass $body, string $operat
             }
             foreach ($local as $id => $items) {
                 if (!isset($areas[$id])) outdoors_reject('This site is outside the affected scope.');
-                $bundle['local'][$id] = outdoors_local_update($items, $id, $row['id'], $areas[$id]['rules']);
+                $bundle['local'][$id] = outdoors_local_update($items, $id, $row['id'], $areas[$id]['rules'],
+                    outdoors_data($root, 'catalog')['schema'] === 2);
             }
             $release = outdoors_publish($db, $meta['edition'], $bundle['changes'], $bundle['local']);
         }

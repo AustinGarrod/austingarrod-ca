@@ -1,14 +1,14 @@
 {
   "id": "/utilities/ontario-outdoors/",
-  "name": "Ontario Outdoors",
-  "short_name": "Outdoors",
-  "description": "Ontario fishing, hunting and trapping seasons by place and date, with offline maps.",
+  "name": "Ontario Hunting Map",
+  "short_name": "Hunting Map",
+  "description": "Compare Ontario hunting seasons by wildlife management unit, species, method and date. Save units and download maps for offline use.",
   "start_url": "/utilities/ontario-outdoors/",
   "scope": "/utilities/ontario-outdoors/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#ffffff",
-  "theme_color": "#e9f4ef",
+  "theme_color": "#ffffff",
   "categories": [
     "utilities",
     "travel"

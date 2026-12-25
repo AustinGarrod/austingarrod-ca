@@ -5,7 +5,22 @@ export const root = "/utilities/ontario-outdoors/";
 export type Point = [longitude: number, latitude: number];
 export type Bounds = [west: number, south: number, east: number, north: number];
 export type Span = [from: string, through: string];
+export const methodLabels = {
+  rifle: "Rifle",
+  shotgun: "Shotgun",
+  muzzle: "Muzzle-loader",
+  bow: "Bow",
+  crossbow: "Crossbow",
+  air: "Air or pellet gun",
+  falconry: "Falconry",
+  snare: "Hare snare",
+} as const;
+export type Method = keyof typeof methodLabels;
+export const methods = Object.keys(methodLabels) as Method[];
 export interface Rule {
+  /** Absent in the legacy cache. Never infer a legal method from a title. */
+  methods?: Method[];
+  yearRound?: boolean;
   id: string;
   zone: string;
   kind: "zone" | "water" | "opportunity" | "sanctuary" | "visitor" | "other" | "hunt" | "bird" | "trap";
@@ -50,6 +65,14 @@ export interface Hunting extends Edition {
   districts: Record<string, string[]>;
   federalFrom: string;
   federalThrough: string;
+  tentative?: {
+    species: string;
+    zone: string;
+    methods: Method[];
+    windows: Span[];
+    source: string;
+    resident?: Rule["resident"];
+  }[];
 }
 export interface Water {
   id: string;
@@ -149,10 +172,11 @@ export interface Guide {
   sources: Source[];
   bulletin: Bulletin | null;
 }
-export type Status = "open" | "closed" | "restricted" | "release" | "check" | "local";
+export type Status = "open" | "closed" | "none" | "restricted" | "release" | "check" | "local";
 export const statusText: Record<Status, string> = {
   open: "Open season",
   closed: "Closed",
+  none: "No open season",
   restricted: "Restricted",
   release: "Catch and release",
   check: "Check current rules",

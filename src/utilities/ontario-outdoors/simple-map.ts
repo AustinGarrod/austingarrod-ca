@@ -93,7 +93,7 @@ export function simpleMap(container: HTMLElement, choose: (point: Point, key?: s
       const text = cluster ? "+" + items.length : first.text;
       const w = Math.max(14, Math.ceil(ctx.measureText(text).width / 2) + 7);
       const state = (first.polygon || scene.activity === "fishing") && scene.status[first.zones[0]];
-      ctx.fillStyle = selected || cluster ? "#0b1c30" : state ? colours[state] : "#00675d";
+      ctx.fillStyle = selected || cluster ? "#0b1c30" : state ? colours[state] : "#294b4e";
       ctx.fillRect(x - w, y - 14, w * 2, 28);
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 1.5;

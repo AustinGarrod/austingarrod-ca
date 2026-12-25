@@ -448,6 +448,7 @@ export class Places {
     const terms = query.split(" ");
     const found: { item: Place; score: number }[] = [];
     for (const { place, label, text } of this.index) {
+      if (activity === "hunting" && place.activity && place.activity !== activity) continue;
       if (!terms.every((term) => text.includes(term))) continue;
       const shared =
         activity === "trapping" &&

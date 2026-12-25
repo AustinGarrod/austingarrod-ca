@@ -8,8 +8,11 @@ const base = resolve(import.meta.dirname, "../../public/utilities/ontario-outdoo
 const out = resolve(import.meta.dirname, "../../output/ontario-outdoors");
 const cat = JSON.parse(readFileSync(resolve(base, "catalog.json")));
 const read = (name) => {
-  const content = readFileSync(resolve(base, name + ".json"));
-  assert.equal(createHash("sha256").update(content).digest("hex"), cat.files[name + ".json"].sha256);
+  const content = readFileSync(resolve(base, "hunt", name + ".json"));
+  assert.equal(
+    createHash("sha256").update(content).digest("hex"),
+    cat.files["hunt/" + name + ".json"].sha256,
+  );
   return JSON.parse(content);
 };
 const kinds = {
@@ -33,7 +36,6 @@ const shared = new Set([
   "national-wildlife",
   "wildlife-areas",
   "ca-conduct",
-  "trap-guide",
   "park-wilderness",
 ]);
 const fields = [
@@ -42,9 +44,7 @@ const fields = [
   "Region",
   "Coverage",
   "Research date",
-  "Fishing entries",
   "Hunting entries",
-  "Trapping entries",
   "Contact",
   "Phone",
   "Phone description",
@@ -66,9 +66,6 @@ const rows = areas
           .filter(Boolean),
       ),
     ];
-    const count = (activity) =>
-      a.rules.filter((r) => r.activity === activity || (r.activity === "both" && activity !== "trapping"))
-        .length;
     const state = a.complete
       ? "Complete in baseline"
       : a.rules.some((r) => !shared.has(r.source))
@@ -91,9 +88,7 @@ const rows = areas
       a.area ?? "",
       state,
       a.research.date,
-      count("fishing"),
-      count("hunting"),
-      count("trapping"),
+      a.rules.length,
       a.contact,
       a.phone ?? "",
       a.phoneLabel ?? "",
@@ -107,7 +102,7 @@ const rows = areas
     ];
   })
   .sort((a, b) => a[1].localeCompare(b[1], "en-CA") || a[0].localeCompare(b[0], "en-CA"));
-assert(rows.every((row) => row.length === fields.length && row[1] && row[4] && row[8]));
+assert(rows.every((row) => row.length === fields.length && row[1] && row[4] && row[6]));
 function cell(item) {
   let text = String(item);
   if (/^[\s]*[+=@-]/.test(text)) text = "'" + text;
@@ -148,9 +143,7 @@ function markup(row) {
     area,
     state,
     date,
-    fish,
     hunt,
-    trap,
     contact,
     phone,
     description,
@@ -169,7 +162,7 @@ function markup(row) {
         "<li><strong>" +
         escape(r.applies) +
         "</strong> · " +
-        escape(r.activity === "both" ? "fishing and hunting" : r.activity) +
+        "hunting" +
         (r.from || r.through ? " · " + escape((r.from || "…") + " – " + (r.through || "…")) : "") +
         "<p>" +
         escape(r.text) +
@@ -198,12 +191,8 @@ function markup(row) {
     "<small>" +
     escape(date) +
     "</small></td><td>" +
-    fish +
-    " fishing · " +
     hunt +
-    " hunting · " +
-    trap +
-    " trapping" +
+    " hunting" +
     (records ? "<details><summary>Read entries</summary><ul>" + records + "</ul></details>" : "") +
     "</td>" +
     "<td>" +
@@ -248,8 +237,8 @@ function filter() {
 const content =
   '<!doctype html><html lang="en-CA"><head><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">' +
-  "<title>Ontario Outdoors · Jurisdiction register</title><style>" +
-  "body{margin:28px auto;padding:0 4%;max-width:1200px;color:#0b1c30;font:16px/1.5 system-ui,sans-serif}h1{line-height:1.15}h1 span{display:block;font:14px monospace;letter-spacing:.12em}small{display:block;font-size:14px;color:#425164}a,summary,h1 span{color:#00675d;font-weight:600}summary{cursor:pointer}td,th{text-align:left;border-top:1px solid #c3cbd4;padding:14px 10px;vertical-align:top;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;table-layout:fixed}p{max-width:85ch}ul{padding-left:16px}li{margin:10px 0}li p{margin:3px 0}nav{display:flex;gap:12px;flex-wrap:wrap}input,select{display:block;font:inherit;max-width:100%;padding:9px;border:1px solid #687687;background:#fff}label{font-size:15px;font-weight:600}thead tr{background:#0b1c30;color:white}tr[hidden]{display:none}tr:nth-child(even){background:#f6f8fc}strong{font-weight:600}th:nth-child(1){width:21%}th:nth-child(2){width:16%}th:nth-child(3){width:38%}@media(max-width:720px){thead{display:none}table,tr,tbody,td,th{display:block!important;width:auto!important}td{border:none}tr[hidden]{display:none!important}label{width:100%}nav input,nav select{width:100%;box-sizing:border-box}}" +
+  "<title>Ontario Hunting Map · Jurisdiction register</title><style>" +
+  "body{margin:28px auto;padding:0 4%;max-width:1200px;color:#0b1c30;font:16px/1.5 system-ui,sans-serif}h1{line-height:1.15}h1 span{display:block;font:14px monospace;letter-spacing:0}small{display:block;font-size:14px;color:#425164}a,summary,h1 span{color:#00675d;font-weight:600}summary{cursor:pointer}td,th{text-align:left;border-top:1px solid #c3cbd4;padding:14px 10px;vertical-align:top;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;table-layout:fixed}p{max-width:85ch}ul{padding-left:16px}li{margin:10px 0}li p{margin:3px 0}nav{display:flex;gap:12px;flex-wrap:wrap}input,select{display:block;font:inherit;max-width:100%;padding:9px;border:1px solid #687687;background:#fff}label{font-size:15px;font-weight:600}thead tr{background:#0b1c30;color:white}tr[hidden]{display:none}tr:nth-child(even){background:#f6f8fc}strong{font-weight:600}th:nth-child(1){width:21%}th:nth-child(2){width:16%}th:nth-child(3){width:38%}@media(max-width:720px){thead{display:none}table,tr,tbody,td,th{display:block!important;width:auto!important}td{border:none}tr[hidden]{display:none!important}label{width:100%}nav input,nav select{width:100%;box-sizing:border-box}}" +
   "</style></head><body><h1><span>ONTARIO OUTDOORS / " +
   escape(cat.edition.slice(0, 12)) +
   "</span>Jurisdiction register</h1><p>Research baseline for " +

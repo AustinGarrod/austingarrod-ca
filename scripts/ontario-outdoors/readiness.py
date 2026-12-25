@@ -14,7 +14,7 @@ import regions
 
 ROOT = maps.ROOT
 DATA = maps.TARGET.parent / 'data'
-KINDS = {'fmz', 'wmu', 'park', 'federal', 'reserve', 'preserve', 'municipality', 'upper', 'authority', 'municipal-park'}
+KINDS = {'wmu', 'park', 'federal', 'reserve', 'preserve', 'municipality', 'upper', 'authority', 'municipal-park'}
 HOST = 'https://austingarrod.ca/ontario-map-files/'
 
 
@@ -234,8 +234,8 @@ def archive_checks(folder, index, live):
 def guide_checks(evidence, status, now):
     issues = []
     edition = read(DATA / 'catalog.json')['edition']
-    sources = read(DATA / 'sources.json')
-    authorities = read(DATA / 'authorities.json')
+    sources = read(DATA / 'hunt/sources.json')
+    authorities = read(DATA / 'hunt/authorities.json')
     municipalities = [a for a in authorities if a['kind'] in ('municipality','upper')]
     missing = [a for a in authorities if not a['research'].get('date') or not a.get('contact') or
                not (a.get('phone') or a['contact'].startswith('https://'))]
@@ -249,20 +249,19 @@ def guide_checks(evidence, status, now):
         issues.append('Check all enrolled sources and collect a current monitor status for this edition')
     elif status.get('unready') != 0 or status.get('attemptedToday') != len(sources) or not status.get('required'):
         issues.append('Run the daily check and review all sources behind published rules in the utility admin')
-    for name in ('fishing', 'hunting', 'trapping'):
-        guide = read(DATA / (name + '.json'))
-        if not guide['from'] <= now.date().isoformat() <= guide['through']:
-            issues.append('Refresh the ' + name + ' guide')
-        if name == 'hunting' and not guide['federalFrom'] <= now.date().isoformat() <= guide['federalThrough']:
-            issues.append('Refresh the migratory game bird summary')
-    atlas = read(DATA / 'atlas.json')
+    guide = read(DATA / 'hunt/hunting.json')
+    if not guide['from'] <= now.date().isoformat() <= guide['through']:
+        issues.append('Refresh the hunting guide')
+    if not guide['federalFrom'] <= now.date().isoformat() <= guide['federalThrough']:
+        issues.append('Refresh the migratory game bird summary')
+    atlas = read(DATA / 'hunt/atlas.json')
     layers = {l['kind']: l for l in atlas['layers']}
     if KINDS - set(layers):
         issues.append('Missing map layers · ' + ', '.join(sorted(KINDS-set(layers))))
     for key, layer in layers.items():
         if layer.get('planning') and key in KINDS:
             issues.append('Replace the planning map with official ' + key + ' boundaries')
-        if key in ('wmu','fmz') and layer['codes'] != {'wmu':151,'fmz':20}[key]:
+        if key == 'wmu' and layer['codes'] != 151:
             issues.append('Incomplete ' + key + ' geography')
         if layer['unmatched'] and evidence.get('unmatchedReviewedForEdition') != edition:
             issues.append('Review unmatched ' + key + ' features against the directory')

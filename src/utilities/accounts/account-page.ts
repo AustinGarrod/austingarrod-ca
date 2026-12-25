@@ -89,7 +89,7 @@ async function loadRecovery(): Promise<void> {
 function recoveryRow(snapshot: RecoverySnapshot, accountId: string): HTMLLIElement {
   const item = document.createElement("li");
   const heading = document.createElement("h3");
-  const app = ({ "pokedex-binder": "Pokémon Binder Tracker", "idle-slayer-companion": "Idle Slayer Companion", "radius-map": "Radius Map", "ontario-outdoors": "Ontario Outdoors" } as Record<string, string>)[snapshot.app] ?? snapshot.app;
+  const app = ({ "pokedex-binder": "Pokémon Binder Tracker", "idle-slayer-companion": "Idle Slayer Companion", "radius-map": "Radius Map", "ontario-outdoors": "Ontario Hunting Map" } as Record<string, string>)[snapshot.app] ?? snapshot.app;
   heading.textContent = `${app} · ${snapshot.document}`;
   const note = document.createElement("p");
   const date = new Date(snapshot.createdAt);

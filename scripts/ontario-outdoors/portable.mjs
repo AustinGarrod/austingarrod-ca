@@ -9,7 +9,7 @@ import { build } from "esbuild";
 const root = resolve(import.meta.dirname, "../..");
 const dir = resolve(root, "dist"),
   route = "/utilities/ontario-outdoors/";
-const output = resolve(root, "output/ontario-outdoors/Ontario Outdoors.html");
+const output = resolve(root, "output/ontario-outdoors/Ontario Hunting Map.html");
 function asset(path) {
   const target = resolve(dir, "." + path);
   assert(path.startsWith("/") && target.startsWith(dir + sep));
@@ -25,18 +25,14 @@ const read = (name) => {
   assert.equal(catalogue.files[name].sha256, hash(data), name);
   return JSON.parse(data);
 };
-const atlas = read("atlas.json");
+const atlas = read("hunt/atlas.json");
 const snapshot = {
   edition: catalogue.edition,
   atlas,
   overview: read("overview.json"),
-  access: read("access.json"),
-  sources: read("sources.json"),
-  locations: read("waters.json"),
-  authorities: read("authorities.json"),
-  fishing: read("fishing.json"),
-  hunting: read("hunting.json"),
-  trapping: read("trapping.json"),
+  sources: read("hunt/sources.json"),
+  authorities: read("hunt/authorities.json"),
+  hunting: read("hunt/hunting.json"),
   bulletin: null,
   boundaries: atlas.layers.flatMap((l) => read(l.file).features),
 };
@@ -121,7 +117,7 @@ const inline = text(route + "index.html")
       policy +
       '">',
   )
-  .replace(/<title>[^<]*<\/title>/, "<title>Ontario Outdoors · Local preview</title>")
+  .replace(/<title>[^<]*<\/title>/, "<title>Ontario Hunting Map · Local preview</title>")
   .replace(/<\/body>/, () =>
     [
       '<script type="text/plain" id="licences">' + credits.replaceAll("<", "&lt;") + "</script>",

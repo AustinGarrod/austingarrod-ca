@@ -54,28 +54,35 @@ export async function exerciseUpdate(browser) {
     disconnected = false,
     hits = 0;
   const pending = [];
-  const host = createServer((req, res) => {
-    const path = new URL(req.url, "http://localhost").pathname;
-    if (disconnected) return res.destroy();
-    if (!["GET", "HEAD"].includes(req.method)) return res.writeHead(405).end();
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Content-Type", types[extname(path)] ?? "text/html");
-    if (path === app) return res.end(published ? second : first);
+  let routed = false,
+    attemptNumber = 0;
+  function respond(path, method, send, abort) {
+    if (disconnected) return abort();
+    const end = (body, status = 200, type = types[extname(path)] ?? "text/html") =>
+      send({ body, status, headers: { "cache-control": "no-store", "content-type": type } });
+    if (!["GET", "HEAD"].includes(method)) return end("", 405);
+    if (path === app) return end(published ? second : first);
     if (path === app + "utility-release.json")
-      return res.end(JSON.stringify(published ? { ...release, version } : release));
-    if (path === app + "sw.js") return res.end(published ? update : worker);
+      return end(JSON.stringify(published ? { ...release, version } : release));
+    if (path === app + "sw.js") return end(published ? update : worker);
     if (path === extra) {
-      pending.push(res);
+      pending.push({ end });
       return;
     }
-    if (path === "/api/v1/auth.php") {
-      res.setHeader("Content-Type", "application/json");
-      return res.end(JSON.stringify({ enabled: false, user: null }));
-    }
-    if (path === landmark && req.method === "GET") hits++;
-    if (paths.has(path)) return res.end(content(path));
-    res.writeHead(404).end();
-  });
+    if (path === "/api/v1/auth.php")
+      return end(JSON.stringify({ enabled: false, user: null }), 200, "application/json");
+    if (path === landmark && method === "GET") hits++;
+    if (paths.has(path)) return end(content(path));
+    return end("", 404);
+  }
+  const host = createServer((req, res) =>
+    respond(
+      new URL(req.url, "http://localhost").pathname,
+      req.method,
+      ({ status, headers, body }) => res.writeHead(status, headers).end(body),
+      () => res.destroy(),
+    ),
+  );
   await new Promise((done) => host.listen(0, "127.0.0.1", done));
   const url = "http://127.0.0.1:" + host.address().port + app;
   const context = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true });
@@ -99,6 +106,16 @@ export async function exerciseUpdate(browser) {
     disconnected = false;
     await context.setOffline(false);
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    if (routed) {
+      // Playwright cannot route Chromium's background update fetch. A new
+      // script URL starts the same native installation against our fixture.
+      await page.evaluate(
+        async ({ script, scope }) => {
+          await navigator.serviceWorker.register(script, { scope, updateViaCache: "none" });
+        },
+        { script: app + "sw.js?fixture=" + ++attemptNumber, scope: app },
+      );
+    }
     await expect.poll(() => pending.length, { timeout: 15000 }).toBe(1);
     await expect(flag).toHaveText("Saving…");
     await apply.click();
@@ -107,7 +124,41 @@ export async function exerciseUpdate(browser) {
     await expect(marker).toHaveAttribute("data-utility-version", release.version);
   };
   try {
-    await page.goto(url, { waitUntil: "domcontentloaded" });
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+    } catch (error) {
+      if (!String(error).includes("ERR_NETWORK_ACCESS_DENIED")) throw error;
+      // Some workspaces disallow even localhost sockets. Keep real browser
+      // registration and caches, serving the same bytes through Playwright.
+      routed = true;
+      console.log("Loopback unavailable. Serving update fixtures in process.");
+      // Retain the fixture's script URL across reloads. Reverting to sw.js
+      // immediately would spuriously install the same version a second time.
+      await page.addInitScript(() => {
+        const sw = navigator.serviceWorker;
+        const register = sw.register.bind(sw);
+        sw.register = (script, options) => {
+          const current = sw.controller?.scriptURL;
+          const url = new URL(script, location.href);
+          return register(
+            current && !url.search && current.startsWith(url.href + "?fixture=") ? current : script,
+            options,
+          );
+        };
+      });
+      await context.route("**/*", (route) => {
+        const request = route.request();
+        const target = new URL(request.url());
+        if (target.origin !== new URL(url).origin) return route.abort();
+        return respond(
+          target.pathname,
+          request.method(),
+          (reply) => route.fulfill(reply),
+          () => route.abort(),
+        );
+      });
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+    }
     await saved(release.version);
     assert.equal(hits, 1);
     published = true;

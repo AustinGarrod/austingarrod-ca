@@ -51,6 +51,17 @@ mkdir($dir, 0700);
 putenv('OUTDOORS_HOME='.$root);
 rejected(fn()=>outdoors_home($root),503);
 putenv('OUTDOORS_HOME='.$dir);
+// Exercise an actual edition rollover. The archived catalogue retains the
+// previous mixed guide so its approvals and corrections can never be carried
+// into the new map without a fresh review.
+$currentRoot = $root;
+$root = $dir.'/previous';
+$priorData = $root.'/utilities/ontario-outdoors/data';
+mkdir($priorData,0700,true);
+copy(dirname(__DIR__,2).'/scripts/ontario-outdoors/legacy-catalog.json', $priorData.'/catalog.json');
+foreach (['fishing','hunting','trapping','sources','authorities'] as $name) {
+    copy($currentRoot.'/utilities/ontario-outdoors/data/'.$name.'.json', $priorData.'/'.$name.'.json');
+}
 try {
     $db = outdoors_store($root, true);
     $count = outdoors_initialize($db, $root);
@@ -304,9 +315,71 @@ try {
         insist($time-$oldest < 86400, 'Clustered checks missed the daily deadline');
     }
     insist(count($calls)===$report['urls'] && min($calls)>=2 && max($calls)<=3, 'Uneven daily rotation');
+    $priorRoot = $root;
+    $root = $currentRoot;
+    rejected(fn() => outdoors_meta($db,$root),503);
+    rejected(fn() => outdoors_store($root),503);
+    $newPath = $dir.'/review-'.outdoors_data($root,'catalog')['edition'].'.sqlite';
+    insist(!file_exists($newPath), 'A reader provisioned the monitor');
+    $args = $GLOBALS['argv'];
+    $GLOBALS['argv'] = ['sources.php', 'status'];
+    rejected(fn() => outdoors_store($root),503);
+    $GLOBALS['argv'] = ['sources.php', 'check'];
+    // The test guide has outstanding corrections. The transition must stop
+    // until the operator reconciles them and the previous bundle is empty.
+    rejected(fn() => outdoors_store($root),503);
+    insist(!file_exists($newPath), 'Cutover lost unincorporated corrections');
+    $previous = outdoors_meta($db,$priorRoot);
+    $clean = outdoors_publish($db, $previous['edition'], [], []);
+    outdoors_query($db, 'UPDATE monitor SET release=? WHERE id=1', [$clean]);
+    unset($db);
+    $beforeCutover = hash_file('sha256',$dir.'/review.sqlite');
+    $db = outdoors_store($root);
+    insist(is_file($newPath) && hash_file('sha256',$dir.'/review.sqlite') === $beforeCutover,
+        'The new private queue must preserve the original database');
+    insist(!glob($newPath.'.*.part') && !glob($newPath.'.*.part-journal'), 'Monitor staging left temporary files');
+    $GLOBALS['argv'] = $args;
+    $old = outdoors_store($priorRoot);
+    insist(outdoors_meta($old,$priorRoot)['release'] === $clean && outdoors_bundle($old, $previous['release']) !== '',
+        'Rollback lost review history');
+    unset($old);
+    $total = outdoors_initialize($db,$root);
+    insist($total === count(outdoors_data($root,'sources')), 'Missing map source registrations');
+    $next = outdoors_status($db,$root);
+    $checks = (array)$next['checks'];
+    insist(!isset($checks['fmz-17']) && !isset($checks['trap-guide']) && !isset($checks['fish-orders']),
+        'Retired source scopes must not block WMU checks');
+    insist(!$checks['turkey']['approved'] && !$checks['hunt-general']['approved'] &&
+        isset($checks['hunt-sunday'],$checks['hunt-tentative']), 'A fresh edition must be reviewed');
+    $map = observe('turkey','Hunting review test only',time()-1);
+    [$affected] = outdoors_scope($root,$map,['changes'=>[]]);
+    insist($affected['hunt-26-turkey-fall-mixed']['methods'] === ['shotgun','muzzle','bow','crossbow'],
+        'Missing independent hunting methods');
+    insist($affected['hunt-26-none-wild-turkey']['mode'] === 'closed', 'Missing reviewed exclusions');
+    rejected(fn()=>outdoors_rule_update((object)['mode'=>'open','season'=>'Test',
+        'windows'=>[['2026-10-01','2026-10-02']]],$affected['hunt-26-none-wild-turkey'],$root),422);
+    rejected(fn()=>outdoors_local_update([$localTrap],'park-quetico','park-seasons',[],true),422);
+    action(review('turkey',['hunt-26-turkey-fall-mixed'=>(object)['limits'=>['Hunting test correction']]]));
+    insist(status('turkey')['approved'] && !status('moose')['approved'], 'Map review crossed species scopes');
+    $GLOBALS['argv'] = ['sources.php', 'check'];
+    $reopened = outdoors_store($root);
+    $GLOBALS['argv'] = $args;
+    insist(outdoors_meta($reopened,$root) === outdoors_meta($db,$root)
+        && ((array)outdoors_status($reopened,$root)['checks'])['turkey']['approved'], 'Repeat check reset review state');
+    unset($reopened);
+    $affected = outdoors_scope($root,outdoors_source($db,$root,'park-seasons'),['changes'=>[]])[0];
+    insist(count($affected) === count(outdoors_data($root,'hunting')['rules']), 'Firearm law must cover hunting rows');
+    $required = outdoors_required($root,[]);
+    insist(isset($required['hunt-season'],$required['park-seasons'],$required['wmu-data'],$required['turkey']) &&
+        !isset($required['trap-guide'],$required['fish-workbook']), 'Hunting required sources');
     echo "Source checks, comparison, scoped edits, freshness, operator audit, daily rotation and rollback passed.\n";
 } finally {
-    unset($db);
-    foreach (['review.sqlite','review.sqlite-journal'] as $name) if (is_file($dir.'/'.$name)) unlink($dir.'/'.$name);
+    unset($db, $old, $reopened);
+    foreach (glob($dir.'/review*.sqlite*') as $file) if (is_file($file)) unlink($file);
+    foreach (glob($priorData.'/*.json') as $item) unlink($item);
+    rmdir($priorData);
+    rmdir(dirname($priorData));
+    rmdir(dirname($priorData,2));
+    rmdir($dir.'/previous');
     rmdir($dir);
 }

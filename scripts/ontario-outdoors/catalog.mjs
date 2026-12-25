@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { huntingAuthorities, huntingMap, huntingSources } from "./hunting.mjs";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
 
@@ -29,36 +30,39 @@ function index(rows) {
   }
   return ids;
 }
-const fishing = await register("fishing.json");
-const hunting = await register("hunting.json");
-const trapping = await register("trapping.json");
-const places = await register("waters.json");
-const access = await register("access.json");
-assert.equal(index(access.sites).size, 2427);
-for (const site of access.sites) {
-  assert(site.point.length === 2 && site.point.every(Number.isFinite), site.id);
-  assert(["Boat launch", "Dock or pier", "Shore access"].includes(site.kind), site.id);
-  for (const key of ["parking", "fee", "accessible"])
-    assert(site[key] === undefined || typeof site[key] === "boolean", site.id);
+const check = process.argv.includes("--check");
+if (!check) await mkdir(resolve(path, "hunt"), { recursive: true });
+// Keep the previous guide's source inputs separate from the public hunting
+// edition. Only the authenticated entries below are installed or monitored.
+async function publish(name, project) {
+  const content = JSON.stringify(project(JSON.parse(await readFile(resolve(path, name))))) + "\n";
+  const file = resolve(path, "hunt", name);
+  if (check) assert.equal(digest(await readFile(file)), digest(content), "Rebuild hunt/" + name);
+  else await writeFile(file, content);
+  return register("hunt/" + name);
 }
-const authorities = await register("authorities.json");
-const sources = await register("sources.json");
-const atlas = await register("atlas.json");
+const hunting = await publish("hunting.json", huntingMap);
+const authorities = await publish("authorities.json", huntingAuthorities);
+const sources = await publish("sources.json", huntingSources);
+const atlas = await publish("atlas.json", (a) => ({
+  ...a,
+  layers: a.layers.filter((l) => l.kind !== "fmz"),
+}));
 await register("overview.json");
 const sourceIds = index(sources);
 const sourceById = new Map(sources.map((s) => [s.id, s]));
 const authorityIds = index(authorities);
-assert.equal(places.edition, fishing.sha256, "Fishing regulations and location edition differ");
-assert.equal(new Set(places.waters.map((w) => w.id)).size, places.waters.length);
 assert.equal(authorities.filter((a) => ["upper", "municipality"].includes(a.kind)).length, 444);
 assert.equal(new Set(hunting.units).size, hunting.units.length);
 assert.equal(hunting.units.length, 151);
 assert.deepEqual(new Set(Object.keys(hunting.districts)), new Set(hunting.units));
 const districts = new Set(authorities.filter((a) => a.kind === "municipality").map((a) => a.area));
 assert.deepEqual(new Set(Object.values(hunting.districts).flat()), districts);
-assert.equal(new Set(fishing.rules.filter((r) => r.kind === "zone").map((r) => r.zone)).size, 20);
-const rules = fishing.rules.concat(hunting.rules, trapping.rules);
-assert(trapping.rules.length && trapping.rules.every((r) => r.kind === "trap" && r.seasonType));
+const rules = hunting.rules;
+assert(
+  rules.every((r) => r.mode !== "open" || r.methods.length),
+  "Missing hunting method",
+);
 assert(
   hunting.rules.every((r) => r.seasonType && (!r.huntCode || r.controlled)),
   "Missing season classification",
@@ -97,6 +101,8 @@ for (const layer of atlas.layers) {
   const data = await register(layer.file);
   assert.equal(files[layer.file].sha256, layer.sha256);
   assert.equal(data.features.length, layer.features);
+  if (layer.kind === "wmu")
+    assert.deepEqual(new Set(data.features.map((f) => f.properties.code)), new Set(hunting.units));
   for (const feature of data.features) {
     const id = feature.properties.authority;
     if (id) assert(authorityIds.has(id), id);
@@ -107,23 +113,35 @@ const profile = JSON.parse(
   await readFile(resolve(import.meta.dirname, "../../src/data/profile.json"), "utf8"),
 );
 const utility = profile.utilities.find((u) => u.slug === "ontario-outdoors");
-assert(utility, "Missing Ontario Outdoors entry");
+assert(utility, "Missing Ontario Hunting Map entry");
 const mapIndex = await readFile(resolve(path, "../maps.json"));
 const regions = JSON.parse(mapIndex);
 if (utility.status !== "Preview" || regions.regions.length || regions.packs.length) {
   const gate = JSON.parse(await readFile(resolve(path, "../launch.json"), "utf8").catch(() => "null"));
+  // The preview can reuse the existing published archives while the new
+  // guide awaits review, only with the original map index and geometry.
+  let reuse = false;
+  if (utility.status === "Preview" && gate && gate.edition !== edition) {
+    const legacy = JSON.parse(await readFile(resolve(import.meta.dirname, "legacy-catalog.json")));
+    reuse =
+      gate.edition === digest(JSON.stringify(legacy.files)) &&
+      atlas.layers.every((l) => legacy.files[l.file]?.sha256 === l.sha256);
+  }
   assert(
-    gate && gate.edition === edition && gate.maps === digest(mapIndex) && regions.regions.length > 0,
+    gate &&
+      (gate.edition === edition || reuse) &&
+      gate.maps === digest(mapIndex) &&
+      regions.regions.length > 0,
     "Complete npm run outdoors:readiness with the current boundaries, source review and HostPapa checks first",
   );
 }
-const json = JSON.stringify({ schema: 1, edition, files }) + "\n";
+const json = JSON.stringify({ schema: 2, edition, files }) + "\n";
 const file = resolve(path, "catalog.json");
 if (process.argv.includes("--check"))
   assert.equal(await readFile(file, "utf8"), json, "Build the catalogue after data changes");
 else await writeFile(file, json);
 console.log(
-  "Ontario Outdoors " +
+  "Ontario Hunting Map " +
     edition.slice(0, 12) +
     " · " +
     rules.length +

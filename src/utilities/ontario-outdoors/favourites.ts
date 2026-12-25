@@ -1,5 +1,4 @@
 import {
-  categories,
   createOutdoorsLibrary,
   mergeLibraries,
   readLibrary,
@@ -15,7 +14,7 @@ import type { Place, Places } from "./places";
 
 const signIn = "/account/?returnTo=%2Futilities%2Fontario-outdoors%2F";
 const names: Record<Category, string> = {
-  zones: "Zones and units",
+  zones: "Wildlife management units",
   waters: "Named waters",
   species: "Species",
 };
@@ -116,7 +115,7 @@ export class Favourites {
         element(
           "p",
           "",
-          "Keep your favourite waters, zones and species together. Your licence, residency and display filters follow your account.",
+          "Keep your favourite units and species together. Your residency and display preferences follow your account.",
         ),
         link,
         fine(view?.status ?? "Checking your account…"),
@@ -162,11 +161,14 @@ export class Favourites {
       form.append(resolve);
       root.append(form);
     }
-    for (const group of categories) {
+    for (const group of ["zones", "species"] as const) {
+      const saved = view.library[group].filter((id) =>
+        id.startsWith(group === "zones" ? "wmu:" : "hunting:"),
+      );
       root.append(element("h3", "od-heading", names[group]));
-      if (!view.library[group].length) root.append(fine("Use the bookmark beside an item to save it here."));
-      for (const id of view.library[group]) {
-        const p = places.all.get(group === "waters" ? "water:" + id : id);
+      if (!saved.length) root.append(fine("Use the bookmark beside an item to save it here."));
+      for (const id of saved) {
+        const p = places.all.get(id);
         root.append(
           div(
             "od-row",

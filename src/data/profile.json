@@ -222,19 +222,19 @@
     },
     {
       "slug": "ontario-outdoors",
-      "title": "Ontario Outdoors",
-      "label": "Fishing, hunting and trapping",
-      "summary": "Check Ontario seasons by place, species and date. Find local rules, limits and licence requirements, or explore zones on the map.",
+      "title": "Ontario Hunting Map",
+      "label": "Wildlife management units",
+      "summary": "Explore Ontario’s 151 wildlife management units. Choose a date, species and hunting method to compare seasons and see what changes next.",
       "capabilities": [
-        "Compare fishing, hunting and trapping seasons by zone",
-        "Check published dates, limits and local exceptions with official sources",
-        "Download the field guide and detailed maps with optional terrain contours",
-        "Sign in to sync favourite waters, zones, species and filters"
+        "Find a WMU by number, place or coordinates",
+        "Compare opening dates and last hunting days by method and residency",
+        "Check tag requirements, limits, local restrictions and official sources",
+        "Save units and species, or download detailed maps for offline use"
       ],
       "stack": ["Astro", "TypeScript", "MapLibre", "PHP"],
-      "status": "Available",
+      "status": "Preview",
       "icon": "trees",
-      "lastModified": "2026-12-14"
+      "lastModified": "2026-12-24"
     },
     {
       "slug": "idle-slayer-companion",

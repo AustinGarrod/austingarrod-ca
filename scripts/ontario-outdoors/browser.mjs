@@ -100,135 +100,105 @@ async function openMap(p) {
 }
 async function visit(p) {
   await p.goto(url);
-  await expect(p.locator("#od-explore")).toBeVisible();
-  await expect(p.locator("#od-map")).toBeHidden();
-  assert.equal(
-    await p.evaluate(() => !!window.field),
-    false,
-    "Reading the guide should not require a WebGL map",
-  );
-  await expect(p.locator("#od-zone option")).toHaveCount(21);
+  await expect(p.locator("#od-workspace")).toBeVisible();
+  await expect(p.locator("#od-map")).toBeVisible();
+  await expect(p.locator(".od-unit")).toHaveCount(151);
+  await expect(p.locator("#od-species option")).toHaveCount(39);
 }
-async function selectLake(p) {
-  await p.locator("#od-search").fill("Lake Scugog");
-  await p.locator("#od-suggestions button").first().click();
-  await expect(p.locator("#od-zone")).toHaveValue("17");
-  await p.locator("#od-species").selectOption("fishing:walleye");
-  await expect(p.locator("#od-results .od-rule").first()).toContainText("Lake Scugog");
+async function searchFor(p, value) {
+  await p.locator("#od-search").fill(value);
+  await p.locator("#od-search").press("Enter");
+}
+async function setHunt(p, name = "wild-turkey", method = "", day = "2026-10-20") {
+  const mobile = await p.locator("#od-map-edit").isVisible();
+  if (mobile) await p.click("#od-map-edit");
+  await p.locator("#od-date").fill(day);
+  await p.locator("#od-species").selectOption(name ? "hunting:" + name : "");
+  await p.locator("#od-method").selectOption(method);
+  if (mobile) await p.click("#od-done");
 }
 async function exercisePreview() {
-  for (const [name, width, height] of [
-    ["desktop", 1400, 910],
-    ["mobile", 393, 840],
-    ["small", 320, 568],
-    ["landscape", 760, 360],
+  for (const [width, height] of [
+    [1440, 910],
+    [900, 790],
+    [390, 844],
+    [320, 650],
+    [740, 365],
   ]) {
     const { p, state, close } = await environment(width, height);
     await visit(p);
+    await p.waitForFunction(() => window.field?.loaded());
     await fits(p);
-    await capture(p, name);
-    await openMap(p);
-    await capture(p, name + "-map");
-    const unreachable = await p.locator(".od-map button.od-icon:visible").evaluateAll((buttons) =>
-      buttons
-        .filter((b) => {
-          const box = b.getBoundingClientRect();
-          return ![0.2, 0.5, 0.8].every((part) =>
-            b.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height * part)),
-          );
-        })
-        .map((b) => b.id),
+    await expect(p.locator("#od-guide-state")).toContainText("unverified");
+    await expect(p.locator("#od-species")).toHaveValue("");
+    await expect(p.locator("#od-residency")).toHaveValue("ontario");
+    await expect(p.locator(".od-flag.open")).toHaveCount(0);
+    await expect(p.locator("#outdoors")).not.toContainText(/FMZ|Fishing|Trapping|Walleye/);
+    assert(
+      !state.requests.some((req) => /\/(?:fishing|trapping|waters|access)\.json|fmz\.geojson/.test(req)),
     );
-    assert.deepEqual(unreachable, [], name + " map controls must be reachable");
-    await action(p, "Map layers");
-    await p.locator("#od-showParks").uncheck();
-    await p.locator("#od-showParks").check();
-    await p.keyboard.press("Escape");
-    await expect(p.locator("#od-layers")).toBeFocused();
-    await p.locator("#od-map-edit").click();
-    await expect(p.locator("#od-controls")).toBeVisible();
-    await p.locator("#od-apply-map").click();
-    await expect(p.locator("#od-controls")).toBeHidden();
-    await tab(p, "explore");
-    await selectLake(p);
-    await expect(p.locator("#od-results")).toContainText("Check current rules");
-    await fits(p);
-    if (width > 320) await capture(p, name + "-water");
-    await action(p, "Sign in to save Lake Scugog");
-    await expect(p.locator("#od-saved a")).toHaveAttribute(
-      "href",
-      "/account/?returnTo=%2Futilities%2Fontario-outdoors%2F",
-    );
-    await tab(p, "offline");
-    await expect(p.locator("#od-offline")).toContainText("On device", { timeout: 12000 });
-    await fits(p);
-    await tab(p, "explore");
-    await p.locator("#od-hunting").click();
-    await expect(p.locator("#od-zone option")).toHaveCount(152);
-    await p.locator("#od-species").selectOption("hunting:moose");
-    await expect(p.locator("#od-results")).toContainText("151 wildlife units");
-    await fits(p);
-    if (name === "desktop") {
-      await capture(p, "hunting-compare");
-      await openMap(p);
-      await p.evaluate(() => {
-        window.field.jumpTo({ center: [-78.857241, 44.183435], zoom: 12 });
-      });
-      await p.waitForFunction(() => window.field.loaded());
-      await p.locator("#od-canvas canvas").click();
-      await expect(p.locator("#od-zone")).toHaveValue("73");
-      await p.locator("#od-see-rules").click();
-      await expect(p.locator("#od-results")).toContainText("Scugog");
-      await expect(p.locator("#od-results")).toContainText("Durham");
-      await openMap(p);
-      await p.locator("#od-credits").click();
-      await p.locator("#od-about summary").filter({ hasText: "Map layers on this device" }).click();
-      await expect(p.locator("#od-about")).toContainText("Wildlife management units");
-      await expect(p.locator("#od-about")).toContainText("Open Government Licence – Canada");
-      await expect(p.locator("#od-about")).toContainText("2,427 mapped access points");
-      await tab(p, "explore");
-      await p.locator("#od-zone").selectOption("69A2");
-      await expect(p.locator("#od-results")).toContainText("WMU 69A-2");
-      await p.locator("#od-locate").click();
-      await expect(p.locator("#od-results")).toContainText("44.11124");
-      await p.locator("#od-search").fill("44.12345, -78.12345");
-      await p.locator("#od-search").press("Enter");
-      await expect(p.locator("#od-results")).toContainText("44.12345");
-      await p.locator("#od-search").fill("Algonquin Provincial");
-      await p.locator("#od-suggestions button").first().click();
-      await expect(p.locator("#od-results")).toContainText("Check local rules");
-      await expect(
-        p
-          .locator("#od-results a")
-          .filter({ hasText: /^Contact/ })
-          .first(),
-      ).toBeVisible();
-      await expect(p.locator('#od-results a[href="tel:+17056335572"]').first()).toBeVisible();
-      await p.locator("#od-search").fill("Scugog Island boat launch");
-      await p.locator("#od-suggestions button").first().click();
-      await expect(p.locator("#od-results")).toContainText("Scugog Island Crown Land");
-      await expect(p.locator("#od-results")).toContainText("Confirm permission");
-      await expect(p.locator("#od-fishing")).toHaveAttribute("aria-pressed", "true");
-      await expect(p.locator("#od-zone")).toHaveValue("17");
-      await expect(p.locator(".od-water-check")).toContainText("Confirm the water");
-      await p.locator("#od-search").fill("44.183435, -78.857241");
-      await p.locator("#od-search").press("Enter");
-      await p
-        .locator(".od-water-check")
-        .getByRole("button", { name: /Lake Scugog.*Mapped shoreline/ })
-        .click();
-      await expect(p.locator("#od-results h2")).toHaveText("Lake Scugog");
-      await action(p, "Back to map pin");
-      await expect(p.locator(".od-water-check")).toContainText("Mapped shoreline");
+    await capture(p, "overview-" + width);
+    for (const selector of ["#od-fit", "#od-layers", "#od-in", "#od-out"]) {
       assert(
-        !state.requests.some((x) =>
-          /44\.12345|78\.813|44\.11124|Scugog|Algonquin|reports\.|analytics\./i.test(x),
-        ),
+        await p.locator(selector).evaluate((n) => {
+          const { x, y, width, height } = n.getBoundingClientRect();
+          return n.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }),
+        selector + " must be reachable at " + width,
       );
     }
-    assert.equal(state.writes.length, 0);
+    await p.fill("#od-search", "Walleye");
+    await expect(p.locator("#od-suggestions button")).toHaveCount(0);
+    await p.keyboard.press("Escape");
+    await p.fill("#od-search", "69A-2");
+    await p.keyboard.press("ArrowDown");
+    await p.keyboard.press("Enter");
+    await expect(p.locator("#od-zone")).toHaveValue("69A2");
+    await setHunt(p);
+    await searchFor(p, "WMU 73");
+    await expect(p.locator("#od-zone")).toHaveValue("73");
+    await expect(p.locator("#od-zone option")).toHaveCount(151);
+    await expect(p.locator(".od-method[data-method=bow]")).toContainText("Oct 31, 2026");
+    await expect(p.locator(".od-method[data-method=shotgun]")).toContainText("Oct 25, 2026");
+    await expect(p.locator(".od-animal > summary .od-flag")).toHaveText("Check current rules");
+    await expect(p.locator(".od-event")).toHaveCount(0);
+    await fits(p);
+    if (width <= 780) {
+      await expect(p.locator("#od-expand")).toHaveAttribute("aria-expanded", "true");
+      await p.click("#od-expand");
+      await expect(p.locator("#od-results")).toBeHidden();
+      await p.click("#od-expand");
+    }
+    await searchFor(p, "Hardy Lake Provincial Park");
+    await expect(p.locator("#od-results")).toContainText("lists hunting as prohibited");
+    await p.locator(".od-local summary").first().click();
+    await expect(p.locator(".od-authority a").first()).toHaveAttribute("href", /^https:/);
+    await fits(p);
+    await searchFor(p, "44.11124,-78.813622");
+    await expect(p.locator("#od-zone")).toHaveValue("73");
+    await expect(p.locator(".od-local")).toContainText("44.11124");
+    await p.click("#od-locate");
+    await expect(p.locator(".od-local")).toContainText("within about 20 m");
+    assert(
+      !state.requests.some((req) =>
+        /44\.11124|78\.813622|Hardy|69A|Walleye/i.test(
+          decodeURI(req)
+            .split("?")[0]
+            .replace(/[a-f\d]{16,}/gi, ""),
+        ),
+      ),
+    );
+    await tab(p, "saved");
+    await expect(p.locator("#od-saved")).toContainText("Sign in to save");
+    await tab(p, "offline");
+    await expect(p.locator("#od-offline")).toContainText("Offline guide");
+    await expect(p.locator("#od-offline")).not.toContainText(/Fishing|Trapping|FMZ/);
+    await fits(p);
+    await action(p, "Guide and sources");
+    await expect(p.locator("#od-about")).toContainText("Migratory birds");
+    await fits(p);
     await close();
-    console.log(name, "guide, privacy, comparison, account entry and offline readiness passed");
+    console.log(width, "px · Map-first preview, privacy, unit search, GPS, directory and compact layout");
   }
 }
 
@@ -329,8 +299,7 @@ async function exerciseMaps() {
       window.field.queryRenderedFeatures().some((t) => t.layer.id === "reference-relief-labels"),
   );
   await action(cold, "Map layers");
-  await cold.locator("#od-showWaters").uncheck();
-  await cold.locator("#od-showAccess").uncheck();
+  await cold.locator("#od-showParks").uncheck();
   await cold.keyboard.press("Escape");
   await cold.waitForFunction(
     () =>
@@ -341,8 +310,7 @@ async function exerciseMaps() {
   );
   await capture(cold, "highlands");
   await action(cold, "Map layers");
-  await cold.locator("#od-showWaters").check();
-  await cold.locator("#od-showAccess").check();
+  await cold.locator("#od-showParks").check();
   await cold.keyboard.press("Escape");
   await tab(cold, "offline");
   const terrainCheck = cold.getByLabel("Show regional contours on map");
@@ -473,22 +441,21 @@ async function exerciseMaps() {
   await cold.getByRole("button", { name: "Remove", exact: true }).first().click();
   await action(cold, "Confirm removal");
   await expect(cold.getByRole("button", { name: "Remove", exact: true })).toHaveCount(1);
-  await tab(cold, "explore");
-  await cold.locator("#od-date").fill("2026-07-04");
-  await cold.locator("#od-zone").selectOption("17");
-  await cold.locator("#od-species").selectOption("fishing:walleye");
-  const status = cold.locator("#od-results .od-flag").first();
+  await tab(cold, "map");
+  await searchFor(cold, "WMU 73");
+  await setHunt(cold);
+  const status = cold.locator(".od-animal > summary .od-flag");
   await expect(status).toHaveText("Open season");
-  const checked = state.status().checks["fmz-17"].checkedAt * 1000;
+  const checked = state.status().checks["turkey"].checkedAt * 1000;
   await cold.clock.setFixedTime(checked + 48 * 3600000 - 1);
   await cold.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(status).toHaveText("Open season");
   await cold.clock.setFixedTime(checked + 48 * 3600000);
   await cold.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(status).toHaveText("Check current rules");
-  await expect(cold.locator("#od-results .od-summary")).toContainText("2026");
-  await expect(cold.locator("#od-results")).toContainText("35 - 50 cm");
-  await selectLake(cold);
+  await expect(cold.locator("#od-results")).toContainText("Oct 31, 2026");
+  await expect(cold.locator("#od-results")).toContainText("One fall turkey");
+  await expect(cold.locator(".od-method .od-flag.open")).toHaveCount(0);
   await close();
   console.log("Verified same-origin ranges, actual PMTiles vector layers, removal and a cold offline launch");
 }
@@ -496,20 +463,45 @@ async function exerciseMaps() {
 const user = { id: "user-fixture-1", email: "fixture@example.org" };
 async function exerciseAccount() {
   const { p, context, state, close } = await environment(1340, 890, { user });
+  state.documents.set(user.id, {
+    resourceId: "outdoors-fixture",
+    app: "ontario-outdoors",
+    document: "library",
+    schemaVersion: 1,
+    revision: 1,
+    acknowledgedSequence: 0,
+    state: {
+      version: 1,
+      waters: ["17-6715-48930"],
+      zones: ["fmz:17"],
+      species: ["fishing:walleye", "trapping:beaver"],
+      filters: {
+        activity: "fishing",
+        species: "fishing:walleye",
+        licence: "conservation",
+        residency: "ontario",
+        seasonType: "",
+        showWaters: true,
+        showAccess: true,
+        showParks: true,
+        onlyActive: false,
+        contours: false,
+      },
+    },
+  });
   await visit(p);
   await expect(p.locator("#outdoors-account")).toHaveText("Account");
-  await selectLake(p);
-  await action(p, "Save Lake Scugog");
-  await action(p, "Save FMZ 17");
-  await action(p, "Save Walleye");
-  await openMap(p);
-  await action(p, "Map layers");
-  await p.locator("#od-showAccess").uncheck();
-  await p.keyboard.press("Escape");
-  await expect(p.locator("#od-layer-list")).toBeHidden();
-  await tab(p, "explore");
-  await expect(p.locator("#od-results")).toContainText("Lake Scugog");
-  await p.locator("#od-options summary").click();
+  await tab(p, "saved");
+  await expect(p.locator("#od-saved")).not.toContainText(
+    /17-6715|Scugog|FMZ|Walleye|Beaver|fishing|trapping/i,
+  );
+  await tab(p, "map");
+  await searchFor(p, "WMU 73");
+  await setHunt(p);
+  await action(p, "Save WMU 73");
+  await action(p, "Save Wild Turkey");
+  await expect.poll(() => state.documents.get(user.id)?.state.species.length, { timeout: 12000 }).toBe(3);
+  await expect(p.locator("#od-zone")).toHaveValue("73");
   // Give the first write an opportunity to repaint the form before the newer
   // writes commit, as on a busy device or when another tab holds the lock.
   const lock = "austingarrod.ontario-outdoors.accounts.v1:storage:" + user.id;
@@ -527,7 +519,9 @@ async function exerciseAccount() {
       }),
     lock,
   );
-  await p.locator("#od-licence").selectOption("conservation");
+  await action(p, "Map layers");
+  await p.locator("#od-showParks").uncheck();
+  await p.keyboard.press("Escape");
   await p.evaluate((name) => {
     window.firstWriteComplete = new Promise((ready) => {
       void navigator.locks.request(
@@ -541,43 +535,51 @@ async function exerciseAccount() {
     });
   }, lock);
   await p.locator("#od-residency").selectOption("canada");
-  await p.locator("#od-active").check();
+  await p.locator("#od-species").selectOption("hunting:white-tailed-deer");
   await p.evaluate(async () => {
     window.allowFirstWrite();
     await window.firstWriteComplete;
   });
-  assert.equal(await p.locator("#od-active").isChecked(), true, "A slow save must not undo a newer filter");
-  assert.equal(await p.locator("#od-residency").inputValue(), "canada");
+  await expect(p.locator("#od-residency")).toHaveValue("canada");
+  await expect(p.locator("#od-species")).toHaveValue("hunting:white-tailed-deer");
   await p.evaluate(() => window.allowLaterWrites());
   await tab(p, "saved");
-  await expect(p.locator("#od-saved")).toContainText("Lake Scugog");
+  await expect(p.locator("#od-saved")).toContainText("WMU 73");
+  await expect(p.locator("#od-saved")).toContainText("Wild Turkey");
   await expect
-    .poll(() => state.documents.get(user.id)?.state.filters.onlyActive, { timeout: 12000 })
-    .toBe(true);
+    .poll(() => state.documents.get(user.id)?.state.filters.species, { timeout: 12000 })
+    .toBe("hunting:white-tailed-deer");
   const document = state.documents.get(user.id);
   assert.deepEqual(document.state.waters, ["17-6715-48930"]);
-  assert.deepEqual(document.state.zones, ["fmz:17"]);
-  assert.deepEqual(document.state.species, ["fishing:walleye"]);
+  assert.deepEqual(document.state.zones, ["fmz:17", "wmu:73"]);
+  assert.deepEqual(document.state.species, ["fishing:walleye", "hunting:wild-turkey", "trapping:beaver"]);
+  assert.equal(document.state.filters.activity, "hunting");
   assert.equal(document.state.filters.licence, "conservation");
   assert.equal(document.state.filters.residency, "canada");
-  assert.equal(document.state.filters.showAccess, false);
+  assert.equal(document.state.filters.showParks, false);
+  assert.equal(document.state.filters.showWaters, true);
+  assert.equal(document.state.filters.showAccess, true);
   assert(!/Scugog|44\.183|78\.857|latitude|longitude/.test(JSON.stringify(state.writes)));
   await p.reload();
-  await expect(p.locator("#od-species")).toHaveValue("fishing:walleye");
-  await openMap(p);
-  await expect(p.locator("#od-showAccess")).not.toBeChecked();
-  await expect(p.locator("#od-showWaters")).toBeChecked();
+  await expect(p.locator("#od-species")).toHaveValue("hunting:white-tailed-deer");
+  await expect(p.locator("#od-showParks")).not.toBeChecked();
   await tab(p, "saved");
-  await expect(p.locator("#od-saved")).toContainText("Lake Scugog");
-  await action(p, "Remove Lake Scugog");
-  await expect.poll(() => state.documents.get(user.id)?.state.waters.length, { timeout: 12000 }).toBe(0);
+  await p.locator("#od-saved .od-choice").filter({ hasText: "WMU 73" }).click();
+  await expect(p.locator("#od-zone")).toHaveValue("73");
+  await tab(p, "saved");
+  await p.locator("#od-saved .od-choice").filter({ hasText: "Wild Turkey" }).click();
+  await expect(p.locator("#od-zone")).toHaveValue("73");
+  await expect(p.locator("#od-species")).toHaveValue("hunting:wild-turkey");
+  await tab(p, "saved");
+  await action(p, "Remove WMU 73");
+  await expect.poll(() => state.documents.get(user.id)?.state.zones, { timeout: 12000 }).toEqual(["fmz:17"]);
   state.user = { ...user, id: "user-fixture-2" };
   const second = await context.newPage();
   await visit(second);
   await tab(second, "saved");
   await expect(second.locator("#od-saved")).toContainText("Use the bookmark");
-  await expect(second.locator("#od-saved")).not.toContainText("Walleye");
-  await expect(p.locator("#od-saved")).not.toContainText("Walleye");
+  await expect(second.locator("#od-saved")).not.toContainText("Wild Turkey");
+  await expect(p.locator("#od-saved")).not.toContainText("Wild Turkey");
   await close();
   console.log(
     "Verified anonymous access, authenticated saves, filter restoration, removal and two-user isolation",
@@ -585,152 +587,116 @@ async function exerciseAccount() {
 }
 
 async function exerciseSeasons() {
-  for (const width of [1366, 390, 320]) {
-    const { p, state, close } = await environment(width, width === 320 ? 650 : 848, { guide: true });
+  for (const [width, height] of [
+    [1440, 910],
+    [390, 844],
+  ]) {
+    const { p, state, close } = await environment(width, height, { guide: true });
     await visit(p);
-    await expect(p.locator("#od-results")).toContainText("Browse species");
-    await expect(p.locator("#od-results")).toContainText("Browse places");
-    const zone = p.locator("#od-zone"),
-      species = p.locator("#od-species"),
-      type = p.locator("#od-season");
-    const schedule = p.locator("#od-results .od-event");
-    const outcome = p.locator(".od-outcome .od-flag");
-    const day = async (value) => {
-      await p.locator("#od-date").fill(value);
-      await p.locator("#od-date").blur();
-    };
-    const browse = p.locator(".od-browse > .od-section").first();
-    const more = browse.getByText("More species", { exact: true });
-    const all = browse.locator(".od-choice:visible");
-    await expect(all).toHaveCount(5);
-    await more.click();
-    await expect(all).toHaveCount((await species.locator("option").count()) - 1);
-    await more.click();
-    await expect(all).toHaveCount(5);
-    await more.click();
-    await expect(all).toHaveCount((await species.locator("option").count()) - 1);
-    await browse.getByRole("button", { name: /Aurora Trout.*Named waters only/ }).click();
-    await expect(p.locator("#od-results .od-choice")).toHaveCount(3);
-    expect(await p.evaluate(() => document.documentElement.scrollTop)).toBe(0);
-    await p.locator("#od-results .od-choice").filter({ hasText: "Carol Lake" }).click();
-    await expect(zone).toHaveValue("10");
-    await day("2026-07-15");
-    await expect(outcome).toHaveText("Check current rules");
-    await p.locator("#od-reset").click();
-    await p.locator("#od-trapping").click();
-    await more.click();
-    await expect(all).toHaveCount(18);
+    await p.waitForFunction(() => window.field?.loaded());
+    await capture(p, "directory-" + width);
+    const method = (name) => p.locator('.od-animal .od-method[data-method="' + name + '"]');
+    const status = p.locator(".od-animal > summary .od-flag");
+    await setHunt(p, "wild-turkey", "shotgun");
+    const unit = (code) => p.locator('.od-unit[data-zone="' + code + '"]');
+    await expect(unit("73")).toHaveAttribute("data-status", "open");
+    await expect(unit("36")).toHaveAttribute("data-status", "closed");
+    await expect(unit("1A")).toHaveAttribute("data-status", "none");
+    await capture(p, "compare-" + width);
+    const palette = () => p.evaluate(() => window.field.getPaintProperty("zones", "fill-color"));
+    const comparison = await palette();
+    assert(comparison.length > 300, "All WMUs must have a colour");
+    await searchFor(p, "WMU 73");
+    await expect(p.locator("#od-zone")).toHaveValue("73");
+    assert.deepEqual(await palette(), comparison, "Selecting a unit must preserve province comparison");
+    await expect(status).toHaveText("Open season");
+    await expect(method("shotgun")).toContainText("Last day Oct 25, 2026");
+    await expect(method("rifle")).toContainText("No open season");
+    await expect(method("bow")).toContainText("Last day Oct 31, 2026");
+    await setHunt(p);
+    await expect(p.locator(".od-event")).toHaveCount(2);
+    await expect(p.locator(".od-animal .od-period")).toHaveCount(3);
+    await expect(p.locator(".od-animal")).toContainText("One fall turkey across both periods");
+    await expect(p.locator(".od-animal")).toContainText("30 minutes before sunrise");
     await fits(p);
-    await p.locator("#od-hunting").click();
-    await p.locator("#od-search").fill("muzzleloading only");
-    await p.locator("#od-suggestions button").filter({ hasText: "Muzzle-loading only" }).first().click();
-    await expect(type).toHaveValue("muzzle-only");
-    await expect(browse).toContainText("White-tailed Deer");
-    await expect(browse).not.toContainText("Wild Turkey");
-    await expect(more).toHaveCount(0);
-    await type.selectOption("");
-    await zone.selectOption("69A3");
-    await expect(zone.locator("option:checked")).toHaveText("WMU 69A-3");
-    const unit = p.locator("#od-zone-text");
-    await expect(unit).toHaveText(/69A-3$/, { useInnerText: true });
-    const clipped = await unit.evaluate((label) => label.scrollWidth > label.clientWidth + 1);
-    assert(!clipped, "Wildlife unit suffix must be legible on small screens");
-    await zone.selectOption("");
-    await p.locator("#od-species").selectOption("hunting:white-tailed-deer");
-    await day("2026-11-19");
-    await expect(p.locator(".od-date-toggle")).toHaveText(/Matching dates \([1-9]/);
-    await p.locator(".od-date-toggle").click();
-    await expect(p.locator("#od-active")).toBeChecked();
-    await p.locator(".od-date-toggle").click();
-    await expect(p.locator("#od-active")).not.toBeChecked();
-    await p.locator("#od-species").selectOption("");
-    await zone.selectOption("91A");
-    await p.locator("#od-search").fill("white-tailed deer");
-    await p.locator("#od-suggestions button").first().click();
-    await expect(zone).toHaveValue("91A");
-    await expect(species).toHaveValue("hunting:white-tailed-deer");
-    await day("2026-11-19");
-    await expect(schedule.first().locator("summary")).toContainText(
-      "Controlled · Muzzle-loading only · Hunt 354",
+    await capture(p, "turkey-" + width);
+    await setHunt(p, "wild-turkey", "shotgun", "2026-10-26");
+    await expect(status).toHaveText("Closed");
+    await expect(method("bow")).toContainText("Open season");
+    await expect(method("shotgun")).toContainText("Ended Oct 25, 2026");
+    await expect(method("shotgun")).toContainText("No later dates published");
+    await p.locator(".od-animal > summary").evaluate((n) => n.scrollIntoView());
+    await capture(p, "methods-" + width);
+    await setHunt(p, "white-tailed-deer", "rifle", "2026-11-03");
+    await expect(status).toHaveText("No open season");
+    await expect(method("shotgun")).toContainText("Open season");
+    await searchFor(p, "WMU 76A");
+    await setHunt(p, "white-tailed-deer", "", "2026-11-03");
+    await expect(status).toHaveText("Restricted");
+    await expect(p.locator(".od-period").first()).toContainText("Hunt ");
+    await expect(p.locator(".od-animal")).toContainText("matching validation");
+    await searchFor(p, "65");
+    await setHunt(p, "moose", "bow", "2026-10-05");
+    await expect(status).toHaveText("Restricted");
+    await expect(method("bow")).toContainText("Conditions change Oct 8, 2026");
+    await expect(method("bow")).toContainText("Last day Oct 14, 2026");
+    await expect(p.locator(".od-periods")).toContainText("Lower-limb disability");
+    await setHunt(p, "moose", "bow", "2027-10-08");
+    await expect(status).toHaveText("Check current rules");
+    await expect(p.locator(".od-event")).toHaveCount(0);
+    await setHunt(p, "", "", "2026-10-20");
+    await searchFor(p, "73");
+    await expect(p.locator(".od-animal")).toHaveCount(38);
+    await expect(p.locator(".od-group")).toContainText([
+      /Open seasons/,
+      /Open with conditions/,
+      /Closed/,
+      /No open season/,
+    ]);
+    await expect(p.locator(".od-event").first()).toBeVisible();
+    await capture(p, "unit-" + width);
+    await p.locator(".od-event").first().click();
+    await expect(p.locator(".od-animal[open] .od-methods").first()).toBeVisible();
+    await p.locator(".od-section-head .od-link").first().click();
+    await expect(p.locator(".od-unit")).toHaveCount(151);
+    await p.evaluate(() => window.field.jumpTo({ center: [-78.813622, 44.11124], zoom: 8 }));
+    await p.waitForFunction(() => window.field.loaded());
+    const canvas = p.locator("#od-canvas canvas").first();
+    await canvas.click();
+    await expect(p.locator("#od-zone")).toHaveValue("73");
+    await expect(p.locator(".od-local")).toContainText("44.11");
+    if (width < 781) await p.click("#od-expand");
+    await p.evaluate(() => window.field.jumpTo({ center: [-78.67, 44.24], zoom: 8.5 }));
+    await p.waitForFunction(
+      () =>
+        window.field.loaded() &&
+        window.field
+          .queryRenderedFeatures({ layers: ["zone-label"] })
+          .some((f) => f.properties.key === "wmu:73"),
     );
-    await expect(schedule.first()).toHaveAttribute("open", "");
-    await expect(schedule.first()).toContainText("Nov 16, 2026 – Nov 22, 2026");
-    await expect(schedule.first().locator("a")).toHaveAttribute("href", /ontario\.ca.*white-tailed-deer/);
-    await expect(outcome).toContainText("conditions apply");
-    await fits(p);
-    await capture(p, "seasons-" + width);
-    await p.locator("#od-search").fill("muzzle loading");
-    await p.locator("#od-suggestions button").filter({ hasText: "Muzzle-loading only" }).first().click();
-    await expect(type).toHaveValue("muzzle-only");
-    await expect(zone).toHaveValue("91A");
-    await expect(schedule).toHaveCount(1);
-    await day("2026-11-23");
-    await expect(outcome).toHaveText("Closed");
-    await type.selectOption("controlled");
-    await expect(schedule).toHaveCount(3);
-    await type.selectOption("archery");
-    await expect(p.locator("#od-results")).not.toContainText("Hunt 354");
-    await species.selectOption("hunting:wild-turkey");
-    await expect(type).toHaveValue("");
-    await day("2026-10-20");
-    await zone.selectOption("73");
-    await expect(p.locator(".od-event[open]")).toHaveCount(2);
-    await expect(p.locator(".od-calendar")).toContainText("Fall · Bow");
-    await expect(p.locator(".od-calendar")).toContainText("Fall · Shotgun or bow");
-    await type.selectOption("fall-archery");
-    await expect(schedule).toHaveCount(1);
-    await species.selectOption("hunting:red-fox");
-    await p.locator("#od-trapping").click();
-    await expect(zone).toHaveValue("73");
-    await expect(species).toHaveValue("trapping:red-fox");
-    await expect(type).toBeHidden();
-    await expect(p.locator("#od-residency-label")).toBeHidden();
-    await day("2027-01-05");
-    await species.selectOption("trapping:beaver");
-    await expect(schedule.first()).toContainText("Licence-specific quota");
-    await expect(schedule.first()).toContainText("Trapping");
-    await expect(outcome).toContainText("conditions apply");
-    await fits(p);
-    await openMap(p);
-    const hintFits = await p.locator("#od-search").evaluate((input) => {
-      const text = getComputedStyle(input, "::placeholder");
-      const measure = document.createElement("canvas").getContext("2d");
-      measure.font = text.fontWeight + " " + text.fontSize + " " + text.fontFamily;
-      const style = getComputedStyle(input);
-      return (
-        measure.measureText(input.placeholder).width <=
-        input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-      );
+    const point = await p.evaluate(() => {
+      const m = window.field,
+        feature = m
+          .queryRenderedFeatures({ layers: ["zone-label"] })
+          .find((f) => f.properties.key === "wmu:73");
+      const { x, y } = m.project(feature.geometry.coordinates);
+      return { x, y };
     });
-    assert(hintFits, "The map search hint must fit on small screens");
-    await expect(p.locator("#od-map-selection")).toContainText("Beaver");
-    await expect(p.locator("#od-map-selection")).toContainText("Trapping");
-    await p.locator("#od-see-rules").click();
-    await expect(p.locator("#od-map")).toBeHidden();
-    const checked = state.status().checks["trap-guide"].checkedAt * 1000;
-    await p.clock.setFixedTime(checked + 48 * 3600000);
-    await p.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(outcome).toHaveText("Check current rules");
-    await expect(p.locator(".od-calendar .od-flag")).toHaveCount(0);
-    await expect(schedule.first()).toContainText("2027");
-    await expect(schedule.first()).toContainText("Licence-specific quota");
-
-    await p.locator("#od-search").fill("Plympton-Wyoming");
-    await p.locator("#od-suggestions button").filter({ hasText: "Plympton-Wyoming, Town of" }).click();
-    const parks = p.locator(".od-authority").filter({ hasText: "Town parks · section 13.3(a)" });
-    await expect(parks).toHaveAccessibleName("Plympton-Wyoming, Town of");
-    await expect(parks.locator("h4")).toHaveCount(0);
-    await expect(parks.getByRole("link", { name: /^Contact/ })).toHaveCount(1);
-    await expect(parks.locator(".od-actions").first()).toContainText("Contact");
-    await expect(parks.locator(".od-actions").first()).toContainText("Check local rules");
-    await expect(parks).toContainText("Check current rules");
-    await expect(parks).toContainText("hunting and trapping animals in parks");
-    await expect(parks.locator('a[href^="tel:"]').first()).toBeVisible();
+    await canvas.click({ position: point });
+    await expect(p.locator("#od-zone")).toHaveValue("73");
+    await expect(p.locator(".od-local")).toContainText("Unit seasons only");
+    await searchFor(p, "Hardy Lake Provincial Park");
+    await expect(p.locator(".od-local .od-advice")).toContainText("hunting as prohibited");
+    await expect(p.locator(".od-site-closed > .od-flag")).toHaveText("Closed here");
+    await expect(p.locator(".od-site-closed .od-animal").first()).not.toBeVisible();
+    await p.locator(".od-site-closed > details > summary").click();
+    await expect(p.locator(".od-site-closed .od-animal").first()).toBeVisible();
     await fits(p);
+    assert(!state.requests.some((req) => /44\.11124|78\.813622|wild-turkey/.test(req)));
     await close();
     console.log(
       width,
-      "px · Selected dates, season categories, trapping, overlap, map return and stale checks passed",
+      "px · Confirmed seasons, overlapping methods, controlled hunts, map selections and expiry",
     );
   }
 }
@@ -738,21 +704,19 @@ async function exerciseSeasons() {
 async function exerciseReview() {
   const { p, state, context, close } = await environment(1320, 840, { user, guide: true });
   await visit(p);
-  const zone = p.locator("#od-zone"),
-    status = p.locator("#od-results .od-flag").first();
-  await p.locator("#od-date").fill("2026-07-04");
-  await zone.selectOption("17");
-  await p.locator("#od-species").selectOption("fishing:walleye");
+  const status = p.locator(".od-animal > summary .od-flag");
+  await searchFor(p, "WMU 73");
+  await setHunt(p);
   await expect(status).toHaveText("Open season");
-  assert(state.change().checks["fmz-17"].pending);
+  assert(state.change("turkey").checks.turkey.pending);
   await p.reload();
-  await expect(p.locator("#od-explore")).toBeVisible();
-  await p.locator("#od-date").fill("2026-07-04");
-  await zone.selectOption("17");
+  await expect(p.locator("#od-workspace")).toBeVisible();
+  await searchFor(p, "WMU 73");
+  await setHunt(p);
   await expect(status).toHaveText("Check current rules");
   await expect(p.locator("#od-results")).toContainText("awaiting review");
-  await zone.selectOption("18");
-  await expect(status).not.toHaveText("Check current rules");
+  await setHunt(p, "white-tailed-deer", "bow", "2026-11-03");
+  await expect(status).toHaveText("Open season");
   const admin = await context.newPage();
   current.p = admin;
   await admin.goto(origin + "/account/admin/");
@@ -769,10 +733,10 @@ async function exerciseReview() {
   await admin.getByLabel(/I verified the official source/).check();
   await action(admin, "Approve and publish");
   await expect(admin.locator("#review-status")).toContainText("Review approved");
-  assert(state.status().checks["fmz-17"].approved);
+  assert(state.status().checks["turkey"].approved);
   await admin.setViewportSize({ width: 345, height: 690 });
   await admin.locator("#review-filter").selectOption({ label: "All sources" });
-  await admin.locator("#review-search").fill("fmz-17");
+  await admin.locator("#review-search").fill("turkey");
   await admin.locator("#review-list button").first().click();
   await expect(detail).toContainText("Roll back last approval");
   await fits(admin);
@@ -780,28 +744,31 @@ async function exerciseReview() {
   await admin.getByLabel(/I verified the official source/).check();
   await action(admin, "Roll back last approval");
   await expect(admin.locator("#review-status")).toContainText("Rolled back and paused");
-  assert(state.status().checks["fmz-17"].pending);
-  assert(state.change("order-18").checks["order-18"].pending);
+  assert(state.status().checks["turkey"].pending);
+  assert(state.change("moose").checks.moose.pending);
   await admin.reload();
   const panel = admin.locator("#outdoors-review");
   if (!(await panel.evaluate((p) => p.open))) await panel.locator("summary").first().click();
-  await admin.locator("#review-search").fill("order-18");
+  await admin.locator("#review-search").fill("moose");
   await admin.locator("#review-list button").first().click();
-  await expect(detail).toContainText("minimum size");
+  await expect(detail).toContainText("Rifle, Shotgun, Muzzle-loader, Bow, Crossbow");
+  await admin.getByLabel("Limits, one per line").fill("Fixture correction");
   await action(admin, "Stage correction");
-  await expect(detail).toContainText("Confirm the discrepancy");
-  await admin.getByLabel(/I verified this discrepancy/).check();
-  await action(admin, "Stage correction");
-  await expect(detail).toContainText("Staged fish-2026-1-507");
+  await expect(detail).toContainText("Staged hunt-26-187");
   await fits(admin);
-  await admin.getByLabel("Review note", { exact: true }).fill("Test-only conflict and source resolution");
+  await admin.getByLabel("Review note", { exact: true }).fill("Test-only method and season review");
   await admin.getByLabel(/I verified the official source/).check();
   await action(admin, "Approve and publish");
   await expect(admin.locator("#review-status")).toContainText("Review approved");
-  assert(state.status().checks["order-18"].approved);
+  assert(state.status().checks.moose.approved);
+  await p.reload();
+  await p.locator("#od-workspace").waitFor();
+  await searchFor(p, "WMU 1A");
+  await setHunt(p, "moose", "rifle", "2026-10-01");
+  await expect(p.locator(".od-periods")).toContainText("Fixture correction");
   await close();
   console.log(
-    "Verified changed-source hold, adjacent unaffected zone, review, approval and rollback in test SQLite",
+    "Verified changed-source hold, unaffected species, review, approval and rollback in test SQLite",
   );
 }
 
@@ -815,7 +782,7 @@ async function exerciseFallback() {
     const ctx = c.getContext("2d");
     const { data } = ctx.getImageData(0, 0, c.width, c.height);
     for (let i = 0; i < data.length; i += 4) {
-      if (data[i] === 0 && data[i + 1] === 103 && data[i + 2] === 93)
+      if (data[i] === 41 && data[i + 1] === 75 && data[i + 2] === 78)
         return { x: ((i / 4) % c.width) + 8, y: Math.floor(i / 4 / c.width) + 8 };
     }
   });
@@ -831,15 +798,10 @@ async function exerciseFallback() {
   await p.getByLabel("Find a trail by name").fill("Scugog Main");
   await p.getByRole("button", { name: /Scugog Main Trail/ }).click();
   await p.waitForFunction(() => window.trailStroke);
-  await tab(p, "explore");
-  await p.locator("#od-search").fill("Lake Scugog");
-  await p.locator("#od-suggestions button").first().click();
-  await tab(p, "map");
+  await searchFor(p, "44.11124, -78.813622");
   await p.waitForFunction(() => window.roadStroke);
   await action(p, "Show Ontario");
-  await tab(p, "explore");
-  await p.locator("#od-hunting").click();
-  await expect(p.locator("#od-zone option")).toHaveCount(152);
+  await expect(p.locator("#od-zone option")).toHaveCount(151);
   await close();
   console.log("Verified non-WebGL map, road geometry, labels and zone selection");
 }
