@@ -31,7 +31,9 @@ export function fixtures(nativeTerrain = false) {
   const writes = [],
     requests = [],
     errors = [];
-  const adminApps = [...text("/account/admin/index.html").matchAll(/data-admin-app="([^"]+)"/g)].map((m) => m[1]);
+  const adminApps = [...text("/account/admin/index.html").matchAll(/data-admin-app="([^"]+)"/g)].map(
+    (m) => m[1],
+  );
   assert(adminApps.includes("ontario-outdoors"), "Missing the Ontario Hunting Map admin totals");
   const state = {
     user: null,
@@ -59,6 +61,13 @@ export function fixtures(nativeTerrain = false) {
     if (url.pathname === "/api/v1/outdoors.php") {
       if (!state.guide) return r.fulfill({ json: { error: { code: "outdoors_unavailable" } }, status: 503 });
       const hash = url.searchParams.get("release");
+      if (state.guide === "pending" && !hash) {
+        const pending = structuredClone(notice);
+        for (const check of Object.values(pending.checks)) {
+          Object.assign(check, { pending: true, previouslyReviewed: false, approved: false });
+        }
+        return r.fulfill({ json: pending });
+      }
       return r.fulfill({
         contentType: "application/json",
         body: php(hash ? { action: "release", hash } : { action: "notice" }),
@@ -71,7 +80,9 @@ export function fixtures(nativeTerrain = false) {
     if (request.method() === "POST") assert.equal(request.headers()["x-csrf-token"], flags.csrfToken);
     if (url.pathname === "/api/v1/admin.php") {
       if (data.action === "overview") {
-        const apps = Object.fromEntries(adminApps.map((k) => [k, { accounts: 0, saves: 0, recentlySynced: 0 }]));
+        const apps = Object.fromEntries(
+          adminApps.map((k) => [k, { accounts: 0, saves: 0, recentlySynced: 0 }]),
+        );
         return r.fulfill({ json: { apps, accounts: 0, newAccounts: 0, signedIn: 0, saves: 0 } });
       }
       if (data.action === "users") return r.fulfill({ json: { users: [], next: null } });

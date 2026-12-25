@@ -10,7 +10,7 @@ import {
   methods,
   speciesId,
 } from "./model";
-import { applies, districtFor, inWindow, localRules, Rulebook, validDate } from "./rules";
+import { applies, districtFor, inWindow, localRules, recent, Rulebook, validDate } from "./rules";
 
 export interface HuntSelection {
   zone: string;
@@ -24,9 +24,28 @@ export interface HuntSelection {
 }
 
 export type HuntStatus = Extract<Status, "open" | "restricted" | "closed" | "none" | "check">;
-export interface MethodSeason {
-  method: Method;
+export type Review = "verified" | "unreviewed" | "expired" | "changed" | "held";
+export type Issue =
+  | "outside"
+  | "boundary"
+  | "missing"
+  | "legacy"
+  | "special"
+  | "district"
+  | "method"
+  | "gap"
+  | "changed"
+  | "held";
+interface Assessment {
+  /** A current decision still requires every applicable source to pass its checks. */
   status: HuntStatus;
+  /** The published calendar can answer a date question before the first review. */
+  schedule: HuntStatus;
+  review: Review;
+  issue?: Issue;
+}
+export interface MethodSeason extends Assessment {
+  method: Method;
   reason: string;
   windows: Span[];
   current?: Span;
@@ -35,10 +54,9 @@ export interface MethodSeason {
   yearRound: boolean;
   change?: string;
 }
-export interface HuntResult {
+export interface HuntResult extends Assessment {
   key: string;
   name: string;
-  status: HuntStatus;
   reason: string;
   federal: boolean;
   from: string;
@@ -48,14 +66,13 @@ export interface HuntResult {
   seasons: MethodSeason[];
   tentative: NonNullable<Hunting["tentative"]>;
 }
-export interface UnitSummary {
+export interface UnitSummary extends Assessment {
   zone: string;
-  status: HuntStatus;
   open: number;
   restricted: number;
   check: number;
   listed: number;
-  dateHint?: string;
+  transition?: MethodSeason;
 }
 
 export const gun = (m: Method) => m === "rifle" || m === "shotgun" || m === "muzzle" || m === "air";
@@ -106,26 +123,70 @@ export function calendarWindows(rows: Rule[]): Span[] {
   return result;
 }
 
-function combined(rows: { status: HuntStatus }[]): HuntStatus {
-  for (const status of ["open", "restricted", "check", "closed"] as const)
-    if (rows.some((r) => r.status === status)) return status;
-  return "none";
+export function reviewState(rows: { review: Review }[]): Review {
+  for (const state of ["held", "changed", "expired", "unreviewed"] as const)
+    if (rows.some((r) => r.review === state)) return state;
+  return "verified";
+}
+
+function combined(rows: Assessment[]): Assessment {
+  const best = (key: "status" | "schedule"): HuntStatus => {
+    for (const value of ["open", "restricted", "check", "closed"] as const)
+      if (rows.some((r) => r[key] === value)) return value;
+    return rows.length ? "none" : "check";
+  };
+  const schedule = best("schedule");
+  return {
+    status: best("status"),
+    schedule,
+    review: reviewState(rows),
+    issue: schedule === "check" ? rows.find((r) => r.issue)?.issue : undefined,
+  };
 }
 export function selectedMethods(item: HuntResult, method: HuntSelection["method"]) {
   return item.seasons.filter((s) => !method || s.method === method);
 }
 
-function verification(book: Rulebook, ids: string[], now: number) {
+// Keep the first comparison distinct from a change to a previously reviewed rule.
+// A successful download alone can never promote a calendar entry to verified.
+function verification(book: Rulebook, ids: string[], now: number): Review {
+  if (book.data.bulletin?.held) return "held";
   const health = book.health(ids, now);
-  let reason = "";
-  if (book.data.bulletin?.held) reason = "A guide update could not be verified.";
-  else if (!health.fresh)
-    reason = health.pending
-      ? "A source change is awaiting review."
-      : health.checkedAt
-        ? "The source check is out of date or the device clock differs."
-        : "Source verification is incomplete.";
-  return { reason };
+  if (health.fresh) return "verified";
+  if (health.pending) return "changed";
+  const expired = ids.some((id) => {
+    const check = book.data.bulletin?.checks[id];
+    return check?.approved && !recent(check, now);
+  });
+  return expired ? "expired" : "unreviewed";
+}
+
+const issueReason: Record<Issue, string> = {
+  outside: "The selected date is outside this edition.",
+  boundary: "Confirm the WMU and legal boundary at this point.",
+  missing: "No entry covers this selection.",
+  legacy: "Reconnect to install the method guide.",
+  special: "Special administration or an unresolved rule. Confirm dates and eligibility with the ministry.",
+  district: "This WMU spans federal districts. Pin the exact location to identify the district.",
+  changed: "A source change is awaiting review. The dates below are from the earlier guide.",
+  held: "A guide update could not be verified. Reconnect to update the saved dates.",
+  method: "Confirm this method with the authority.",
+  gap: "The published closure does not establish dates outside that period.",
+};
+
+export const transitionDate = (s: MethodSeason) =>
+  s.change ?? (s.yearRound ? undefined : s.current?.[1]) ?? s.next?.[0] ?? "9999";
+
+/** Describe the method behind this badge, never an unrelated method's opening. */
+export function leadingSeason(row: HuntResult, method: HuntSelection["method"]) {
+  return selectedMethods(row, method)
+    .filter((s) => s.schedule === row.schedule)
+    .sort(
+      (a, b) =>
+        transitionDate(a).localeCompare(transitionDate(b)) ||
+        Number(!!b.current) - Number(!!a.current) ||
+        (b.last?.[1] ?? "").localeCompare(a.last?.[1] ?? ""),
+    )[0];
 }
 
 function conditionChange(rows: Rule[], date: string, through: string) {
@@ -169,7 +230,8 @@ const summer: Span = ["2026-06-16", "2026-08-31"];
 const bigGame = new Set(["deer", "elk", "moose", "bear"]);
 
 interface Conditions {
-  sundayReview: string;
+  review: Review;
+  sundayReview: Review;
   overlap: boolean;
   from: string;
   through: string;
@@ -179,7 +241,7 @@ function period(
   method: Method,
   rules: Rule[],
   q: HuntSelection,
-  pause: string,
+  pause: Issue | undefined,
   federal: boolean,
   conditions: Conditions,
 ): MethodSeason {
@@ -218,9 +280,17 @@ function period(
       current[1] === conditions.through,
   );
   const change = current && conditionChange(eligible, date, current[1]);
-  const result = (status: HuntStatus, reason = ""): MethodSeason => ({
+  const sundayApplies = !!current && gun(method) && !potential;
+  const review = sundayApplies
+    ? reviewState([conditions, { review: conditions.sundayReview }])
+    : conditions.review;
+  const issue = pause ?? (review === "held" || review === "changed" ? review : undefined);
+  const result = (schedule: HuntStatus, reason = "", issue?: Issue): MethodSeason => ({
     method,
-    status,
+    status: review === "verified" ? schedule : "check",
+    schedule,
+    review,
+    issue,
     reason,
     windows,
     current,
@@ -236,9 +306,22 @@ function period(
         : "Only qualifying shotguns are listed. Confirm this firearm with the authority.";
     // A general bird period is never a listing for an unverified method,
     // even when the whole guide is on hold or opened as a portable file.
-    return { method, status: pause || current ? "check" : "closed", reason, windows: [], yearRound: false };
+    const unknown = issue || current;
+    return {
+      ...result(
+        unknown ? "check" : "closed",
+        issue ? issueReason[issue] : reason,
+        issue ?? (current ? "method" : undefined),
+      ),
+      windows: [],
+      current: undefined,
+      next: undefined,
+      last: undefined,
+      change: undefined,
+      yearRound: false,
+    };
   }
-  if (pause) return result("check", pause);
+  if (issue) return result("check", issueReason[issue], issue);
   if (snare && (!eligible.length || !rules.some((r) => r.species === "Snowshoe Hare")))
     return result(
       "none",
@@ -249,7 +332,7 @@ function period(
     if (closure)
       return inWindow(closure, date)
         ? result("closed", "A closure is in effect on this date.")
-        : result("check", "The published closure does not establish dates outside that period.");
+        : result("check", issueReason.gap, "gap");
     if (residency === "visitor" && rules.some((r) => r.canadian))
       return result("none", "The Canadian residency requirement excludes this selection.");
     return result(
@@ -265,7 +348,6 @@ function period(
       "The ordinary small game licence is invalid here June 16 to August 31, even for a year-round season. See section 18.",
     );
   if (!current) return result("closed", "Outside the published dates.");
-  if (gun(method) && conditions.sundayReview) return result("check", conditions.sundayReview);
   const restrictions = [];
   if (snare)
     restrictions.push(
@@ -347,7 +429,7 @@ export class HuntingCalendar {
         !(r.source === "deer" && r.seasonType === "archery" && applies("46-95", q.zone)),
     );
     const sundayCheck = sunday(q.date) && !applies("1-41", q.zone);
-    const sundayReview = sundayCheck ? verification(this.book, ["hunt-sunday"], this.now).reason : "";
+    const sundayReview = sundayCheck ? verification(this.book, ["hunt-sunday"], this.now) : "verified";
     for (const rule of inUnit) {
       if (!resident(rule, q.residency) || (rule.district && district && rule.district !== district)) continue;
       if (!bySpecies.has(rule.species)) bySpecies.set(rule.species, []);
@@ -373,12 +455,11 @@ export class HuntingCalendar {
       ];
       const signature = sources.join(",");
       if (!this.health.has(signature)) this.health.set(signature, verification(this.book, sources, this.now));
-      const health = this.health.get(signature)!;
-      let pause = health.reason;
-      if (!validDate(q.date) || q.date < from || q.date > through)
-        pause = "The selected date is outside this edition.";
-      else if (q.uncertain) pause = "Confirm the WMU and legal boundary at this point.";
-      else if (!rules.length) pause = "No verified entry covers this selection.";
+      const review = this.health.get(signature)!;
+      let pause: Issue | undefined;
+      if (!validDate(q.date) || q.date < from || q.date > through) pause = "outside";
+      else if (q.uncertain) pause = "boundary";
+      else if (!rules.length) pause = "missing";
       else if (
         rules.some(
           (r) =>
@@ -386,22 +467,20 @@ export class HuntingCalendar {
             ((r.mode === "open" || r.mode === "restricted") && (!r.methods.length || !r.windows.length)),
         )
       )
-        pause = "Reconnect to install the method guide.";
+        pause = "legacy";
       else if (rules.some((r) => r.mode === "unknown" || r.mode === "inherit" || (r.review && !r.resolved)))
-        pause =
-          "Special administration or an unresolved rule. Confirm dates and eligibility with the ministry.";
-      else if (rules.some((r) => r.district) && !district)
-        pause = "This WMU spans federal districts. Select an exact point and confirm the district.";
+        pause = "special";
+      else if (rules.some((r) => r.district) && !district) pause = "district";
       const options =
         !detail && q.method
           ? [q.method]
           : methods.filter((method) => method !== "snare" || name === "Snowshoe Hare" || method === q.method);
       const seasons = options.map((m) =>
-        period(m, rules, q, pause, federal, { sundayReview, overlap, from, through }),
+        period(m, rules, q, pause, federal, { review, sundayReview, overlap, from, through }),
       );
       const selected = q.method ? seasons.filter((m) => m.method === q.method) : seasons;
-      const status = combined(selected);
-      const reason = pause || selected.find((r) => r.status === status)?.reason || "";
+      const assessment = combined(selected);
+      const reason = selected.find((r) => r.schedule === assessment.schedule)?.reason || "";
       const tentative = detail
         ? (guide.tentative ?? []).filter(
             (r) =>
@@ -410,11 +489,23 @@ export class HuntingCalendar {
               resident(r, q.residency) &&
               (!q.method || r.methods.includes(q.method)) &&
               r.windows.some(([, b]) => b > through && b >= q.date) &&
-              !verification(this.book, [r.source], this.now).reason,
+              verification(this.book, [r.source], this.now) === "verified",
           )
         : [];
       if (sundayCheck && selected.some((s) => gun(s.method) && s.current)) sources.push("hunt-sunday");
-      results.push({ key, name, status, reason, federal, from, through, rules, sources, seasons, tentative });
+      results.push({
+        key,
+        name,
+        ...assessment,
+        reason,
+        federal,
+        from,
+        through,
+        rules,
+        sources,
+        seasons,
+        tentative,
+      });
     }
     return results;
   }
@@ -423,30 +514,16 @@ export class HuntingCalendar {
     const { method, species, date, residency } = filters;
     return this.book.units.hunting.map((zone) => {
       const rows = this.unit({ method, species, date, residency, zone }, false);
-      const count = (status: HuntStatus) => rows.filter((r) => r.status === status).length;
+      const count = (status: HuntStatus) => rows.filter((r) => r.schedule === status).length;
       const listed = rows.filter((r) => selectedMethods(r, method).some((m) => m.current)).length;
-      let dateHint;
-      if (
-        species &&
-        rows[0]?.status === "check" &&
-        rows[0]?.rules.length &&
-        rows[0].rules.every((r) => !!r.methods && r.mode !== "unknown")
-      ) {
-        const periods = selectedMethods(rows[0], method);
-        dateHint = listed
-          ? "Date listed"
-          : periods.some((m) => m.windows.length)
-            ? "Outside dates"
-            : "No dates listed";
-      }
       return {
         zone,
-        status: rows.length ? combined(rows) : "check",
+        ...combined(rows),
         open: count("open"),
         restricted: count("restricted"),
         check: count("check"),
         listed,
-        dateHint,
+        transition: species && rows[0] ? leadingSeason(rows[0], method) : undefined,
       };
     });
   }
@@ -467,7 +544,7 @@ export function siteStatus(book: Rulebook, q: HuntSelection, now: number) {
       ...rules.map((r) => r.source),
     ]),
   ];
-  const health = verification(book, ids, now);
+  const verified = verification(book, ids, now) === "verified";
   const closed = rules.find((r) => r.effect === "closed");
   const restricted = rules.find((r) => r.effect === "restricted");
   if (q.uncertain)
@@ -476,7 +553,7 @@ export function siteStatus(book: Rulebook, q: HuntSelection, now: number) {
       restriction: !!(closed || restricted),
       text: "Near a boundary. Verify the legal description before relying on a unit or site rule.",
     };
-  if (closed && !health.reason) return { status: "closed", closure: true, text: closed.text };
+  if (closed && verified) return { status: "closed", closure: true, text: closed.text };
   if (closed)
     return {
       status: "check",
@@ -487,7 +564,7 @@ export function siteStatus(book: Rulebook, q: HuntSelection, now: number) {
     return {
       status: "check",
       restriction: true,
-      text: health.reason
+      text: !verified
         ? "Local restrictions are listed. Verify the rules and any exceptions with the authority before hunting."
         : restricted.text,
     };

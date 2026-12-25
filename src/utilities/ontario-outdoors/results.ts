@@ -12,8 +12,11 @@ import {
   type HuntResult,
   type HuntSelection,
   type HuntStatus,
+  type Issue,
   type MethodSeason,
+  leadingSeason,
   selectedMethods,
+  transitionDate,
   townshipExclusions,
   sunday,
   gun,
@@ -109,14 +112,10 @@ export function authorityCard(a: Authority, q: Query, book: Rulebook, selected =
     const section = shared.has(id) && rows.every((r) => r.effect === "note") ? access : node;
     const source = book.sources.get(id);
     const check = book.data.bulletin?.checks[id];
-    if (!recent(check, Date.now()))
-      section.append(
-        fine(
-          check?.pending && check.previouslyReviewed !== false
-            ? "Source changed · review pending"
-            : "Check current rules",
-        ),
-      );
+    if (check?.pending && check.previouslyReviewed !== false)
+      section.append(fine("Source changed · review pending"));
+    else if (check?.approved && !recent(check, Date.now()))
+      section.append(fine("Saved local rule · source check expired"));
     for (const r of rows) {
       section.append(element("p", "", element("strong", "", r.applies + ". "), r.text));
       if (r.from || r.through)
@@ -180,11 +179,14 @@ export function official(book: Rulebook, ids: string[]) {
       const src = book.sources.get(id);
       if (!src) return [];
       const check = book.data.bulletin?.checks[id];
-      const state = check?.pending
-        ? "Awaiting review"
-        : !check?.approved
-          ? "Verification incomplete"
-          : checked(check.checkedAt);
+      const state =
+        check?.pending && check.previouslyReviewed !== false
+          ? "Source changed · awaiting review"
+          : !check?.approved
+            ? check?.checkedAt
+              ? "Review pending · " + checked(check.checkedAt)
+              : "Awaiting first check"
+            : (recent(check, Date.now()) ? "" : "Check expired · ") + checked(check.checkedAt);
       return [div("od-source", sourceLink(src), fine(state))];
     }),
   );
@@ -198,26 +200,55 @@ const groupName: Record<HuntStatus, string> = {
   restricted: "Open with conditions",
   closed: "Closed",
   none: "No open season",
-  check: "Check rules",
+  check: "More information needed",
 };
-export function legend(datesOnly = false) {
-  if (datesOnly)
-    return div(
-      "od-key",
-      element("span", "od-key-item listed", element("i"), "Date listed"),
-      element("span", "od-key-item other", element("i"), "Other units"),
-      element("strong", "od-verify", "Verify all"),
-    );
+
+const issueText: Record<Issue, string> = {
+  outside: "Outside guide",
+  boundary: "Boundary unclear",
+  missing: "No record",
+  legacy: "Update needed",
+  special: "Special hunt",
+  district: "Pin location",
+  method: "Check method",
+  gap: "Dates unclear",
+  changed: "Source changed",
+  held: "Update pending",
+};
+
+const calendarText: Record<HuntStatus, string> = {
+  open: "Open by date",
+  restricted: "Conditional",
+  closed: "Closed by date",
+  none: "No season",
+  check: "Unclear",
+};
+
+type CalendarEntry = Pick<HuntResult, "status" | "schedule" | "issue">;
+export function seasonText(row: CalendarEntry, method = false) {
+  if (row.issue) return issueText[row.issue];
+  if (row.status === row.schedule && row.status !== "check") return statusText[row.status];
+  if (row.schedule === "none" && method) return "Not listed";
+  return calendarText[row.schedule];
+}
+export function seasonFlag(row: CalendarEntry, method = false) {
+  const node = flag(seasonText(row, method), row.schedule);
+  if (row.status !== row.schedule && row.schedule !== "check") node.dataset.basis = "calendar";
+  return node;
+}
+export function legend(calendar = false, visible: HuntStatus[] = [...statusOrder]) {
   return div(
     "od-key",
-    ...statusOrder.map((s) =>
-      element(
-        "span",
-        "od-key-item " + s,
-        element("i"),
-        s === "check" ? "Verify" : s === "open" ? "Open" : statusText[s],
+    ...statusOrder
+      .filter((s) => visible.includes(s))
+      .map((s) =>
+        element(
+          "span",
+          "od-key-item " + s,
+          element("i"),
+          calendar || s === "check" ? calendarText[s] : s === "open" ? "Open" : statusText[s],
+        ),
       ),
-    ),
   );
 }
 const label = (m: Method, row: HuntResult) =>
@@ -293,23 +324,15 @@ function info(row: HuntResult, q: HuntSelection) {
   return items;
 }
 
-function dateSummary(s: MethodSeason) {
-  const verify = s.status === "check";
-  if (s.yearRound) return verify ? "Listed year-round" : "Year-round in this guide";
-  if (s.current) return (verify ? "Listed through " : "Last day ") + formatDate(s.current[1]);
-  if (s.next) return (verify ? "Listed from " : "Opens ") + formatDate(s.next[0]);
-  if (s.last) return (verify ? "Last listed " : "Ended ") + formatDate(s.last[1]);
+export function dateSummary(s: MethodSeason, selectedDate?: string) {
+  if (s.schedule === "check") return "";
+  const fmt = (date: string) =>
+    selectedDate && date.slice(0, 4) === selectedDate.slice(0, 4) ? short(date) : formatDate(date);
+  if (s.yearRound) return selectedDate ? "Year-round" : "Year-round in this guide";
+  if (s.current) return "Last day " + fmt(s.current[1]);
+  if (s.next) return "Opens " + fmt(s.next[0]);
+  if (s.last) return "Ended " + fmt(s.last[1]);
   return "";
-}
-const time = (s: MethodSeason) =>
-  s.change ?? (s.yearRound ? undefined : s.current?.[1]) ?? s.next?.[0] ?? "9999";
-function earliest(row: HuntResult, q: HuntSelection) {
-  return selectedMethods(row, q.method).sort(
-    (a, b) =>
-      time(a).localeCompare(time(b)) ||
-      Number(!!b.current) - Number(!!a.current) ||
-      (b.last?.[1] ?? "").localeCompare(a.last?.[1] ?? ""),
-  )[0];
 }
 
 function methodsTable(row: HuntResult, q: HuntSelection) {
@@ -317,7 +340,7 @@ function methodsTable(row: HuntResult, q: HuntSelection) {
   const ordered = [...row.seasons].sort(
     (a, b) =>
       Number(b.method === q.method) - Number(a.method === q.method) ||
-      statusOrder.indexOf(a.status) - statusOrder.indexOf(b.status) ||
+      statusOrder.indexOf(a.schedule) - statusOrder.indexOf(b.schedule) ||
       Number(!!b.current) - Number(!!a.current) ||
       Number(!!b.next) - Number(!!a.next) ||
       Number(!!b.last) - Number(!!a.last),
@@ -326,29 +349,22 @@ function methodsTable(row: HuntResult, q: HuntSelection) {
   for (const s of ordered) {
     const body = div("od-method" + (s.method === q.method ? " od-selected-method" : ""));
     body.dataset.method = s.method;
-    const verify = s.status === "check";
-    const tag =
-      verify && row.status === "check"
-        ? s.current
-          ? "Date listed"
-          : s.next
-            ? "Upcoming dates"
-            : s.last
-              ? "Past dates"
-              : "Verify"
-        : statusText[s.status];
-    body.append(div("od-row", element("strong", "", label(s.method, row)), flag(tag, s.status)));
-    const lines = [verify && s.current && !s.yearRound ? dated(...s.current) : dateSummary(s)];
-    if (!s.current && s.next) lines.push((verify ? "Listed through " : "Last day ") + formatDate(s.next[1]));
-    if (s.change)
-      lines.push((s.status === "check" ? "New period listed " : "Conditions change ") + formatDate(s.change));
-    if (s.current && s.next) lines.push((verify ? "Next listed " : "Next opening ") + formatDate(s.next[0]));
+    body.dataset.status = s.schedule;
+    body.append(div("od-row", element("strong", "", label(s.method, row)), seasonFlag(s, true)));
+    if (s.schedule === "check") {
+      if (s.reason && s.reason !== row.reason) body.append(fine(s.reason));
+      list.append(body);
+      continue;
+    }
+    const lines = [dateSummary(s)];
+    if (!s.current && s.next) lines.push("Last day " + formatDate(s.next[1]));
+    if (s.change) lines.push("Conditions change " + formatDate(s.change));
+    if (s.current && s.next) lines.push("Next opening " + formatDate(s.next[0]));
     if (s.last && s.next && !s.current) lines.push("Previous period ended " + formatDate(s.last[1]));
     if (s.last && !s.current && !s.next) lines.push("No later dates published");
     if (
       gun(s.method) &&
       !applies("1-41", q.zone) &&
-      s.status !== "check" &&
       !s.yearRound &&
       [s.current?.[1], s.next?.[0], s.next?.[1]].some((d) => d && sunday(d))
     )
@@ -357,7 +373,7 @@ function methodsTable(row: HuntResult, q: HuntSelection) {
     if (
       s.reason &&
       s.reason !== row.reason &&
-      s.status !== "none" &&
+      s.schedule !== "none" &&
       s.reason !== "Outside the published dates."
     )
       body.append(fine(s.reason));
@@ -393,7 +409,7 @@ function ruleText(row: HuntResult, q: HuntSelection) {
       stage(span),
       r.district,
       r.canadian && "Canadian residents only",
-      r.mode === "closed" && (row.status === "check" ? "Listed exclusion · verify" : "Closed"),
+      r.mode === "closed" && (row.schedule === "check" ? "Listed exclusion" : "Closed"),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -403,7 +419,7 @@ function ruleText(row: HuntResult, q: HuntSelection) {
       element(
         "h5",
         "",
-        row.status === "check" && r.seasonType === "none" ? r.season : seasonLabel(r) || r.season,
+        row.schedule === "check" && r.seasonType === "none" ? r.season : seasonLabel(r) || r.season,
       ),
     );
     const dates =
@@ -426,10 +442,16 @@ function ruleText(row: HuntResult, q: HuntSelection) {
 
 function details(row: HuntResult, q: HuntSelection, book: Rulebook, favourites: Favourites) {
   const data = div("od-breakdown");
-  const heading = div("od-row", element("h4", "", "Methods"), favourites.save("species", row.key, row.name));
+  const hasMethods =
+    row.seasons.some((s) => s.schedule !== "check") && row.rules.some((rule) => rule.methods?.length);
+  const heading = div(
+    "od-row",
+    element("h4", "", hasMethods ? "Methods" : "Season details"),
+    favourites.save("species", row.key, row.name),
+  );
   data.append(heading);
   if (row.reason) data.append(fine(row.reason));
-  data.append(methodsTable(row, q));
+  if (hasMethods) data.append(methodsTable(row, q));
   if (["Wolf", "Coyote"].includes(row.name) && applies(townshipExclusions, q.zone))
     data.append(
       disclosure(
@@ -452,9 +474,11 @@ function details(row: HuntResult, q: HuntSelection, book: Rulebook, favourites: 
     data.append(fine("King Rail and Yellow Rail are excluded."));
   if (row.name === "Wild Turkey" && row.rules.some((r) => r.seasonType === "fall-mixed"))
     data.append(fine("One fall turkey across both periods."));
+  const mainSource = book.sources.get(row.rules[0]?.source);
   data.append(
     element("h4", "", "Season calendar"),
     fine((row.federal ? "Federal" : "Ontario") + " guide · " + dated(row.from, row.through)),
+    ...(mainSource ? [sourceLink(mainSource)] : []),
     ruleText(row, q),
   );
   for (const entry of row.tentative) {
@@ -489,23 +513,34 @@ function details(row: HuntResult, q: HuntSelection, book: Rulebook, favourites: 
 }
 
 function speciesCard(row: HuntResult, q: HuntSelection, book: Rulebook, favourites: Favourites) {
-  const first = earliest(row, q);
-  const hint = first ? dateSummary(first) : "";
   const line = div("od-species-line", element("strong", "", row.name));
-  if (hint) line.append(element("small", "", (q.method ? "" : label(first.method, row) + " · ") + hint));
-  else if (
-    row.status === "check" &&
-    row.rules.length &&
-    row.rules.every((r) => !!r.methods && r.mode !== "unknown")
-  )
-    line.append(element("small", "", "No dates listed for this selection"));
+  const first = leadingSeason(row, q.method);
+  // Group only methods with the same effective dates and conditions. Otherwise
+  // a shorter season (such as the fall shotgun hunt) can hide the later end.
+  const highlights = new Map<string, string[]>();
+  if (first && row.schedule !== "check") {
+    for (const s of selectedMethods(row, q.method)) {
+      if (s.schedule === "check" || s.schedule === "none") continue;
+      if (first.current && !s.current) continue;
+      if (!first.current && (first.next ? s.next?.[0] !== first.next[0] : s.last?.[1] !== first.last?.[1]))
+        continue;
+      const when = dateSummary(s, q.species ? undefined : q.date);
+      if (!when) continue;
+      const key = (s.schedule === "restricted" && row.schedule === "open" ? "Conditional · " : "") + when;
+      if (!highlights.has(key)) highlights.set(key, []);
+      highlights.get(key)!.push(label(s.method, row));
+    }
+  }
+  for (const [when, names] of highlights)
+    line.append(element("small", "", (q.method ? "" : names.join(", ") + " · ") + when));
   const node = element(
     "details",
     "od-animal",
-    element("summary", "", line, flag(statusText[row.status], row.status), icon("down")),
+    element("summary", "", line, seasonFlag(row, !!q.method), icon("down")),
   );
   node.dataset.species = row.key;
-  node.dataset.status = row.status;
+  node.dataset.status = row.schedule;
+  node.dataset.review = row.review;
   const expand = () => {
     if (node.open && !node.querySelector(".od-breakdown")) node.append(details(row, q, book, favourites));
   };
@@ -524,7 +559,7 @@ function nextChanges(rows: HuntResult[], q: HuntSelection, cards: Map<string, HT
   >();
   for (const row of rows)
     for (const s of selectedMethods(row, q.method)) {
-      if (s.status === "check" || s.status === "none") continue;
+      if (s.schedule === "check" || s.schedule === "none") continue;
       const changes = [
         [s.change, "Conditions change"],
         [!s.yearRound && s.current?.[1], "Last day"],
@@ -541,12 +576,21 @@ function nextChanges(rows: HuntResult[], q: HuntSelection, cards: Map<string, HT
     (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name),
   );
   if (!sorted.length) return;
-  const more = div("od-stack");
-  const panel = div(
+  const first = sorted[0].date;
+  const next = first.slice(0, 4) === q.date.slice(0, 4) ? short(first) : formatDate(first);
+  const panel = element(
+    "details",
     "od-changes",
-    div("od-row", element("h3", "od-kicker", "Next changes"), icon("calendar")),
+    element(
+      "summary",
+      "",
+      icon("calendar"),
+      element("strong", "", "Next changes (" + sorted.length + ")"),
+      element("span", "", "From " + next),
+      icon("down"),
+    ),
   );
-  sorted.forEach((c, i) => {
+  for (const c of sorted) {
     const b = button(
       "",
       () => {
@@ -566,10 +610,8 @@ function nextChanges(rows: HuntResult[], q: HuntSelection, cards: Map<string, HT
       element("small", "", c.methods.join(", ")),
     );
     b.append(stamp, what, icon("next"));
-    (i < 3 ? panel : more).append(b);
-  });
-  if (more.childElementCount)
-    panel.append(disclosure("All remaining changes (" + more.childElementCount + ")", more));
+    panel.append(b);
+  }
   return panel;
 }
 
@@ -579,36 +621,28 @@ export function results(rows: HuntResult[], q: HuntSelection, book: Rulebook, fa
   const changes = nextChanges(rows, q, cards);
   if (changes && !q.species) root.append(changes);
   for (const status of statusOrder) {
-    const listed = (r: HuntResult) => selectedMethods(r, q.method).some((s) => s.current);
     const group = rows
-      .filter((r) => r.status === status)
+      .filter((r) => r.schedule === status)
       .sort(
         (a, b) =>
-          (status === "check" ? Number(listed(b)) - Number(listed(a)) : 0) ||
-          time(earliest(a, q)).localeCompare(time(earliest(b, q))) ||
-          a.name.localeCompare(b.name),
+          transitionDate(leadingSeason(a, q.method)).localeCompare(
+            transitionDate(leadingSeason(b, q.method)),
+          ) || a.name.localeCompare(b.name),
       );
     if (!group.length) continue;
-    if (!q.species)
-      root.append(
-        element(
-          "h3",
-          "od-group " + status,
-          element("i"),
-          groupName[status],
-          element("span", "", String(group.length)),
-        ),
+    if (!q.species) {
+      const heading = element(
+        "h3",
+        "od-group " + status,
+        element("i"),
+        groupName[status],
+        element("span", "", String(group.length)),
       );
-    if (status === "check" && !q.species && group.length > 1 && group.some(listed)) {
-      for (const match of [true, false]) {
-        const subset = group.filter((r) => listed(r) === match);
-        if (subset.length)
-          root.append(
-            element("h4", "od-subgroup", match ? "Selected date listed" : "Other listings"),
-            ...subset.map((r) => cards.get(r.key)!),
-          );
-      }
-    } else root.append(...group.map((r) => cards.get(r.key)!));
+      heading.dataset.status = status;
+      heading.tabIndex = -1;
+      root.append(heading);
+    }
+    root.append(...group.map((r) => cards.get(r.key)!));
   }
   if (changes && q.species) root.append(changes);
   return root;

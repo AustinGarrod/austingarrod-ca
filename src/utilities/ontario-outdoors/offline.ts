@@ -275,7 +275,7 @@ export class Offline {
       fine("Hunting · " + dated(data.hunting.from, data.hunting.through)),
       fine("Migratory birds · " + dated(data.hunting.federalFrom, data.hunting.federalThrough)),
       fine(
-        "After 48 hours without a successful source check, dates remain readable and season labels switch to “Check current rules”.",
+        "After 48 hours without a successful source check, the map shows saved calendar dates with an expiry notice. Reconnect to check for changes before hunting.",
       ),
       ...(this.free !== undefined ? [fine("Estimated space available · " + sizeOf(this.free))] : []),
       ...(this.persistence === false

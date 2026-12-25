@@ -125,14 +125,18 @@ async function exercisePreview() {
     [320, 650],
     [740, 365],
   ]) {
-    const { p, state, close } = await environment(width, height);
+    const { p, state, close } = await environment(width, height, {
+      guide: width === 900 ? false : "pending",
+    });
     await visit(p);
     await p.waitForFunction(() => window.field?.loaded());
     await fits(p);
-    await expect(p.locator("#od-guide-state")).toContainText("unverified");
+    await expect(p.locator("#od-guide-state")).toContainText("source review pending");
     await expect(p.locator("#od-species")).toHaveValue("");
     await expect(p.locator("#od-residency")).toHaveValue("ontario");
-    await expect(p.locator(".od-flag.open")).toHaveCount(0);
+    await expect(p.locator(".od-unit[data-zone='73'] .od-numbers")).toContainText("open");
+    await expect(p.locator(".od-unit[data-zone='73'] .od-numbers")).toContainText("conditional");
+    await expect(p.locator("#od-results")).not.toContainText("Check current rules");
     await expect(p.locator("#outdoors")).not.toContainText(/FMZ|Fishing|Trapping|Walleye/);
     assert(
       !state.requests.some((req) => /\/(?:fishing|trapping|waters|access)\.json|fmz\.geojson/.test(req)),
@@ -147,6 +151,19 @@ async function exercisePreview() {
         selector + " must be reachable at " + width,
       );
     }
+    await setHunt(p, "wild-turkey", "shotgun");
+    const unit = (code) => p.locator('.od-unit[data-zone="' + code + '"]');
+    await expect(unit("73")).toHaveAttribute("data-status", "open");
+    await expect(unit("73")).toContainText("Last day Oct 25");
+    await expect(unit("36")).toHaveAttribute("data-status", "closed");
+    await expect(unit("1A")).toHaveAttribute("data-status", "none");
+    await expect(p.locator("#od-legend")).toContainText("Open by date");
+    await expect(p.locator("#od-legend")).toContainText("Closed by date");
+    await capture(p, "pending-compare-" + width);
+    if (width <= 780) await p.click("#od-expand[aria-expanded=false]");
+    await p.locator(".od-totals button:has(.closed)").click();
+    await expect(p.locator(".od-unit[data-status=closed]").first()).toBeFocused();
+    await setHunt(p, "", "", "2026-12-24");
     await p.fill("#od-search", "Walleye");
     await expect(p.locator("#od-suggestions button")).toHaveCount(0);
     await p.keyboard.press("Escape");
@@ -160,8 +177,31 @@ async function exercisePreview() {
     await expect(p.locator("#od-zone option")).toHaveCount(151);
     await expect(p.locator(".od-method[data-method=bow]")).toContainText("Oct 31, 2026");
     await expect(p.locator(".od-method[data-method=shotgun]")).toContainText("Oct 25, 2026");
-    await expect(p.locator(".od-animal > summary .od-flag")).toHaveText("Check current rules");
-    await expect(p.locator(".od-event")).toHaveCount(0);
+    await expect(p.locator(".od-animal > summary .od-flag")).toHaveText("Open by date");
+    await expect(p.locator(".od-animal > summary")).toContainText("Last day Oct 25, 2026");
+    await expect(p.locator(".od-animal > summary")).toContainText("Last day Oct 31, 2026");
+    await expect(p.locator(".od-method[data-method=rifle]")).toContainText("Not listed");
+    await expect(p.locator(".od-event")).toHaveCount(2);
+    await expect(p.locator(".od-method .od-flag.open:not([data-basis=calendar])")).toHaveCount(0);
+    await capture(p, "pending-turkey-" + width);
+    await setHunt(p, "wild-turkey", "shotgun", "2026-10-26");
+    await expect(p.locator(".od-animal > summary .od-flag")).toHaveText("Closed by date");
+    await expect(p.locator(".od-method[data-method=bow]")).toContainText("Open by date");
+    await expect(p.locator(".od-method[data-method=shotgun]")).toContainText("Ended Oct 25");
+    await setHunt(p, "wild-turkey", "shotgun", "2026-10-12");
+    await expect(p.locator(".od-animal > summary")).toContainText("Opens Oct 13");
+    await setHunt(p, "", "", "2026-12-24");
+    await expect(p.locator(".od-animal")).toHaveCount(38);
+    await expect(p.locator(".od-animal[data-status=open]").first()).toBeVisible();
+    await expect(p.locator(".od-animal[data-status=closed]").first()).toBeVisible();
+    await expect(p.locator(".od-animal[data-status=none]").first()).toBeVisible();
+    await expect(p.locator("#od-results")).not.toContainText("Check current rules");
+    await capture(p, "pending-unit-" + width);
+    await expect(p.locator(".od-changes summary")).toContainText("Next changes");
+    await expect(p.locator(".od-event").first()).not.toBeVisible();
+    await p.locator(".od-totals button:has(.closed)").click();
+    await expect(p.locator(".od-group.closed")).toBeFocused();
+    await expect(p.locator(".od-animal[data-status=closed]").first()).toBeInViewport();
     await fits(p);
     if (width <= 780) {
       await expect(p.locator("#od-expand")).toHaveAttribute("aria-expanded", "true");
@@ -452,10 +492,11 @@ async function exerciseMaps() {
   await expect(status).toHaveText("Open season");
   await cold.clock.setFixedTime(checked + 48 * 3600000);
   await cold.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(status).toHaveText("Check current rules");
+  await expect(status).toHaveText("Open by date");
+  await expect(cold.locator("#od-guide-state")).toContainText("checks expired");
   await expect(cold.locator("#od-results")).toContainText("Oct 31, 2026");
   await expect(cold.locator("#od-results")).toContainText("One fall turkey");
-  await expect(cold.locator(".od-method .od-flag.open")).toHaveCount(0);
+  await expect(cold.locator(".od-method .od-flag.open:not([data-basis=calendar])")).toHaveCount(0);
   await close();
   console.log("Verified same-origin ranges, actual PMTiles vector layers, removal and a cold offline launch");
 }
@@ -642,8 +683,18 @@ async function exerciseSeasons() {
     await expect(method("bow")).toContainText("Last day Oct 14, 2026");
     await expect(p.locator(".od-periods")).toContainText("Lower-limb disability");
     await setHunt(p, "moose", "bow", "2027-10-08");
-    await expect(status).toHaveText("Check current rules");
+    await expect(status).toHaveText("Outside guide");
     await expect(p.locator(".od-event")).toHaveCount(0);
+    await expect(p.locator(".od-coverage")).toContainText("Ontario seasons");
+    await expect(p.locator(".od-coverage-row")).toHaveCount(1);
+    await p.locator(".od-coverage button").click();
+    await expect(p.locator("#od-date")).toHaveValue("2027-03-31");
+    await expect(status).toHaveText("Closed");
+    await setHunt(p, "", "", "2027-10-08");
+    await expect(p.locator(".od-coverage-row")).toHaveCount(2);
+    await expect(p.locator(".od-animal")).toHaveCount(0);
+    await p.locator(".od-coverage button").last().click();
+    await expect(p.locator("#od-date")).toHaveValue("2027-07-31");
     await setHunt(p, "", "", "2026-10-20");
     await searchFor(p, "73");
     await expect(p.locator(".od-animal")).toHaveCount(38);
@@ -653,6 +704,7 @@ async function exerciseSeasons() {
       /Closed/,
       /No open season/,
     ]);
+    await p.locator(".od-changes summary").click();
     await expect(p.locator(".od-event").first()).toBeVisible();
     await capture(p, "unit-" + width);
     await p.locator(".od-event").first().click();
@@ -713,7 +765,8 @@ async function exerciseReview() {
   await expect(p.locator("#od-workspace")).toBeVisible();
   await searchFor(p, "WMU 73");
   await setHunt(p);
-  await expect(status).toHaveText("Check current rules");
+  await expect(status).toHaveText("Source changed");
+  await expect(p.locator(".od-event")).toHaveCount(0);
   await expect(p.locator("#od-results")).toContainText("awaiting review");
   await setHunt(p, "white-tailed-deer", "bow", "2026-11-03");
   await expect(status).toHaveText("Open season");

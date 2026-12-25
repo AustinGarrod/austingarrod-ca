@@ -69,23 +69,25 @@ try {
     await page.locator("#od-species").selectOption("hunting:wild-turkey");
     await page.locator("#od-date").fill("2026-10-20");
     // No blur or button press should be needed to commit a complete date.
-    await expect(page.locator("#od-legend")).toContainText("Verify all");
+    await expect(page.locator("#od-legend")).toContainText("Open by date");
     if (mobile) await page.click("#od-done");
-    await expect(page.locator(".od-province .od-totals")).toContainText("151 to verify");
-    await expect(page.locator(".od-unit[data-zone='73']")).toHaveAttribute("data-status", "check");
-    await expect(page.locator(".od-unit[data-zone='1A']")).toHaveAttribute("data-status", "check");
+    await expect(page.locator("#od-guide-state")).toContainText("Offline calendar");
+    await expect(page.locator(".od-province .od-totals")).toContainText("open");
+    await expect(page.locator(".od-unit[data-zone='73']")).toHaveAttribute("data-status", "open");
+    await expect(page.locator(".od-unit[data-zone='36']")).toHaveAttribute("data-status", "closed");
+    await expect(page.locator(".od-unit[data-zone='1A']")).toHaveAttribute("data-status", "none");
     const tones = await page.evaluate(() => {
       const fill = window.field.getPaintProperty("zones", "fill-color");
-      return ["73", "1A"].map((zone) => fill[fill.indexOf(zone) + 1]);
+      return ["73", "36", "1A"].map((zone) => fill[fill.indexOf(zone) + 1]);
     });
-    assert.deepEqual(tones, ["#5034a5", "#616f81"]);
+    assert.deepEqual(tones, ["#007465", "#b9442d", "#69757c"]);
     await page.locator("#od-search").fill("WMU 73");
     await page.locator("#od-suggestions button").first().click();
     await expect(page.locator("#od-zone")).toHaveValue("73");
-    await expect(page.locator("#od-results")).toContainText("Check current rules");
+    await expect(page.locator("#od-results")).toContainText("Open by date");
     await expect(page.locator(".od-method[data-method=bow]")).toContainText("Oct 31, 2026");
     await expect(page.locator(".od-method[data-method=shotgun]")).toContainText("Oct 25, 2026");
-    await expect(page.locator(".od-method .od-flag.open")).toHaveCount(0);
+    await expect(page.locator(".od-method .od-flag.open[data-basis=calendar]")).toHaveCount(4);
     await page.waitForFunction(
       () =>
         window.field?.loaded() &&
@@ -102,10 +104,10 @@ try {
     if (mobile) await page.click("#od-done");
     for (const method of ["falconry", "muzzle"]) {
       const row = page.locator(".od-method[data-method=" + method + "]");
-      await expect(row).toContainText("Verify");
+      await expect(row).toContainText("Check method");
       await expect(row.locator(".od-dates")).toHaveCount(0);
     }
-    await expect(page.locator(".od-method[data-method=shotgun]")).toContainText("Date listed");
+    await expect(page.locator(".od-method[data-method=shotgun]")).toContainText("Conditional");
     await page.locator("#od-search").fill("Hardy Lake Provincial Park");
     await page.locator("#od-suggestions button").first().click();
     await expect(page.locator("#od-results")).toContainText("lists hunting as prohibited");

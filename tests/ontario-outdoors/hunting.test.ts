@@ -3,6 +3,7 @@ import {
   HuntingCalendar,
   siteStatus,
   calendarWindows,
+  leadingSeason,
   type HuntSelection,
 } from "../../src/utilities/ontario-outdoors/hunting";
 import { inactive } from "../../src/utilities/ontario-outdoors/catalog";
@@ -28,6 +29,28 @@ const guide: Guide = {
 };
 const book = new Rulebook(guide);
 const calendar = new HuntingCalendar(book, now);
+function firstReview() {
+  return new HuntingCalendar(
+    new Rulebook({
+      ...guide,
+      bulletin: {
+        ...guide.bulletin!,
+        checks: Object.fromEntries(
+          sources.map(({ id }, index) => [
+            id,
+            {
+              approved: false,
+              previouslyReviewed: false,
+              pending: true,
+              checkedAt: index % 2 ? now / 1000 : null,
+            },
+          ]),
+        ),
+      },
+    }),
+    now,
+  );
+}
 const select = (
   species: string,
   zone: string,
@@ -47,6 +70,102 @@ function query(species: string, zone: string, date: string, patch?: Partial<Hunt
 }
 
 describe("hunting edition", () => {
+  it("keeps published dates useful before review, without inventing approval or rules", () => {
+    const pending = firstReview();
+    const offline = new HuntingCalendar(new Rulebook({ ...guide, bulletin: null }), now);
+    const expired = new HuntingCalendar(book, now + maxAge);
+    for (const test of [pending, offline, expired]) {
+      const q = select("Wild Turkey", "73", "2026-10-20", { method: "shotgun" });
+      const row = test.unit(q)[0];
+      expect(row).toMatchObject({
+        status: "check",
+        schedule: "open",
+        review: test === expired ? "expired" : "unreviewed",
+      });
+      expect(row.seasons.every((s) => s.status === "check")).toBe(true);
+      expect(leadingSeason(row, q.method)).toMatchObject({
+        method: "shotgun",
+        current: ["2026-10-13", "2026-10-25"],
+      });
+      const after = test.unit({ ...q, date: "2026-10-26" })[0];
+      expect(after).toMatchObject({ schedule: "closed", status: "check" });
+      expect(after.seasons.find((s) => s.method === "bow")?.schedule).toBe("open");
+      expect(leadingSeason(after, "shotgun").last?.[1]).toBe("2026-10-25");
+      expect(test.unit({ ...q, date: "2026-10-25" })[0].schedule).toBe("restricted");
+      expect(test.unit({ ...q, method: "rifle" })[0].schedule).toBe("none");
+      expect(test.unit({ ...q, zone: "1A" })[0].schedule).toBe("none");
+      expect(test.unit({ ...q, date: "2027-04-25" })[0]).toMatchObject({
+        schedule: "check",
+        issue: "outside",
+      });
+      expect(test.unit({ ...q, uncertain: true })[0]).toMatchObject({ schedule: "check", issue: "boundary" });
+      expect(test.unit(select("Ducks", "25", q.date))[0]).toMatchObject({
+        schedule: "check",
+        issue: "district",
+      });
+      expect(test.unit(select("Ducks", "51", q.date))[0]).toMatchObject({
+        schedule: "check",
+        issue: "missing",
+      });
+      expect(test.unit(select("Ducks", "73", q.date, { method: "falconry" }))[0]).toMatchObject({
+        schedule: "check",
+        issue: "method",
+      });
+      expect(test.unit(select("White-tailed Deer", "82C", q.date))[0]).toMatchObject({
+        schedule: "check",
+        issue: "special",
+      });
+      expect(test.unit(select("Moose", "65", "2026-10-05"))[0].schedule).toBe("restricted");
+    }
+  });
+
+  it("matches every unit on the map to its method calendar during first review", () => {
+    const pending = firstReview();
+    for (const q of [
+      select("Wild Turkey", "73", "2026-10-20", { method: "shotgun" }),
+      select("Moose", "65", "2026-10-05", { method: "bow", residency: "canada" }),
+      select("Ducks", "73", "2026-12-24", { residency: "visitor" }),
+      select("Ruffed Grouse", "73", "2026-12-24", { species: "" }),
+      select("Ruffed Grouse", "73", "2026-10-25", { species: "", method: "rifle" }),
+    ]) {
+      const units = pending.province(q);
+      expect(units).toHaveLength(151);
+      expect(units.every((r) => r.status === "check")).toBe(true);
+      expect(units.some((r) => r.schedule !== "check")).toBe(true);
+      for (const item of units) {
+        const detail = pending.unit({ ...q, zone: item.zone });
+        expect(item.open).toBe(detail.filter((r) => r.schedule === "open").length);
+        expect(item.restricted).toBe(detail.filter((r) => r.schedule === "restricted").length);
+        expect(item.check).toBe(detail.filter((r) => r.schedule === "check").length);
+        if (q.species) expect(item.schedule).toBe(detail[0].schedule);
+      }
+    }
+  });
+
+  it("withholds affected dates on a confirmed source change or failed update", () => {
+    const bulletin = guide.bulletin!;
+    const changed = new HuntingCalendar(
+      new Rulebook({
+        ...guide,
+        bulletin: {
+          ...bulletin,
+          checks: {
+            ...bulletin.checks,
+            turkey: { pending: true, previouslyReviewed: true, approved: false, checkedAt: now / 1000 },
+          },
+        },
+      }),
+      now,
+    );
+    const q = select("Wild Turkey", "73", "2026-10-20");
+    expect(changed.unit(q)[0]).toMatchObject({ status: "check", schedule: "check", issue: "changed" });
+    expect(changed.province(q).every((r) => r.schedule === "check")).toBe(true);
+    expect(changed.unit(select("White-tailed Deer", "73", "2026-11-03"))[0].schedule).toBe("open");
+    const held = new HuntingCalendar(new Rulebook({ ...guide, bulletin: { ...bulletin, held: true } }), now);
+    expect(held.unit(q)[0]).toMatchObject({ status: "check", schedule: "check", issue: "held" });
+    expect(held.unit(q)[0].seasons.every((s) => s.schedule === "check")).toBe(true);
+  });
+
   it("contains only active guide files, scopes and local rules", () => {
     const index = file("catalog");
     expect(index.schema).toBe(2);

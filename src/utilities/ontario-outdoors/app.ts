@@ -4,12 +4,28 @@ import { Favourites } from "./favourites";
 import { layerNames, ontarioExtent, within, zoneBounds, type MapTone } from "./geo";
 import { defaults, type Filters } from "./library";
 import { fieldMap, type View } from "./map";
-import { formatDate, methodLabels, methods, statusText, ontarioToday, zoneName, type Method } from "./model";
-import { HuntingCalendar, type HuntSelection, type UnitSummary, siteStatus } from "./hunting";
+import { formatDate, methodLabels, methods, ontarioToday, zoneName, type Method } from "./model";
+import {
+  HuntingCalendar,
+  type HuntSelection,
+  type UnitSummary,
+  type HuntStatus,
+  reviewState,
+  siteStatus,
+} from "./hunting";
 import { Offline } from "./offline";
 import { referenceSources, roadSources, trailSources, reliefSources, type ReferenceLayer } from "./reference";
 import { Places, pointPlace, type Place } from "./places";
-import { authorityCard, legend, official, results, statusOrder } from "./results";
+import {
+  authorityCard,
+  dateSummary,
+  legend,
+  official,
+  results,
+  seasonFlag,
+  seasonText,
+  statusOrder,
+} from "./results";
 import { maxAge, Rulebook, validDate } from "./rules";
 import {
   button,
@@ -38,6 +54,36 @@ const huntingFilters = (f = defaults): Filters => ({
   showAccess: false,
 });
 const unitName = (zone: string) => zoneName("hunting", zone);
+const countNames: Record<HuntStatus, string> = {
+  open: "open",
+  restricted: "conditional",
+  closed: "closed",
+  none: "no season",
+  check: "unclear",
+};
+function totals(rows: { schedule: HuntStatus }[], directory: HTMLElement) {
+  const group = div("od-totals");
+  for (const status of statusOrder) {
+    const count = rows.filter((row) => row.schedule === status).length;
+    if (!count) continue;
+    const label = count + " " + countNames[status];
+    const jump = button(
+      "",
+      () => {
+        const target = directory.querySelector<HTMLElement>('[data-status="' + status + '"]');
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: "start" });
+      },
+      "od-jump-status",
+    );
+    jump.setAttribute("aria-label", "Jump to " + label);
+    const chip = flag(label, status);
+    chip.append(icon("down"));
+    jump.append(chip);
+    group.append(jump);
+  }
+  return group;
+}
 /** The file preview contains the public, unreviewed guide only. It never contacts an account. */
 export function startOutdoors(file?: {
   catalogue: Omit<Catalogue, keyof typeof inactive>;
@@ -77,7 +123,6 @@ export function startOutdoors(file?: {
     stamp = "",
     optionsFor: Rulebook | undefined;
   let states: Record<string, MapTone> = {},
-    datesOnly = false,
     timing = 0,
     lastAttempt = 0,
     storageFailed = false,
@@ -259,8 +304,11 @@ export function startOutdoors(file?: {
       packs,
     });
     get("od-legend").replaceChildren(
-      filters.species || selectedMethod
-        ? legend(datesOnly)
+      Object.keys(states).length
+        ? legend(
+            reviewState(summaries) !== "verified",
+            summaries.map((s) => s.schedule),
+          )
         : div("od-key", icon("map"), "Wildlife management units"),
     );
   }
@@ -285,12 +333,15 @@ export function startOutdoors(file?: {
           book.data.authorities.length +
           " local authorities and sites",
       ),
-      legend(),
+      legend(true),
       fine(
-        "Restricted means additional conditions apply. Closed means the selected date is outside a listed season. No open season means no regular season for this selection. Verify means a rule, location or source check is unresolved.",
+        "Open by date means the guide lists a season for the selected day. Conditional means a period matches but extra restrictions apply. Closed by date means the day falls outside that season or a closure applies. No season means there is no regular season listed for your selection.",
       ),
       fine(
-        "Source checks expire after 48 hours. When confirmations are unavailable, violet units have at least one listed date matching the filters. Verify all dates and methods before hunting. Tentative dates are for planning only. This map does not determine individual rights, special authorizations or permission to enter land.",
+        "The map shows the least restrictive matching season when several species or methods are selected. Open a unit to check each method. Unclear entries need more information, such as a precise location or special hunt rules.",
+      ),
+      fine(
+        "The published calendar is for planning. Source checks expire after 48 hours. Dates remain available while reviews are pending or checks expire. A change to a previously reviewed source pauses affected results. Always confirm current rules and land access before hunting.",
       ),
       fine(
         "Search and location lookup run on this device. Exact coordinates are never added to your account.",
@@ -520,6 +571,31 @@ export function startOutdoors(file?: {
     announce([item.label, zone && unitName(zone)].filter(Boolean).join(" · "));
   }
 
+  function guideDates(book: Rulebook) {
+    const guide = book.data.hunting;
+    const name = book.species.hunting.get(filters.species);
+    const federal = name && guide.rules.find((r) => r.species === name)?.kind === "bird";
+    const panel = div("od-coverage");
+    function range(label: string, from: string, through: string) {
+      const nearest = day < from ? from : through;
+      const choose = button(
+        "View " + formatDate(nearest),
+        () => {
+          day = nearest;
+          today = false;
+          render();
+          output.focus({ preventScroll: true });
+        },
+        "od-link",
+      );
+      choose.append(icon("next"));
+      panel.append(div("od-coverage-row", element("strong", "", label), fine(dated(from, through)), choose));
+    }
+    if (!federal) range("Ontario seasons", guide.from, guide.through);
+    if (!name || federal) range("Federal migratory birds", guide.federalFrom, guide.federalThrough);
+    return panel;
+  }
+
   function unitList(book: Rulebook, codes?: string[]) {
     const name = book.species.hunting.get(filters.species);
     const header = element(
@@ -529,7 +605,7 @@ export function startOutdoors(file?: {
     );
     const list = div("od-units");
     const rows = summaries.filter((s) => !codes || codes.includes(s.zone));
-    const compare = !!(filters.species || selectedMethod);
+    const compare = Object.keys(states).length > 0;
     const summary = div(
       "od-section-head",
       div(
@@ -541,29 +617,7 @@ export function startOutdoors(file?: {
       ),
     );
     if (compare) {
-      const counts = statusOrder
-        .map((s) => ({ s, n: rows.filter((r) => r.status === s).length }))
-        .filter((r) => r.n);
-      summary.append(
-        div(
-          "od-totals",
-          ...(datesOnly ? [flag(rows.filter((r) => r.listed).length + " with date listed", "listed")] : []),
-          ...counts.map(({ s, n }) =>
-            flag(
-              n +
-                " " +
-                (s === "check"
-                  ? "to verify"
-                  : s === "open"
-                    ? "open"
-                    : s === "none"
-                      ? "no season"
-                      : statusText[s].toLowerCase()),
-              s,
-            ),
-          ),
-        ),
-      );
+      summary.append(totals(rows, list));
       summary.append(
         fine(
           (selectedMethod ? methodLabels[selectedMethod] + " · " : "") +
@@ -573,11 +627,7 @@ export function startOutdoors(file?: {
             " WMUs",
         ),
       );
-      rows.sort(
-        (a, b) =>
-          statusOrder.indexOf(a.status) - statusOrder.indexOf(b.status) ||
-          (a.status === "check" ? b.listed - a.listed : 0),
-      );
+      rows.sort((a, b) => statusOrder.indexOf(a.schedule) - statusOrder.indexOf(b.schedule));
     } else
       summary.append(
         fine("Choose a unit on the map or in the list. Filter by species or method to compare seasons."),
@@ -585,26 +635,27 @@ export function startOutdoors(file?: {
     for (const row of rows) {
       const action = button("", () => selectZone(row.zone), "od-unit");
       action.dataset.zone = row.zone;
-      action.dataset.status = row.status;
+      action.dataset.status = row.schedule;
+      action.dataset.review = row.review;
       const areas = book.data.hunting.districts[row.zone].join(", ");
       const selection = element("span", "od-unit-id", unitName(row.zone));
       const details = element("span", "od-unit-areas", areas);
       details.title = areas;
-      const review = (hint: string) =>
-        element("span", "od-numbers", element("span", "", hint), element("span", "od-verify", "Verify"));
-      const result = name
-        ? row.dateHint
-          ? review(row.dateHint)
-          : flag(statusText[row.status], row.status)
-        : row.check === book.species.hunting.size
-          ? review(row.listed + " listed")
-          : element(
-              "span",
-              "od-numbers",
-              element("span", "open", String(row.open) + " open"),
-              element("span", "restricted", String(row.restricted) + " restricted"),
-              ...(row.check ? [element("span", "od-verify", row.check + " to verify")] : []),
-            );
+      const result = element("span", "od-numbers");
+      if (row.issue === "outside") {
+        // The coverage panel explains the gap once for the entire directory.
+        result.hidden = true;
+      } else if (name || row.check === book.species.hunting.size) {
+        result.append(seasonFlag(row, !!selectedMethod));
+        const hint = row.transition && dateSummary(row.transition, day);
+        if (hint) result.append(element("small", "", hint));
+      } else {
+        result.append(
+          element("span", "open", row.open + " open"),
+          element("span", "restricted", row.restricted + " conditional"),
+        );
+        if (row.check) result.append(element("span", "od-verify", row.check + " unclear"));
+      }
       action.append(div("od-unit-copy", selection, details), result, icon("next"));
       list.append(action);
     }
@@ -707,15 +758,10 @@ export function startOutdoors(file?: {
     if (key !== stamp || now >= nextExpiry || now < lastDraw) {
       stamp = key;
       summaries = calendar.province(q);
-      // On an unverified guide, let people compare the published calendar
-      // without assigning a legal status or mixing it with reviewed units.
-      const compare = !!(q.species || q.method);
-      datesOnly = compare && summaries.every((r) => r.status === "check") && summaries.some((r) => r.listed);
-      states = compare
-        ? Object.fromEntries(
-            summaries.map((r) => [r.zone, datesOnly ? (r.listed ? "listed" : "other") : r.status]),
-          )
-        : {};
+      states =
+        (q.species || q.method) && summaries.some((r) => r.issue !== "outside")
+          ? Object.fromEntries(summaries.map((r) => [r.zone, r.schedule]))
+          : {};
     }
     const cardState = [...output.querySelectorAll<HTMLDetailsElement>(".od-animal[open]")].map(
       (c) => c.dataset.species,
@@ -724,24 +770,26 @@ export function startOutdoors(file?: {
     const state = get("od-guide-state");
     const guide = book.data.hunting;
     const fallback = !guide.rules[0]?.methods;
-    const verify = summaries.every((r) => r.status === "check");
-    const outside =
-      (day < guide.from || day > guide.through) && (day < guide.federalFrom || day > guide.federalThrough);
+    const rows = zone ? calendar.unit(q) : [];
+    const review = reviewState(zone ? rows : summaries);
+    const outside = summaries.every((r) => r.issue === "outside");
+    const notices = {
+      verified: "",
+      unreviewed: file ? "Offline calendar · unverified dates." : "Guide dates only · source review pending.",
+      expired: "Saved dates · source checks expired.",
+      changed: "Source changed · affected seasons on hold.",
+      held: "Guide update pending. Reconnect to refresh.",
+    };
     const warning = fallback
       ? "Reconnect to update the method guide."
       : outside
-        ? "Date outside both guides. No seasons confirmed."
-        : data.bulletin?.held
-          ? "Guide update pending. Verify before hunting."
-          : file
-            ? "Offline preview. Verify the published dates."
-            : verify
-              ? "Season status unverified. Check published dates."
-              : "";
+        ? "Date outside the guide. Choose another date."
+        : notices[review];
     state.hidden = !warning;
+    state.dataset.review = outside || fallback ? "held" : review;
     if (warning)
       state.replaceChildren(
-        icon("alert"),
+        icon(state.dataset.review === "unreviewed" ? "calendar" : "alert"),
         element("span", "", warning),
         button("Sources", () => switchTab("about"), "od-link"),
       );
@@ -749,29 +797,17 @@ export function startOutdoors(file?: {
     if (zone) body.append(unitHeading(book));
     const site = siteStatus(book, q, now);
     if (place || zone) body.append(localPanel(book, q, hit.missing, site));
-    const rows = zone ? calendar.unit(q) : [];
-    const open = rows.filter((r) => r.status === "open").length;
-    const restricted = rows.filter((r) => r.status === "restricted").length;
-    const pending = rows.filter((r) => r.status === "check").length;
+    if (outside && !fallback) body.append(guideDates(book));
+    const open = rows.filter((r) => r.schedule === "open").length;
+    const restricted = rows.filter((r) => r.schedule === "restricted").length;
     let caption = zone ? unitName(zone) : place?.label || "All " + summaries.length + " units";
     if (zone) {
       const overview = div("od-unit-overview");
-      if (!q.species) {
-        const counts = div(
-          "od-totals",
-          flag(open + " open", "open"),
-          flag(restricted + " restricted", "restricted"),
-        );
-        if (pending) counts.append(flag(pending + " to verify", "check"));
-        if (pending !== rows.length) overview.append(counts);
-        else {
-          const count = rows.filter((r) =>
-            r.seasons.some((m) => (!q.method || q.method === m.method) && m.current),
-          ).length;
-          if (count) overview.append(div("od-totals", flag(count + " with dates listed", "check")));
-        }
+      if (!outside || q.species) {
+        const directory = results(rows, q, book, favourites);
+        if (!q.species) overview.append(totals(rows, directory));
+        overview.append(directory);
       }
-      overview.append(results(rows, q, book, favourites));
       if (place && (site.closure || site.restriction)) {
         const closed = site.status === "closed";
         const warning = closed ? "Closed here" : site.closure ? "Check closure" : "Check local restrictions";
@@ -780,12 +816,18 @@ export function startOutdoors(file?: {
           div(
             "od-site-closed",
             flag(warning, site.status),
-            disclosure(
-              "General " +
-                unitName(zone) +
-                (site.closure ? " seasons outside this closure" : " seasons · local restrictions apply"),
-              overview,
-            ),
+            ...(overview.childElementCount
+              ? [
+                  disclosure(
+                    "General " +
+                      unitName(zone) +
+                      (site.closure
+                        ? " seasons outside this closure"
+                        : " seasons · local restrictions apply"),
+                    overview,
+                  ),
+                ]
+              : []),
           ),
         );
       } else body.append(overview);
@@ -801,10 +843,10 @@ export function startOutdoors(file?: {
         ? "Local rules take priority"
         : zone
           ? q.species
-            ? statusText[rows[0].status]
-            : pending === rows.length
-              ? "View published seasons"
-              : open + " open · " + restricted + " restricted"
+            ? seasonText(rows[0], !!selectedMethod)
+            : outside
+              ? "Outside guide"
+              : open + " open · " + restricted + " conditional"
           : "Browse wildlife management units";
     get("od-caption").replaceChildren(element("strong", "", caption), element("small", "", note));
     output.replaceChildren(body);
