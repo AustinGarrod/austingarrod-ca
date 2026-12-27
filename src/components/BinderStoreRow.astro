@@ -1,0 +1,41 @@
+---
+import { ChevronDown, Star } from "@lucide/astro";
+import { isCrossBorder, recommendedStores, type BuyingStore } from "../utilities/pokedex-binder/lib/buying-offers";
+import { storePlaces } from "../utilities/pokedex-binder/lib/retailer-locations";
+
+interface Props { store: BuyingStore; index: number; alert?: boolean }
+const { store, index, alert = false } = Astro.props;
+const id = (alert ? "stock-store-" : "retailer-") + index;
+const { place, others, note } = storePlaces(store);
+const recommended = !alert && recommendedStores.includes(store);
+const details = [note, isCrossBorder(store) && "Cross-border"].filter(Boolean).join(" · ");
+---
+<div class:list={["dex-store-row", alert && "dex-stock-alert-row"]} data-store-row={store}>
+  <div class="dex-store-line">
+    <input type="checkbox" id={id} name={alert ? undefined : "retailer"} value={store}
+      aria-labelledby={id + "-name"}
+      aria-describedby={[id + "-place", others.length && id + "-others", id + "-distance", details && id + "-note",
+        recommended && id + "-recommended", alert && id + "-status"].filter(Boolean).join(" ")} />
+    <label for={id} class="dex-store-title">
+      <span id={id + "-name"}>{store}</span>
+      {recommended && <span title="Recommended" class="dex-store-star">
+        <Star size={13} fill="currentColor" aria-hidden="true" />
+        <span class="sr-only" id={id + "-recommended"}>Recommended</span>
+      </span>}
+    </label>
+    <div class="dex-store-place">
+      {others.length > 0 ? <details class="dex-store-branches">
+        <summary>
+          <span id={id + "-place"} data-store-location>{place}</span>
+          <span class="dex-store-more" aria-hidden="true">+{others.length}<ChevronDown size={14} /></span>
+          <span class="sr-only">{others.length} more {others.length === 1 ? "city" : "cities"} for {store}</span>
+        </summary>
+        <div id={id + "-others"} data-store-others>{others.map(city => <span>{city}</span>)}</div>
+      </details> : <span id={id + "-place"} data-store-location>{place}</span>}
+    </div>
+    <span id={id + "-distance"} class="dex-store-distance" data-store-distance></span>
+    {details && <span id={id + "-note"} class="dex-store-note">{details}</span>}
+    {alert && <span id={id + "-status"} class="dex-store-note" data-alert-status></span>}
+    <slot />
+  </div>
+</div>

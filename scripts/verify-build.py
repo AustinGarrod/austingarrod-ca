@@ -249,6 +249,9 @@ check("camera=(self)" in scanner_headers and "worker-src 'self'" in scanner_head
       and "'wasm-unsafe-eval'" in scanner_headers, "Scanner camera/worker policy is incomplete")
 check("'unsafe-eval'" not in scanner_headers, "Scanner must not enable JavaScript eval")
 check("camera=()" in (DIST / ".htaccess").read_text(encoding="utf-8"), "Root camera restriction must remain")
+check("geolocation=(self)" in scanner_headers, "Binder store distance sorting requires same-origin geolocation")
+for policy in (".htaccess", "utilities/pokemon-binder/shared/.htaccess", "utilities/pokedex-binder/.htaccess"):
+    check("geolocation=()" in (DIST / policy).read_text(encoding="utf-8"), f"Geolocation must remain disabled in {policy}")
 for binder_path in ("utilities/pokemon-binder", "utilities/pokedex-binder"):
     check(not (DIST / binder_path / "sw.js").exists(), "Binder must not install a service worker")
 check("/utilities/pokemon-binder/" in route_file("/utilities/pokedex-binder/").read_text(encoding="utf-8"),

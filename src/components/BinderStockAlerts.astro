@@ -1,5 +1,7 @@
 ---
-import { buyingStores, isCrossBorder } from "../utilities/pokedex-binder/lib/buying-offers";
+import { buyingStores } from "../utilities/pokedex-binder/lib/buying-offers";
+import BinderStoreRow from "./BinderStoreRow.astro";
+import BinderStoreSort from "./BinderStoreSort.astro";
 import { accountHref, binderStockAlertsPath, binderStockDefaultCooldownHours, binderStockMaxCooldownHours } from "../../packages/accounts/client";
 ---
 <section id="stock-alerts-panel" class="dex-stock-alerts" aria-labelledby="stock-alerts-title" hidden>
@@ -8,7 +10,6 @@ import { accountHref, binderStockAlertsPath, binderStockDefaultCooldownHours, bi
   <p id="stock-alerts-guest" hidden><a href={accountHref(binderStockAlertsPath)}>Sign in to set up stock alerts</a></p>
   <form id="stock-alerts-form" hidden>
     <p id="stock-alerts-email" class="dex-help"></p>
-    <p id="stock-alerts-cooldown-help" class="dex-help">Set the minimum number of cards and the wait between emails for each store. The default wait is {binderStockDefaultCooldownHours} hours.</p>
     <p id="stock-alerts-no-binders" class="dex-help" hidden>Alerts start after you sync a set binder. <a href="/utilities/pokemon-binder/" data-binder-view="binders">Go to Binders</a></p>
     <fieldset id="stock-alerts-fields">
       <legend class="sr-only">Stock alert settings</legend>
@@ -36,34 +37,30 @@ import { accountHref, binderStockAlertsPath, binderStockDefaultCooldownHours, bi
           </div>
         </div>
       </fieldset>
-      <label>Find alert stores <input id="stock-alerts-store-search" type="search" autocomplete="off" /></label>
-      <label class="dex-stock-alert-store"><input id="stock-alerts-enabled-only" type="checkbox" /> Show enabled stores only</label>
-      <p id="stock-alerts-store-empty" class="dex-help" hidden>No alert stores match these filters.</p>
-      <div class="dex-alert-store-list" role="group" aria-label="Alert stores">
-      {buyingStores.map((store, index) => (
-        <div class="dex-stock-alert-row" data-alert-store={store}>
-          <label class="dex-stock-alert-store">
-            <input type="checkbox" aria-labelledby={`stock-store-name-${index}`} aria-describedby={`stock-store-status-${index}${isCrossBorder(store) ? ` stock-store-region-${index}` : ""}`} />
-            <span>
-              <span id={`stock-store-name-${index}`}>{store}</span>
-              {isCrossBorder(store) && <small id={`stock-store-region-${index}`}>Cross-border</small>}
-              <small id={`stock-store-status-${index}`} data-alert-status></small>
-            </span>
-          </label>
-          <div class="dex-stock-alert-options">
-            <label>
-              <span>Minimum cards</span>
-              <input name="minimum" type="number" inputmode="numeric" min="1" max="100" step="1" value="1" required aria-label={`Minimum missing cards at ${store}`} />
-            </label>
-            <label>
-              <span>Hours between emails</span>
-              <input name="cooldownHours" type="number" inputmode="numeric" min="1" max={binderStockMaxCooldownHours} step="1" value={binderStockDefaultCooldownHours}
-                required aria-label={`Hours between emails at ${store}`} aria-describedby="stock-alerts-cooldown-help" />
-            </label>
-          </div>
+      <fieldset class="dex-alert-stores">
+        <legend>Stores to check</legend>
+        <p id="stock-alerts-cooldown-help" class="dex-help">Choose how many cards trigger an alert and how long to wait between emails ({binderStockDefaultCooldownHours} hours by default).</p>
+        <BinderStoreSort id="stock-alerts-distance" search={{ id: "stock-alerts-store-search", label: "Find alert stores" }} />
+        <label class="dex-stock-alert-store"><input id="stock-alerts-enabled-only" type="checkbox" /> Show enabled stores only</label>
+        <p id="stock-alerts-store-empty" class="dex-help" hidden>No alert stores match these filters.</p>
+        <div class="dex-alert-store-list" role="group" aria-label="Alert stores" data-store-list>
+          {buyingStores.map((store, index) => (
+            <BinderStoreRow store={store} index={index} alert>
+              <div class="dex-stock-alert-options">
+                <label>
+                  <span>Minimum cards</span>
+                  <input name="minimum" type="number" inputmode="numeric" min="1" max="100" step="1" value="1" required aria-label={`Minimum missing cards at ${store}`} />
+                </label>
+                <label>
+                  <span>Hours between emails</span>
+                  <input name="cooldownHours" type="number" inputmode="numeric" min="1" max={binderStockMaxCooldownHours} step="1" value={binderStockDefaultCooldownHours}
+                    required aria-label={`Hours between emails at ${store}`} aria-describedby="stock-alerts-cooldown-help" />
+                </label>
+              </div>
+            </BinderStoreRow>
+          ))}
         </div>
-      ))}
-      </div>
+      </fieldset>
     </fieldset>
     <div class="dex-actions">
       <button id="stock-alerts-save" class="dex-primary" type="submit">Save alerts</button>

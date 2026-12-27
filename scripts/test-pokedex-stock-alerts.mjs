@@ -15,7 +15,10 @@ await mkdir(screenshots, { recursive: true });
 
 try {
   for (const width of [320, 390, 1440]) {
-    const context = await browser.newContext({ baseURL: origin, viewport: { width, height: 890 } });
+    const context = await browser.newContext({
+      baseURL: origin, viewport: { width, height: 890 }, geolocation: { latitude: 43.8581, longitude: -78.8758 },
+    });
+    await context.grantPermissions(["geolocation"], { origin });
     const page = await context.newPage();
     const signedIn = { id: "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", email: "collector@example.test" };
     let user = null;
@@ -112,6 +115,13 @@ try {
     await expect(thirdMinimum).toBeHidden();
     await expect(panel.getByText("Waiting for the first check")).toBeVisible();
     await expect(panel.getByText("Cross-border").first()).toBeVisible();
+    await expect(first).toHaveAccessibleDescription(/Toronto, ON.*Vaughan, ON/);
+    const storeSearch = panel.getByRole("searchbox", { name: "Find alert stores" });
+    const nearest = panel.getByRole("button", { name: "Nearest first" });
+    const firstVisible = panel.locator("[data-store-row]:visible").first();
+    await storeSearch.fill("Quebec");
+    await expect(panel.getByRole("checkbox", { name: "Abyss Game Store" })).toBeVisible();
+    await expect(first).toBeHidden();
     await panel.getByRole("searchbox", { name: "Find alert stores" }).fill("skyfox");
     await expect(first).toBeHidden();
     await expect(third).toBeVisible();
@@ -119,21 +129,37 @@ try {
     await expect(panel.getByText("No alert stores match these filters.")).toBeVisible();
     await panel.getByRole("searchbox", { name: "Find alert stores" }).fill("");
     await expect(first).toBeVisible();
+    await firstMinimum.fill("8");
+    await firstCooldown.fill("64");
+    await nearest.click();
+    await expect(nearest).toHaveAttribute("aria-pressed", "true");
+    await expect(firstVisible).toHaveAttribute("data-store-row", "Deck Out Gaming");
+    await expect(firstVisible.locator("[data-store-location]")).toHaveText("Oshawa, ON");
+    await expect(firstVisible.locator("[data-store-distance]")).toHaveText("<1 km");
+    await expect(firstMinimum).toHaveValue("8");
+    await expect(firstCooldown).toHaveValue("64");
+    await expect(secondCooldown).toHaveValue("48");
+    await expect(third).toBeHidden();
+    await firstMinimum.fill("5");
+    await firstCooldown.fill("24");
     await panel.getByRole("checkbox", { name: "Show enabled stores only" }).uncheck();
     await expect(page.locator(".dex-buying-row").first()).toBeVisible();
     await page.screenshot({ path: `${screenshots}/${width}-settings.png` });
-    if (width === 390) await panel.screenshot({ path: `${screenshots}/${width}-panel.png` });
+    await panel.screenshot({ path: `${screenshots}/${width}-panel.png` });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
 
     await page.locator("#settings-open").click();
-    await page.getByRole("radio", { name: "Choose stores" }).check();
+    await page.getByRole("radio", { name: "Custom" }).check();
+    await expect(page.locator("#retailer-settings-stores [data-store-row]").first()).toHaveAttribute("data-store-row", "Deck Out Gaming");
     await page.locator('#retailer-settings-stores input[value="401 Games"]').uncheck();
-    await page.getByRole("button", { name: "Save retailer choices" }).click();
-    await expect(page.getByRole("button", { name: "Save retailer choices" })).toBeEnabled();
-    await page.getByRole("link", { name: "Manage email stock alerts in Buy Cards" }).click();
+    const saveChoices = page.locator("#retailer-settings-save");
+    await saveChoices.click();
+    await expect(saveChoices).toBeEnabled();
+    await page.getByRole("link", { name: "Stock alerts" }).click();
     await expect(panel).toBeVisible();
     await expect(first).toBeChecked();
     await expect(firstMinimum).toHaveValue("5");
+    await expect(nearest).toHaveAttribute("aria-pressed", "true");
     assert.deepEqual(writes, [], "Price lookup settings must not write email alert preferences.");
 
     const update = page.getByRole("button", { name: "Update now", exact: true });
@@ -144,6 +170,7 @@ try {
     await expect(panel.getByText("No cards selected.", { exact: false })).toBeVisible();
     await panel.getByRole("button", { name: "Select all results", exact: true }).click();
     await expect(panel.getByText("30 cards selected.")).toBeVisible();
+    await expect(panel.locator("#stock-alerts-card-list small").first()).toHaveCSS("display", "block");
     await panel.getByRole("button", { name: "Next cards" }).click();
     await expect(panel.getByRole("checkbox", { name: "Fixture card 030", exact: false })).toBeChecked();
     await panel.getByRole("button", { name: "Deselect all results", exact: true }).click();
@@ -173,6 +200,15 @@ try {
     await thirdMinimum.fill("7");
     await thirdCooldown.fill("0");
     assert.equal(await thirdCooldown.evaluate(input => input.validity.rangeUnderflow), true);
+    await storeSearch.fill("Vaughan");
+    const branches = panel.locator('[data-store-row="401 Games"] details');
+    await expect(branches).toHaveJSProperty("open", true);
+    await expect(thirdCooldown).toBeHidden();
+    await panel.getByRole("button", { name: "Save alerts" }).click();
+    await expect(storeSearch).toHaveValue("");
+    await expect(branches).toHaveJSProperty("open", false);
+    await expect(thirdCooldown).toBeFocused();
+    assert.deepEqual(writes, [], "The invalid filtered store should be revealed before saving.");
     await thirdCooldown.fill("6");
     await panel.getByRole("button", { name: "Save alerts" }).click();
     if (finishSave) {

@@ -1,5 +1,6 @@
 import type { SetCard, SetSummary } from "../lib/master";
 import { buyingStores, isCrossBorder, matchesByStore, offerRetryDelay, type BuyingStore } from "../lib/buying-offers";
+import { storeLocation } from "../lib/retailer-locations";
 import { catalogArtwork } from "../lib/catalog-search";
 import {
   cad, calendarDate, freshOffers, marketPrices, offerLifetime, pricingRequest, type PriceHistory,
@@ -168,7 +169,7 @@ export function createPricingUI(options: Options) {
           try { return new URL(offer.url).protocol === "https:"; } catch { return false; }
         });
         retailerList.innerHTML = offers.map(offer =>
-          `<li><div><strong>${escape(offer.store)}</strong><span>${escape(offer.condition)} · In stock${isCrossBorder(offer.store) ? " · Cross-border" : ""}</span>
+          `<li><div><strong>${escape(offer.store)}</strong><small>${escape(storeLocation(offer.store))}</small><span>${escape(offer.condition)} · In stock${isCrossBorder(offer.store) ? " · Cross-border" : ""}</span>
           <small>Checked ${escape(offerTime.format(new Date(offer.checkedAt)))}</small></div>
           <div><strong>${cad(offer.priceCents)} CAD</strong><a href="${escape(offer.url)}" target="_blank" rel="noopener noreferrer"
             aria-label="Open ${escape(offer.store)} listing (opens in new tab)">View listing</a></div></li>`).join("");

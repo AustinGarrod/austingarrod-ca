@@ -15,7 +15,8 @@ createServer((request, response) => {
     const headers = { 'content-type': types[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' };
     // Optional faithful Apache header simulation for camera/WASM checks; never enabled by ordinary CI serving.
     if (process.env.POKEDEX_SCANNER_HEADERS === '1') {
-      const headerPath = url.pathname.startsWith('/utilities/pokemon-binder/') ? 'utilities/pokemon-binder/.htaccess'
+      const headerPath = url.pathname.startsWith('/utilities/pokemon-binder/shared/') ? 'utilities/pokemon-binder/shared/.htaccess'
+        : url.pathname.startsWith('/utilities/pokemon-binder/') ? 'utilities/pokemon-binder/.htaccess'
         : url.pathname.startsWith('/utilities/pokedex-binder/') ? 'utilities/pokedex-binder/.htaccess' : '.htaccess';
       const config = readFileSync(resolve(root, headerPath), 'utf8');
       for (const name of ['Content-Security-Policy', 'Permissions-Policy']) {

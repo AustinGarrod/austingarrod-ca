@@ -226,9 +226,27 @@ try {
   }
 
   for (const width of [320, 390, 1440]) {
-    const context = await browser.newContext({ viewport: { width, height: 890 } });
+    const context = await browser.newContext({
+      viewport: { width, height: 890 }, geolocation: { latitude: 43.85810721, longitude: -78.87581105 },
+    });
+    await context.grantPermissions(["geolocation"], { origin });
     const page = await context.newPage();
+    const locationLeaks = [];
+    page.on("request", request => {
+      if (/43\.85810721|78\.87581105/.test(request.url() + request.postData())) locationLeaks.push(request.method());
+    });
     await page.addInitScript(reject => {
+      const geo = window.__storeGeo = { requests: 0, hold: false, failure: 0 };
+      const locate = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+      navigator.geolocation.getCurrentPosition = (success, error, options) => {
+        geo.requests++;
+        if (geo.hold) {
+          geo.finish = () => success({ coords: { latitude: 43.85810721, longitude: -78.87581105 } });
+          return;
+        }
+        if (geo.failure) return error({ code: geo.failure });
+        return locate(success, error, options);
+      };
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { async writeText(text) {
         if (reject) throw new Error("Clipboard unavailable");
         window.copiedCart = text;
@@ -311,6 +329,91 @@ try {
     await page.goto(binderUrl);
     await expect(page.locator("#binder-onboarding")).toBeVisible();
     await openSettings(page);
+    const storesPanel = page.locator("#retailer-settings-stores");
+    const distance = storesPanel.getByRole("button", { name: "Nearest first" });
+    const shopFilter = storesPanel.getByRole("searchbox", { name: "Find a store" });
+    const visibleStores = storesPanel.locator("[data-store-row]:visible");
+    await page.locator('[name="retailer-mode"][value="selected"]').check();
+    await expect(visibleStores).toHaveCount(stores.length);
+    const results = storesPanel.locator("[data-store-list]");
+    await results.evaluate(list => { list.scrollTop = list.scrollHeight; });
+    assert.ok(await results.evaluate(list => list.scrollTop > 0));
+    const selectedCount = page.locator("#retailer-settings-count");
+    await expect(selectedCount).toHaveText(`${recommended.length} of ${stores.length} selected`);
+    const firstCity = visibleStores.first().locator("[data-store-location]");
+    const moreCities = visibleStores.first().locator("[data-store-others]");
+    await expect(firstCity).toHaveText("Toronto, ON");
+    await expect(moreCities).toBeHidden();
+    await visibleStores.first().locator("summary").click();
+    await expect(moreCities).toBeVisible();
+    await expect(moreCities).toHaveText("Vaughan, ON");
+    await expect(selectedCount).toHaveText(`${recommended.length} of ${stores.length} selected`);
+    await visibleStores.first().locator("summary").click();
+    await shopFilter.fill("terrebonne qc");
+    await expect(visibleStores).toHaveCount(1);
+    await expect(visibleStores.first()).toBeInViewport();
+    await expect(visibleStores.first()).toContainText("Le Coin du Jeu");
+    await expect(moreCities.getByText("Terrebonne, QC")).toBeVisible();
+    await shopFilter.fill("oshawa");
+    await expect(visibleStores).toHaveCount(3);
+    const skyfox = storesPanel.locator('[value="Skyfox Games"]');
+    await skyfox.check();
+    await expect(selectedCount).toHaveText(`${recommended.length + 1} of ${stores.length} selected`);
+    assert.equal(await page.evaluate(() => window.__storeGeo.requests), 0);
+    if (width === 390) {
+      for (const [code, message] of [[1, "Location access is off"], [3, "Couldn’t get your location"]]) {
+        await page.evaluate(code => { window.__storeGeo.failure = code; }, code);
+        await distance.click();
+        await expect(distance).toHaveAttribute("aria-pressed", "false");
+        await expect(storesPanel.getByRole("status")).toContainText(message);
+        await expect(skyfox).toBeChecked();
+        await expect(shopFilter).toHaveValue("oshawa");
+      }
+      await page.evaluate(() => { Object.assign(window.__storeGeo, { failure: 0, hold: true }); });
+      await distance.press("Enter");
+      await expect(distance).toBeFocused();
+      await expect(distance).toBeDisabled();
+      await page.keyboard.press("Enter");
+      assert.equal(await page.evaluate(() => window.__storeGeo.requests), 3);
+      await page.evaluate(() => {
+        window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+        window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+        window.__storeGeo.finish();
+        window.__storeGeo.hold = false;
+      });
+      await expect(distance).toBeEnabled();
+      await expect(distance).toHaveAttribute("aria-pressed", "false");
+      await expect(visibleStores.first()).not.toContainText(" km");
+    }
+    await distance.click();
+    await expect(distance).toHaveAttribute("aria-pressed", "true");
+    await expect(visibleStores.first()).toContainText("Deck Out Gaming");
+    await expect(firstCity).toHaveText("Oshawa, ON");
+    await expect(visibleStores.first().locator("[data-store-distance]")).toHaveText("<1 km");
+    await expect(visibleStores.nth(1)).toContainText("MyPops.ca");
+    await expect(visibleStores.nth(1).locator("[data-store-others]")).toBeHidden();
+    await expect(skyfox).toBeChecked();
+    await shopFilter.clear();
+    await expect(visibleStores.nth(1).locator("[data-store-others]")).toBeHidden();
+    await expect(visibleStores.nth(1).locator("[data-store-location]")).toHaveText("Oshawa, ON");
+    await expect(visibleStores.nth(1).locator("[data-store-distance]")).toHaveText("4 km");
+    await expect(visibleStores.last()).toContainText("City unavailable");
+    await expect(storesPanel).toBeVisible();
+    assert.equal(await results.evaluate(list => list.scrollWidth > list.clientWidth + 1), false);
+    const misplaced = await visibleStores.evaluateAll(rows => rows.filter(row => {
+      const name = row.querySelector(".dex-store-title").getBoundingClientRect();
+      const city = row.querySelector(".dex-store-place").getBoundingClientRect();
+      const distance = row.querySelector("[data-store-distance]").getBoundingClientRect();
+      return Math.max(name.right, city.right) > distance.left + 1 || distance.right > row.getBoundingClientRect().right + 1;
+    }).map(row => row.dataset.storeRow));
+    assert.deepEqual(misplaced, [], "Store names and locations must leave room for distances.");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+    await storesPanel.evaluate(panel => panel.scrollIntoView({ block: "start", behavior: "instant" }));
+    await screenshot(page, width, "settings-nearest");
+    await expect(page.locator("#retailer-settings-save")).toBeInViewport();
+    await distance.click();
+    await expect(visibleStores.first()).toContainText("401 Games");
+    await expect(skyfox).toBeChecked();
     await page.locator('[name="retailer-mode"][value="all"]').check();
     await page.locator("#retailer-settings-save").click();
     await returnToBinders(page);
@@ -483,6 +586,7 @@ try {
     const compare = rows.first().getByText("Compare stores", { exact: false });
     await expect(compare).toContainText(`${stores.length - 1} of ${stores.length} checked · 1 couldn’t be checked`);
     await expect(rows.first().locator(".dex-buying-best")).toContainText("Skyfox Games");
+    await expect(rows.first().locator(".dex-buying-best")).toContainText("Oshawa, ON");
     await expect(rows.first().locator(".dex-buying-best")).toContainText("Best condition");
     await expect(rows.first().locator(".dex-buying-offers")).toBeHidden();
     await cart.locator("summary").click();
@@ -494,6 +598,8 @@ try {
     await expect(cartLink).toHaveAttribute("target", "_blank");
     await expect(cartLink).toHaveAttribute("rel", "noopener noreferrer");
     await cartStore.selectOption("Deck Out Gaming");
+    await expect(cartStore.locator("option:checked")).toContainText("Oshawa, ON");
+    await expect(cart.locator("#buy-cards-cart-location")).toHaveText("Oshawa, ON");
     const deckLink = "https://deckoutgaming.ca/cart/201:1?storefront=true";
     await expect(cartLink).toHaveAttribute("href", deckLink);
     assert.deepEqual(await cartLink.evaluate(link => ({ ...link.dataset })), {
@@ -529,6 +635,7 @@ try {
     await compare.click();
     await expect(rows.first().locator(".dex-buying-offers")).toBeVisible();
     await expect(rows.first().locator(".dex-buying-offers")).toContainText("Cross-border");
+    await expect(rows.first().locator(".dex-buying-offers")).toContainText("Fairfield, CT");
     await expect(rows.first().locator(".dex-buying-offers")).toContainText("Couldn’t check");
     await expect(rows.first().getByRole("link", { name: /Pokemon Plug listing for \$4\.10 CAD/ })).toBeVisible();
     if (screenshotDir && width !== 320) {
@@ -538,10 +645,32 @@ try {
 
     await availability.selectOption("stock");
     await buying.locator("#buy-cards-offer-filters summary").click();
-    await expect(store.locator("option").filter({ hasText: "Pokemon Plug" })).toHaveText("Pokemon Plug (cross-border)");
+    await expect(store.locator("option").filter({ hasText: "Pokemon Plug" })).toHaveText("Pokemon Plug (cross-border) · Fairfield, CT · Online only");
     await screenshot(page, width, "filters", width < 600 ? buying.locator("#buy-cards-offer-filters") : undefined);
     await store.selectOption("Deck Out Gaming");
     await expect(rows.first()).toContainText("$1.80");
+    const distanceFilter = buying.locator("#buy-cards-offer-filters [data-store-sort] button");
+    const lookupBeforeSort = lookups.length;
+    await distanceFilter.click();
+    await expect(store.locator("option").nth(1)).toHaveAttribute("value", "Deck Out Gaming");
+    await expect(store).toHaveValue("Deck Out Gaming");
+    await expect(store).toHaveAccessibleName("Store");
+    await expect(buying.locator("#buy-cards-store-location")).toContainText("Oshawa, ON (<1 km)");
+    if (width < 600) {
+      await expect(buying.locator("#buy-cards-store-location")).toBeVisible();
+      const caption = buying.locator(".dex-buying-store-filter .dex-store-caption");
+      await expect(caption.locator("span")).toHaveText("Deck Out Gaming");
+      await expect(caption.locator("span")).toHaveCSS("text-transform", "none");
+      assert.equal(await caption.evaluate(elem => elem.scrollWidth > elem.clientWidth + 1), false);
+    }
+    await distanceFilter.hover();
+    await expect(distanceFilter).toHaveCSS("background-color", "rgb(0, 106, 97)");
+    await expect(rows.first()).toContainText("$1.80");
+    await screenshot(page, width, "filters-nearest", buying.locator("#buy-cards-offer-filters"));
+    await distanceFilter.click();
+    await expect(store.locator("option").nth(1)).toHaveAttribute("value", "401 Games");
+    await expect(store).toHaveValue("Deck Out Gaming");
+    assert.equal(lookups.length, lookupBeforeSort);
     await maxPrice.fill("1.79");
     await expect(rows).toHaveCount(0);
     await expect(cart).toBeHidden();
@@ -566,6 +695,7 @@ try {
     await expect(inlineDetails.locator("#card-market-chart-region")).toBeHidden();
     await expect(inlineDetails.locator("#card-retail-offers li")).toHaveCount(4);
     await expect(inlineDetails.locator("#card-retail-offers")).toContainText("In stock · Cross-border");
+    await expect(inlineDetails.locator("#card-retail-offers")).toContainText("Fairfield, CT");
     await screenshot(page, width, "pricing", inlineDetails);
     await inlineDetails.getByText("Price history", { exact: true }).click();
     await expect(inlineDetails.locator("#card-market-chart-region")).toBeVisible();
@@ -638,10 +768,18 @@ try {
     assert.ok(pageRequests.every(({ set, number }) => set === "sv03.5" && visibleCards.some(text => text.includes("#" + number))));
     await cart.locator("summary").click();
     await cartStore.selectOption("401 Games");
+    await expect(cartStore.locator("option:checked")).toHaveText("401 Games · 24 cards · Toronto, ON +1");
+    await expect(cartStore).toHaveAccessibleDescription("Toronto, ON · Vaughan, ON");
     await expect(cartItems).toHaveCount(24);
     const variants = await cartItems.evaluateAll(items => items.map(item => item.dataset.cartVariant));
     await expect(cartLink).toHaveAttribute("href", "https://store.401games.ca/cart/" + variants.map(id => id + ":1").join(",") + "?storefront=true");
     await cartItems.first().uncheck();
+    await distanceFilter.click();
+    await expect(distanceFilter).toHaveAttribute("aria-pressed", "true");
+    await expect(cartStore).toHaveValue("401 Games");
+    await expect(cartItems.first()).not.toBeChecked();
+    await distanceFilter.click();
+    await expect(buying.locator("#buy-cards-page")).toHaveText(secondPageLabel);
     await expect(cart).toContainText("23 cards ·");
     await expect(cartLink).toHaveAttribute("href", "https://store.401games.ca/cart/" + variants.slice(1).map(id => id + ":1").join(",") + "?storefront=true");
     await expect(cart.getByLabel("Select all")).toHaveJSProperty("indeterminate", true);
@@ -823,7 +961,7 @@ try {
       for (const shop of shops) if (await shop.getAttribute("value") !== "Deck Out Gaming") await shop.uncheck();
       await save.click();
       await expect(save).toBeEnabled();
-      await expect(page.locator("#retailer-settings-status")).toContainText("saved on this device");
+      await expect(page.locator("#retailer-settings-status")).toHaveText("Saved on this device");
       await screenshot(page, width, "settings");
       await page.goBack();
       await expect(buying).toBeVisible();
@@ -832,6 +970,8 @@ try {
       await expect(page.locator("#binder-settings")).toBeVisible();
       await page.reload();
       await expect(choice).toBeChecked();
+      await expect(distance).toHaveAttribute("aria-pressed", "false");
+      assert.equal(await page.evaluate(() => window.__storeGeo.requests), 0);
       await expect(page.locator('[name="retailer"]:checked')).toHaveCount(1);
 
       const firstRequest = requestedStores.length;
@@ -841,7 +981,7 @@ try {
       if (width === 390) await buying.locator("#buy-cards-filters-toggle").click();
       await finish.selectOption("Regular");
       await expect(store.locator("option")).toHaveCount(2);
-      await expect(store.locator("option").last()).toHaveText("Deck Out Gaming");
+      await expect(store.locator("option").last()).toHaveText("Deck Out Gaming · Oshawa, ON");
       await rows.first().locator("[data-buy-card]").click();
       await expect(inlineDetails.locator("#card-retail-status")).toContainText("1 of 1 store checked");
       await expect(inlineDetails.locator("#card-retail-offers li")).toHaveCount(1);
@@ -869,6 +1009,7 @@ try {
       await expect(finish).toHaveValue("Regular");
       await expect(checkPage).toBeDisabled();
       await expect(buying.locator("#buy-cards-check-all")).toBeDisabled();
+      await expect(distanceFilter).toBeHidden();
       const beforeOff = requestedStores.length;
       await rows.first().locator("[data-buy-card]").click();
       await expect(inlineDetails.locator("#card-retail-status")).toHaveText("Retailer checks are off.");
@@ -876,6 +1017,7 @@ try {
       await expect(inlineDetails.locator("#card-market-current")).toContainText("CAD");
       assert.equal(requestedStores.length, beforeOff);
     }
+    assert.deepEqual(locationLeaks, []);
     assert.deepEqual(errors, []);
     await context.close();
     console.log(`Passed ${width}px card search, pricing, and purchasing dashboard navigation, filters, lookups, and expiry.`);

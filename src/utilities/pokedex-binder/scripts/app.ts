@@ -12,6 +12,7 @@ import { mountAccountReminder } from "../../../../packages/accounts/reminder";
 import { createRetailerPreferences, enabledRetailers, retailerMode, type RetailerMode } from "../lib/retailer-preferences";
 import type { BuyingStore } from "../lib/buying-offers";
 import { retailerSettingsForm } from "./retailer-settings";
+import { createRetailerDistanceSort } from "./retailer-distance";
 import { filterChecklist, setLabel, type ChecklistSort } from "../lib/checklist";
 import { createCardScanner, type CardScanner, type SetScan } from "./scanner";
 import { reportFailure } from "../../../reporting/browser";
@@ -186,6 +187,7 @@ async function initialize() {
     inspect: target => pricing.openBuyingPrinting(target),
     closeDetail: () => pricing.closeBuyingPrinting(),
   });
+  const distanceSort = createRetailerDistanceSort(dashboard.orderStoreFilter);
   const pricing = createPricingUI({
     collection: master.collection,
     readOffers: dashboard.readOffers,
@@ -621,6 +623,7 @@ async function initialize() {
     scanner?.refresh();
   });
   controller.subscribeAccount(value => {
+    if (value.boundAccountId !== account.boundAccountId || value.user?.id !== account.user?.id) distanceSort.reset();
     const key = JSON.stringify([value.mode, value.boundAccountId, value.user?.id, value.pendingMigration, value.migrationEnabled, value.retainedAccount?.id]);
     const changed = accountKey !== key;
     if (changed) {

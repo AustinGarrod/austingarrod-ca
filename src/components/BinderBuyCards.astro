@@ -2,6 +2,7 @@
 import { binderViewPaths } from "../utilities/pokedex-binder/lib/view-routes";
 import BinderCatalogSearch from "./BinderCatalogSearch.astro";
 import BinderStockAlerts from "./BinderStockAlerts.astro";
+import BinderStoreSort from "./BinderStoreSort.astro";
 import { Bell, Copy, ExternalLink, ShoppingCart, SlidersHorizontal } from "@lucide/astro";
 import "../styles/pokedex-buying.css";
 
@@ -60,9 +61,18 @@ const { active } = Astro.props;
       <details id="buy-cards-offer-filters" class="dex-buying-refine">
         <summary>Store, price, and condition <small id="buy-cards-offer-filter-count" hidden></small></summary>
         <div class="dex-buying-filters">
-          <label>Store <select id="buy-cards-store">
-            <option value="">All enabled stores</option>
-          </select></label>
+          <div class="dex-buying-store-filter">
+            <label for="buy-cards-store">Store</label>
+            <div class="dex-store-field">
+              <select id="buy-cards-store">
+                <option value="">All enabled stores</option>
+              </select>
+              <span class="dex-store-caption" aria-hidden="true">
+                <span></span><small id="buy-cards-store-location" hidden></small>
+              </span>
+            </div>
+            <BinderStoreSort id="buy-cards-distance" />
+          </div>
           <label>Maximum price (CAD) <input id="buy-cards-max-price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Any price" /></label>
           <label>Minimum condition <select id="buy-cards-condition">
             <option value="">Any condition</option><option value="0">Near Mint</option><option value="1">Lightly Played</option>
@@ -93,7 +103,15 @@ const { active } = Astro.props;
       <summary><ShoppingCart size={17} aria-hidden="true" /> Build a cart <small id="buy-cards-cart-count"></small></summary>
       <div class="dex-cart-body">
         <div class="dex-cart-options">
-          <label>Cart store <select id="buy-cards-cart-store"></select></label>
+          <div class="dex-cart-store">
+            <label for="buy-cards-cart-store">Cart store</label>
+            <div class="dex-store-field">
+              <select id="buy-cards-cart-store"></select>
+              <span class="dex-store-caption" aria-hidden="true">
+                <span></span><small id="buy-cards-cart-location" hidden></small>
+              </span>
+            </div>
+          </div>
           <p>Choose from matching offers across all pages. The cart includes one copy of each missing printing.</p>
         </div>
         <label class="dex-cart-all"><input id="buy-cards-cart-all" type="checkbox" /> Select all</label>

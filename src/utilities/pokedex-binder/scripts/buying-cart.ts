@@ -1,7 +1,9 @@
-import { isCrossBorder, type BuyingStore } from "../lib/buying-offers";
+import type { BuyingStore } from "../lib/buying-offers";
+import { storeOptionLabel } from "../lib/retailer-locations";
 import { cad } from "../lib/pricing";
 import { cartLink, storeCarts, type CartItem, type CartRow } from "../lib/shopify-cart";
 import { escape } from "./binder-pages";
+import { showSelectedStore } from "./retailer-distance";
 
 const node = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById("buy-cards-cart" + id) as T;
 const cardCount = (count: number) => count + (count === 1 ? " card" : " cards");
@@ -11,6 +13,7 @@ export function createBuyingCart() {
   const all = node<HTMLInputElement>("-all"), list = node("-items"), total = node("-total");
   const open = node<HTMLAnchorElement>("-open"), copy = node<HTMLButtonElement>("-copy");
   const message = node("-message"), manual = node<HTMLInputElement>("-url");
+  const location = node("-location");
   // Untouched carts follow incoming offers. After an edit, only explicitly selected variants are included.
   const selections = new Map<BuyingStore, Set<string>>();
   let carts = storeCarts([]);
@@ -46,6 +49,7 @@ export function createBuyingCart() {
   function showItems() {
     const shop = store.value as BuyingStore;
     items = [...carts.get(shop)!.values()];
+    showSelectedStore(store, location, { summary: cardCount(items.length) });
     const selected = selections.get(shop);
     const focused = (document.activeElement as HTMLElement | null)?.dataset.cartVariant;
     list.innerHTML = items.map(({ variant, target, offer }) =>
@@ -61,7 +65,7 @@ export function createBuyingCart() {
     const current = store.value;
     const choices = [...carts].sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]));
     store.replaceChildren(...choices.map(([shop, offers]) =>
-      new Option(shop + (isCrossBorder(shop) ? " (cross-border)" : "") + " · " + cardCount(offers.size), shop)));
+      new Option(storeOptionLabel(shop, { summary: cardCount(offers.size) }), shop)));
     if (carts.has(current as BuyingStore)) store.value = current;
     showItems();
   }
@@ -96,6 +100,7 @@ export function createBuyingCart() {
   function clear() {
     panel.open = false;
     store.replaceChildren();
+    showSelectedStore(store, location);
     list.replaceChildren();
     items = [];
     total.textContent = "";

@@ -1,0 +1,18 @@
+---
+import { LocateFixed, Search } from "@lucide/astro";
+import "../styles/pokedex-stores.css";
+
+interface Props { id: string; search?: { id: string; label: string } }
+const { id, search } = Astro.props;
+---
+<div class:list={["dex-store-sort", search && "dex-store-tools"]} data-store-sort>
+  {search && <label class="dex-store-search">
+    <Search size={17} aria-hidden="true" />
+    <input type="search" id={search.id} aria-label={search.label} placeholder="Store or city"
+      title="Search by store, city, province or state" autocomplete="off" />
+  </label>}
+  <button type="button" aria-label="Nearest first" aria-pressed="false" aria-describedby={id} title="Sort by distance using your location once">
+    <LocateFixed size={17} aria-hidden="true" /> <span>Nearest<span class="dex-sort-first"> first</span></span>
+  </button>
+  <span id={id} class="dex-store-hint sr-only" role="status">Uses your location once. Distances stay on this device.</span>
+</div>

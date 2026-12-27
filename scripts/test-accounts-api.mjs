@@ -229,6 +229,7 @@ async function testBinderStockAlerts(other) {
   const [plainPart, htmlPart] = stockEmail.split(/Content-Type: text\/html/i);
   assert.match(plainPart, /Content-Type: text\/plain/i);
   for (const part of [plainPart, htmlPart]) {
+    assert.match(part, /Toronto, ON .*Vaughan, ON/);
     assert.match(part, /From 2 of your set binders\./);
     assert.match(part, /Checked [A-Z][a-z]{2} \d{1,2}, \d{4} \d{2}:\d{2} UTC/);
     assert.match(part, /001\/165/);

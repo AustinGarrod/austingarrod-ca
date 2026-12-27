@@ -70,6 +70,7 @@ function email(offers: RetailOffer[], retailer = store, minimum = 1): { html: st
 describe.skipIf(Number(version.stdout || 0) < 80400)("stock email cart links", () => {
   it("preserves individual listing attribution and only shares the exact variant in the cart", () => {
     const { html, text } = email([exact]);
+    for (const part of [html, text]) expect(part).toContain("Toronto, ON · Vaughan, ON");
     expect(text).toContain(exact.url);
     expect(html).toContain('href="' + exact.url.replaceAll("&", "&amp;") + '"');
     const url = origin + "/cart/9876543210987654321:1?storefront=true";

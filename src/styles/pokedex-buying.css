@@ -77,6 +77,7 @@
 }
 
 .dex-stock-alerts {
+  container-type: inline-size;
   margin-bottom: 12px;
   padding: 16px;
   border: 1px solid var(--line);
@@ -87,17 +88,20 @@
 .dex-stock-alerts p { margin: 8px 0 0; }
 .dex-stock-alerts p:empty { display: none; }
 .dex-stock-alerts a { text-decoration: underline; text-underline-offset: 3px; }
-.dex-stock-alerts fieldset { max-width: 720px; min-width: 0; padding: 0; margin: 12px 0; border: 0; }
-.dex-stock-alerts > button { margin-top: 8px; }
-
-.dex-stock-alert-row {
+.dex-stock-alerts fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+.dex-stock-alerts legend { padding: 0; font-size: 15px; font-weight: 650; }
+#stock-alerts-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px 16px;
-  padding: 8px 0;
+  gap: 16px;
+  align-items: start;
+  margin: 18px 0 12px;
+  padding-top: 16px;
   border-top: 1px solid var(--line);
 }
+#stock-alerts-cooldown-help { margin: 4px 0 12px; }
+.dex-alert-stores { container-type: inline-size; }
+.dex-alert-stores .dex-store-tools { margin-bottom: 4px; }
+.dex-stock-alerts > button { margin-top: 8px; }
 
 .dex-stock-alerts .dex-stock-alert-store {
   display: flex;
@@ -118,13 +122,17 @@
 .dex-stock-alert-store small:empty { display: none; }
 
 .dex-stock-alert-options {
+  position: relative;
+  grid-column: 2 / -1;
   display: grid;
-  grid-template-columns: 96px 144px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  margin-top: 6px;
 }
 
 .dex-stock-alerts .dex-stock-alert-options label {
   display: grid;
+  align-content: end;
   gap: 4px;
   font-size: 12px;
 }
@@ -144,14 +152,32 @@
 #stock-alerts-picker input[type="search"], #stock-alerts-store-search { width: 100%; }
 .dex-stock-alerts .dex-stock-alert-options input { width: 100%; min-width: 0; }
 .dex-stock-alert-row:has(input[type="checkbox"]:not(:checked)) .dex-stock-alert-options { display: none; }
-.dex-stock-alert-row:has(input[type="checkbox"]:not(:checked)) { padding-block: 0; }
 
 @media (max-width: 500px) {
   .dex-buying-missing-header { gap: 8px; }
   .dex-stock-alerts { padding: 12px; }
-  .dex-stock-alert-row { grid-template-columns: minmax(0, 1fr); }
   .dex-stock-alerts .dex-stock-alert-store { font-size: 13px; }
-  .dex-stock-alert-options { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-left: 25px; }
+}
+@container (min-width: 611px) {
+  .dex-stock-alert-row .dex-store-line {
+    grid-template-columns: 18px minmax(0, 1fr) auto 84px;
+    grid-template-areas: "check name options distance" "check place options distance";
+  }
+  .dex-stock-alert-row .dex-store-note { grid-column: 2; }
+  .dex-stock-alert-row .dex-stock-alert-options {
+    grid-area: options;
+    grid-row: 1 / span 4;
+    grid-template-columns: 96px 144px;
+    margin: 0;
+  }
+  .dex-alert-store-list:not([data-nearest]) .dex-store-line {
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    grid-template-areas: "check name options" "check place options";
+  }
+}
+@container (min-width: 980px) {
+  #stock-alerts-fields { grid-template-columns: minmax(0, 1fr) minmax(632px, 1.5fr); gap: 32px; }
+  #stock-alerts-form > .dex-actions { justify-content: end; }
 }
 
 .buy-catalog-search .catalog-search-filters {
@@ -292,9 +318,24 @@
 }
 
 .dex-buying-refine .dex-buying-filters {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-width: 720px;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  align-items: start;
+  max-width: 960px;
   padding-bottom: 12px;
+}
+.dex-buying-store-filter {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+  gap: 5px 8px;
+}
+.dex-buying-store-filter > * { grid-column: 1 / -1; }
+@container (min-width: 20rem) {
+  .dex-buying-store-filter:has(.dex-store-sort:not([hidden])) .dex-store-field { grid-column: 1; }
+  .dex-buying-store-filter .dex-store-sort { display: contents; }
+  .dex-buying-store-filter .dex-store-sort button { grid-column: 2; }
+  .dex-buying-store-filter .dex-store-hint { grid-column: 1 / -1; }
 }
 
 .dex-buying-summary,
@@ -427,7 +468,29 @@
   align-items: center;
   gap: 8px 20px;
 }
-.dex-cart-options label { flex: 1 1 280px; max-width: 420px; }
+.dex-cart-store { flex: 1 1 320px; min-width: 0; max-width: 460px; }
+.dex-cart-store .dex-store-field { margin-top: 5px; }
+/* Keep the native picker and its full option labels. Wrap the closed value when space is tight. */
+.dex-store-field { container-type: inline-size; display: grid; min-width: 0; }
+.dex-store-field select, .dex-store-caption { grid-area: 1 / 1; }
+.pokedex-page .dex-store-field select { width: 100%; height: 100%; }
+.dex-store-caption {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  pointer-events: none;
+  margin: 1px 28px 1px 1px;
+  padding: 7px 0 7px var(--dex-control-padding);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  font: 600 14px/1.4 Inter, sans-serif;
+}
+.dex-store-caption small { font-size: 13px; font-weight: 400; }
+.dex-store-caption:has([hidden]) { display: none; }
+@container (min-width: 25rem) {
+  .dex-store-caption:has(.dex-store-short) { display: none; }
+}
 .dex-cart-options p, .dex-cart-footer > div:first-child { flex: 1 1 340px; }
 .dex-buying-cart p { margin: 0; max-width: 65ch; color: var(--muted); font-size: 13px; }
 .dex-buying-cart .dex-cart-all, #buy-cards-cart-items label {
@@ -563,7 +626,9 @@
   color: var(--muted);
   font-size: 12px;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
+.dex-buying-offers dt small { font: 400 12px/1.4 Inter, sans-serif; }
 
 .dex-buying-offers dd {
   margin: 4px 0 0;

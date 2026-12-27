@@ -15,6 +15,8 @@ const same = (a: RetailerPreferences, b: RetailerPreferences) =>
   a.mode === b.mode && a.preset === b.preset
   && (a.preset === "recommended" || a.stores.length === b.stores.length && a.stores.every((store, index) => store === b.stores[index]));
 
+export { same as sameRetailerChoices };
+
 export function retailerMode(value: RetailerPreferences): RetailerMode {
   return value.preset === "recommended" ? "recommended" : value.mode;
 }

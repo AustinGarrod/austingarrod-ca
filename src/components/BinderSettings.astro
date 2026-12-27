@@ -1,7 +1,9 @@
 ---
-import { Download } from "@lucide/astro";
+import { Bell, Download, Info, Store } from "@lucide/astro";
 import { accountHref, binderSettingsPath, binderStockAlertsPath } from "../../packages/accounts/client";
-import { buyingStores, isCrossBorder, recommendedStores } from "../utilities/pokedex-binder/lib/buying-offers";
+import { buyingStores, recommendedStores } from "../utilities/pokedex-binder/lib/buying-offers";
+import BinderStoreRow from "./BinderStoreRow.astro";
+import BinderStoreSort from "./BinderStoreSort.astro";
 import "../styles/pokedex-settings.css";
 
 interface Props { active: boolean }
@@ -11,36 +13,57 @@ const { active } = Astro.props;
 <section id="binder-settings" class="dex-settings rr-block" data-analytics-private aria-labelledby="binder-view-title" hidden={!active}>
   <header id="binder-settings-heading" class="dex-appbar"><slot name="heading" /></header>
   <div class="dex-settings-panels">
-    <section class="dex-settings-panel" aria-labelledby="settings-retailers-title">
-      <h2 id="settings-retailers-title">Retailers</h2>
-      <p class="dex-help">Choose which stores the app checks for in-stock offers.</p>
+    <section class="dex-settings-panel dex-retailers" aria-labelledby="settings-retailers-title">
+      <div class="dex-retailer-heading">
+        <h2 id="settings-retailers-title"><Store size={21} aria-hidden="true" /> Retailers</h2>
+        <span id="retailer-settings-count" aria-live="polite"></span>
+      </div>
+      <p class="dex-retailer-intro">Choose where to check for cards in stock.</p>
       <form id="retailer-settings-form">
         <fieldset id="retailer-settings-controls" disabled>
           <legend class="sr-only">Store selection</legend>
-          <label class="dex-settings-choice"><input type="radio" name="retailer-mode" value="recommended" checked /> Recommended stores ({recommendedStores.length})</label>
-          <label class="dex-settings-choice"><input type="radio" name="retailer-mode" value="all" /> All stores ({buyingStores.length})</label>
-          <label class="dex-settings-choice"><input type="radio" name="retailer-mode" value="selected" /> Choose stores</label>
+          <div class="dex-retailer-modes">
+            <label><input type="radio" name="retailer-mode" value="recommended" checked />Recommended <span>{recommendedStores.length}</span></label>
+            <label><input type="radio" name="retailer-mode" value="all" />All stores <span>{buyingStores.length}</span></label>
+            <label><input type="radio" name="retailer-mode" value="selected" />Custom</label>
+          </div>
           <fieldset id="retailer-settings-stores" class="dex-settings-stores" hidden disabled>
             <legend class="sr-only">Stores to check</legend>
-            <label class="dex-retailer-search">Find a store
-              <input id="retailer-settings-search" type="search" autocomplete="off" />
-            </label>
+            <BinderStoreSort id="retailer-settings-distance" search={{ id: "retailer-settings-search", label: "Find a store" }} />
+            <div class="dex-store-head" aria-hidden="true">
+              <span>Store</span><span>Location</span><span>Distance</span>
+            </div>
             <p id="retailer-settings-empty" class="dex-help" hidden>No matching stores.</p>
-            {buyingStores.map(store => <label class="dex-settings-choice">
-              <input type="checkbox" name="retailer" value={store} />
-              <span>{store}{recommendedStores.includes(store) && <small>Recommended</small>}{isCrossBorder(store) && <small>Cross-border</small>}</span>
-            </label>)}
+            <div class="dex-settings-store-list" data-store-list>
+              {buyingStores.map((store, index) => <BinderStoreRow store={store} index={index} />)}
+            </div>
           </fieldset>
         </fieldset>
+        <div class="dex-retailer-save">
+          <p id="retailer-settings-status" class="dex-help" role="status">Loading retailer choices…</p>
+          <button type="submit" id="retailer-settings-save" class="dex-primary" disabled>Save changes</button>
+        </div>
         <div class="dex-actions">
-          <button type="submit" id="retailer-settings-save" class="dex-primary" disabled>Save retailer choices</button>
           <button type="button" id="retailer-settings-copy" hidden>Use this device’s guest choices</button>
           <button type="button" id="retailer-settings-keep" hidden>Keep synced choices</button>
           <button type="button" id="retailer-settings-retry" hidden>Retry settings sync</button>
         </div>
-        <p id="retailer-settings-status" class="dex-help" role="status">Loading retailer choices…</p>
       </form>
-      <p class="dex-help"><a href={binderStockAlertsPath} data-binder-view="buy-cards">Manage email stock alerts in Buy Cards</a>. Alerts use their own store choices.</p>
+      <div class="dex-retailer-links">
+        <a href={binderStockAlertsPath} data-binder-view="buy-cards"><Bell size={15} aria-hidden="true" /> Stock alerts</a>
+        <details class="dex-store-sources">
+          <summary><Info size={15} aria-hidden="true" /> About locations</summary>
+          <p>Nearest first uses your location once to estimate straight-line distances on this device. Some estimates use the town centre. Online stock can differ from what’s available at a branch.</p>
+          <p>A star marks a recommended store. Stock alerts have their own store choices.</p>
+          <p>Locations come from retailers, Natural Resources Canada, the BC Address Geocoder, GeoNB, the City of Hamilton and the US Census Bureau.</p>
+          <p>Contains information licensed under the Open Government Licence for
+            <a href="https://open.canada.ca/en/open-government-licence-canada">Canada</a>,
+            <a href="https://www2.gov.bc.ca/gov/content/data/policy-standards/data-policies/open-data/open-government-licence-bc">British Columbia</a>
+            and <a href="https://www.gnb.ca/en/campaign/geonb/open-government-license.html">New Brunswick</a>.
+            Contains public sector data made available under the
+            <a href="https://www.hamilton.ca/city-council/data-maps/open-data/open-data-licence-terms-and-conditions">City of Hamilton’s Open Data Licence</a>.</p>
+        </details>
+      </div>
     </section>
 
     <section class="dex-settings-panel" aria-labelledby="sync-title">

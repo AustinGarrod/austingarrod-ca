@@ -7,6 +7,19 @@ function binder_stock_email_set_name(array $set): string
     return $set['id'] === 'sv03.5' ? 'Scarlet & Violet—151' : $set['name'];
 }
 
+function binder_stock_email_location(string $store): string
+{
+    $retailer = binder_offer_stores($store)[0] ?? null;
+    if (!$retailer || $retailer['name'] !== $store) return '';
+    $towns = array_map(static fn(array $location): string => $location['city'].', '.$location['region'], $retailer['locations'] ?? []);
+    $country = $retailer['country'] === 'CA' ? 'Canada' : $retailer['country'];
+    $location = $towns ? implode(' · ', array_unique($towns))
+        : (isset($retailer['region']) ? $retailer['region'].', '.$country : $country.' · City unavailable');
+    if (!empty($retailer['onlineOnly'])) $location .= ' · Online only';
+    if (!empty($retailer['pickupOnly'])) $location .= ' · Pickup by order';
+    return $location;
+}
+
 /** Include one copy of each exact Shopify variant the recipient can review in this email. */
 function binder_stock_email_cart(string $store, array $visible): ?array
 {
@@ -64,7 +77,8 @@ function binder_stock_email_message(string $store, int $minimum, array $matches,
     $scope = "From $source.";
     $availabilityNote = 'Stock and prices reflect the time shown for each listing.';
     $manageNote = "Change your minimum, adjust email timing, or turn off alerts for $store in Buy Cards.";
-    $lines = [$subject, $scope, ''];
+    $location = binder_stock_email_location($store);
+    $lines = [$subject, $location, $scope, ''];
     $rows = '';
     $names = [];
     $preview = '';
@@ -159,6 +173,7 @@ HTML;
     $title = $escape($subject);
     $headline = $escape($headline);
     $storeLine = $escape($storeLine);
+    $location = $escape($location);
     $scope = $escape($scope);
     $preview = $escape($preview);
     $manageNote = $escape($manageNote);
@@ -213,6 +228,7 @@ HTML;
         </tr>
         <tr><td class="headline-cell" colspan="2" style="padding:32px">
           <h1 class="email-heading" style="margin:0;padding-left:16px;border-left:5px solid #000;font-size:32px;line-height:38px;font-weight:800">$headline<br>$storeLine</h1>
+          <p style="margin:8px 0 0;color:#45464d;font-size:14px;line-height:20px">$location</p>
           <p style="margin:16px 0 0;color:#45464d;font-size:15px;line-height:22px">$scope</p>
 $cartHtml
         </td></tr>

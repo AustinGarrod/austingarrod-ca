@@ -10,6 +10,14 @@ Shopify qualification used the same Canadian market, exact printing query, link 
 
 Utopia Collectibles returned an in-stock Lightly Played Weedle from Base Set 2. The store's terms restrict crawling and scraping. Individual card searches use the WooCommerce Store API and retain request metadata in long-term history. [Weedle listing](https://booyahs.ca/product/weedle-common-base-set-2-100-130-lp/) · [Store terms](https://booyahs.ca/terms-of-service/)
 
+## Maintaining store locations
+
+Keep the store name and registry order stable. The Binder uses these names for saved choices, offers, carts and stock alerts. Put each public branch in the store’s `locations` array with its `city`, two-letter `region`, and decimal `lat` and `lng`. Check the street, municipality and direction against the retailer’s listing. Record sources and any exceptions under `locationReview` in the qualification ledger. Add new region names to the Binder’s [location search](../../src/utilities/pokedex-binder/lib/retailer-locations.ts).
+
+Use `cityOnly: true` for a town centre when a storefront can’t be verified. Keep private mailing addresses out of the registry. If a merchant gives no city, use an empty array and include a top-level `region` only if confirmed. Mark online-only shops and pickup restrictions when the retailer states them.
+
+Nearest first uses the closest branch for each retailer and keeps stores with no coordinates at the end. The browser calculates straight-line distances locally on request. No user coordinates belong in the registry, account settings or alert emails. Store stock and pricing still apply to the merchant as a whole.
+
 ## Rechecking an individual card
 
 Run the operator command from the repository with PHP 8.4 and cURL, the exact retailer name, set ID, collector number and finish. It uses the normal lookup, cache, cooldown and archive configuration. A completed check exits successfully even if the card has since sold out. An unavailable retailer or retry exits with code 1. An invalid retailer, printing or invocation exits with code 2.

@@ -9,7 +9,9 @@ import { buyingSlots, cad, calendarDate, groupBuyingEntries, marketPrices, match
   type BuyingEntry, type BuyingSlot, type MarketPrice, type PricingTarget, type RetailOffer, type RetailOffers } from "../lib/pricing";
 import { escape } from "./binder-pages";
 import { createBuyingCart } from "./buying-cart";
+import { showSelectedStore } from "./retailer-distance";
 import type { RetailerMode } from "../lib/retailer-preferences";
+import { orderStores, storeLocation, storeOptionLabel, type StoreDistances } from "../lib/retailer-locations";
 
 interface Options {
   collection(): { sets: readonly SetSummary[]; cards(setId: string): Promise<SetCard[]> };
@@ -86,7 +88,7 @@ function storeCell({ store, availability, offer, incomplete }: StoreMatch, check
     ? `${listingLink(offer, JSON.stringify([rowId, store]))}<small>${escape(offer.condition)} · In stock</small>${incomplete ? "<small>Only some listings checked</small>" : ""}`
     : escape(description);
   const checked = offer ? `<small>Checked ${escape(time.format(new Date(offer.checkedAt)))}</small>` : "";
-  return `<div data-availability="${pending ? "checking" : availability}"><dt>${escape(store)}${isCrossBorder(store) ? "<small>Cross-border</small>" : ""}</dt><dd>${price}${checked}</dd></div>`;
+  return `<div data-availability="${pending ? "checking" : availability}"><dt>${escape(store)}<small>${escape(storeLocation(store))}</small>${isCrossBorder(store) ? "<small>Cross-border</small>" : ""}</dt><dd>${price}${checked}</dd></div>`;
 }
 
 function priceOrder(a: number, b: number) {
@@ -109,6 +111,19 @@ export function createBuyCards(options: Options) {
   const search = node<HTMLInputElement>("filter"), maxPrice = node<HTMLInputElement>("max-price");
   const scope = select("scope"), cardFilter = select("card-status"), finish = select("finish");
   const availability = select("availability"), store = select("store");
+  const storeDetails = node("store-location");
+  const storeSort = node("distance").closest<HTMLElement>("[data-store-sort]")!;
+  let distances: StoreDistances | undefined;
+
+  // Sorting changes the picker only. Keep the selected store, active lookups and card order.
+  function orderStoreFilter(next?: StoreDistances) {
+    distances = next;
+    const choices = orderStores(options.enabledStores() ?? [], distances);
+    setFilterOptions(store, "All enabled stores", choices.map(shop => new Option(storeOptionLabel(shop, { distances }), shop)),
+      store.value ? storeOptionLabel(store.value as BuyingStore, { distances }) : undefined);
+    storeSort.hidden = !choices.length;
+    showSelectedStore(store, storeDetails, { distances });
+  }
   const condition = select("condition"), sort = select("sort"), next = button("next"), prev = button("prev");
   const checkPage = button("check"), checkAll = button("check-all"), cancel = button("cancel"), clear = button("clear");
   const filters = [search, cardFilter, finish, availability, store, maxPrice, condition, sort];
@@ -259,6 +274,7 @@ export function createBuyCards(options: Options) {
       : unchecked && stage ? ""
       : unchecked ? `<p class="dex-buying-store-line">Stores: Needs a check · ${checkButton("Check stores", true)}</p>`
       : `${best ? `<div class="dex-buying-best"><div><small>${byPrice ? "Lowest price" : "Best condition"}</small><strong>${escape(best.store)}</strong>
+        <small>${escape(storeLocation(best.store))}</small>
         <small>${escape(best.condition)} · In stock${isCrossBorder(best.store) ? " · Cross-border" : ""}</small></div>
         ${listingLink(best, JSON.stringify([row.id, "best"]))}</div>`
         : `<p class="dex-buying-store-line" data-availability="${allFailed ? "unavailable" : "none"}">${resultLabel}</p>`}
@@ -325,6 +341,7 @@ export function createBuyCards(options: Options) {
       return;
     }
     const enabled = options.enabledStores() ?? [];
+    showSelectedStore(store, storeDetails, { distances });
     for (const field of [store, maxPrice, condition, availability]) field.disabled = !enabled.length && !field.value;
     const shops = store.value ? enabled.filter(item => item === store.value) : enabled;
     const budget = Number.isFinite(maxPrice.valueAsNumber) ? Math.max(0, Math.round(maxPrice.valueAsNumber * 100)) : Infinity;
@@ -732,6 +749,7 @@ export function createBuyCards(options: Options) {
       const enabled = lookup.expanded ? buyingStores : options.enabledStores() ?? [];
       return quotes.check(target, { ...lookup, stores: lookup.stores?.filter(store => enabled.includes(store)) ?? enabled });
     },
+    orderStoreFilter,
     retailersChanged(mode?: RetailerMode) {
       cancelChecks();
       const enabled = options.enabledStores();
@@ -740,8 +758,7 @@ export function createBuyCards(options: Options) {
         : mode === "recommended" ? `${enabled.length} recommended stores`
         : mode === "all" ? `All ${enabled.length} stores`
         : `${enabled.length} selected ${enabled.length === 1 ? "store" : "stores"}`;
-      setFilterOptions(store, "All enabled stores", (enabled ?? []).map(shop =>
-        new Option(shop + (isCrossBorder(shop) ? " (cross-border)" : ""), shop)));
+      orderStoreFilter(distances);
       draw();
     },
     inspectCatalog(target: PricingTarget, restoreFocus: () => void) {

@@ -2,7 +2,7 @@ import { AccountApiError, binderStockDefaultCooldownHours, createAccountClient, 
 import type { BinderAccountState } from "../lib/accounts";
 import { buyingStores } from "../lib/buying-offers";
 import { createStockAlertPicker } from "./stock-alert-picker";
-import { normalizeSearch } from "../lib/model";
+import { retailerSearch } from "../lib/retailer-locations";
 
 const element = <T extends HTMLElement = HTMLElement>(name: string) => document.getElementById("stock-alerts-" + name) as T;
 const date = new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeStyle: "short" });
@@ -16,7 +16,7 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
   const storeSearch = element<HTMLInputElement>("store-search"), enabledOnly = element<HTMLInputElement>("enabled-only");
   const storeEmpty = element("store-empty");
   const rows = buyingStores.map(store => {
-    const row = fields.querySelector<HTMLElement>(`[data-alert-store="${CSS.escape(store)}"]`)!;
+    const row = fields.querySelector<HTMLElement>(`[data-store-row="${CSS.escape(store)}"]`)!;
     const enabled = row.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     const minimum = row.querySelector<HTMLInputElement>('input[name="minimum"]')!;
     const cooldown = row.querySelector<HTMLInputElement>('input[name="cooldownHours"]')!;
@@ -32,19 +32,22 @@ export function createStockAlerts(reconnect: () => Promise<void>) {
   });
 
   function filterStores() {
-    const query = normalizeSearch(storeSearch.value.trim());
+    const matchesStore = retailerSearch(storeSearch.value);
     for (const { row, store, enabled } of rows) {
-      row.hidden = (enabledOnly.checked && !enabled.checked) || !normalizeSearch(store).includes(query);
+      row.hidden = (enabledOnly.checked && !enabled.checked) || !matchesStore(store);
     }
     storeEmpty.hidden = rows.some(({ row }) => !row.hidden);
   }
-  storeSearch.addEventListener("input", filterStores);
+  storeSearch.addEventListener("input", () => {
+    filterStores();
+    fields.querySelector<HTMLElement>("[data-store-list]")!.scrollTop = 0;
+  });
   enabledOnly.addEventListener("change", filterStores);
   form.addEventListener("invalid", event => {
-    if (!(event.target instanceof HTMLInputElement) || !event.target.closest("[data-alert-store][hidden]")) return;
+    if (!(event.target instanceof HTMLInputElement) || !event.target.closest("[data-store-row][hidden]")) return;
     storeSearch.value = "";
     enabledOnly.checked = false;
-    filterStores();
+    storeSearch.dispatchEvent(new Event("input"));
   }, true);
 
   function show(value: BinderStockAlerts) {

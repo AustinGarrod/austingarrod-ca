@@ -177,7 +177,11 @@ try {
     assert.equal(requests.some(url => url.includes('scanner-assets')), false);
     const headers = await (await page.request.get(origin + '/utilities/pokemon-binder/')).headers();
     assert.match(headers['permissions-policy'], /camera=\(self\)/); assert.match(headers['content-security-policy'], /wasm-unsafe-eval/);
+    assert.match(headers['permissions-policy'], /geolocation=\(self\)/);
     const rootHeaders = await (await page.request.get(origin + '/')).headers(); assert.match(rootHeaders['permissions-policy'], /camera=\(\)/);
+    assert.match(rootHeaders['permissions-policy'], /geolocation=\(\)/);
+    const shared = await (await page.request.get(origin + '/utilities/pokemon-binder/shared/')).headers();
+    assert.match(shared['permissions-policy'], /geolocation=\(\)/);
     await scanner(page);
     assert.equal(requests.some(url => /\/_astro\/scanner\.[^/]+\.js$/.test(url)), false);
     await expect(page.locator('#scan-flash')).toBeHidden();

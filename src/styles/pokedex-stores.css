@@ -1,0 +1,176 @@
+.dex-store-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dex-store-tools { margin-bottom: 14px; }
+.pokedex-page .dex-store-search {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding-left: 12px;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.dex-store-search > svg { color: var(--subtle); flex: none; }
+.pokedex-page .dex-store-search input[type="search"] {
+  border: 0;
+  width: 100%;
+  min-height: calc(var(--dex-control-height) - 2px);
+  padding: 4px 8px 4px 0;
+  font-size: 14px;
+  font-weight: 400;
+}
+.dex-store-search:focus-within { outline: 2px solid var(--secondary); outline-offset: -2px; }
+.pokedex-page .dex-store-search input:focus-visible { outline: none; }
+.dex-store-sort .dex-store-hint { flex-basis: 100%; color: var(--muted); font-size: 13px; }
+.pokedex-page .dex-store-sort button[aria-pressed="true"]:enabled {
+  background: var(--secondary);
+  color: var(--surface);
+  border-color: var(--secondary);
+}
+.dex-store-sort button[aria-disabled="true"] { cursor: progress; }
+
+/* Stack the location beneath its shop on phones and beside alert limits. */
+.dex-settings-stores, .dex-alert-store-list { --store-height: 64px; --store-rows: 6; }
+.dex-settings-store-list, .dex-alert-store-list {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  border-top: 1px solid var(--line);
+}
+.dex-settings-store-list {
+  max-block-size: calc(var(--store-height) * var(--store-rows) + 1px);
+  overflow-y: auto;
+}
+.dex-store-head, .dex-store-distance:empty, .dex-store-note:empty { display: none; }
+.dex-store-row {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, white);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.dex-store-row:has(input[type="checkbox"]:checked) { background: color-mix(in srgb, var(--secondary) 6%, white); }
+.dex-store-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  grid-template-areas: "check name distance" "check place distance";
+  align-items: center;
+  align-content: center;
+  gap: 2px 11px;
+  min-height: calc(var(--store-height) - 1px);
+  padding: 10px 9px;
+}
+.pokedex-page .dex-store-line input[type="checkbox"] {
+  grid-area: check;
+  width: 18px;
+  height: 18px;
+  position: relative;
+  z-index: 1;
+}
+.pokedex-page .dex-store-title {
+  grid-area: name;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dex-store-title span { font: inherit; text-transform: none; }
+.dex-store-title::before { content: ""; position: absolute; inset: 0; }
+.dex-store-star { position: relative; flex: none; color: var(--secondary); }
+.dex-store-place { grid-area: place; font-size: 13px; color: var(--muted); }
+.dex-store-line:has(details[open]) { align-items: start; }
+.dex-store-line:has(details[open]) :is(input[type="checkbox"], .dex-store-distance) { margin-top: 11px; }
+.dex-store-branches summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  width: fit-content;
+  min-height: 32px;
+  margin-block: -6px;
+  gap: 2px 8px;
+  cursor: pointer;
+}
+.dex-store-branches summary::-webkit-details-marker { display: none; }
+.dex-store-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 650;
+}
+.dex-store-branches[open] .dex-store-more svg { transform: rotate(180deg); }
+.dex-store-branches [data-store-others] { position: relative; display: grid; gap: 5px; margin-top: 8px; padding-left: 10px; border-left: 1px solid var(--line); }
+.dex-store-distance {
+  grid-area: distance;
+  justify-self: end;
+  font: 500 13px/1.5 "JetBrains Mono", monospace;
+  text-align: right;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.dex-store-distance span { display: block; color: var(--muted); font: 400 12px/1.4 Inter, sans-serif; }
+.dex-store-note { grid-column: 2 / -1; color: var(--muted); margin-top: 2px; font-size: 12px; }
+@media (hover: hover) {
+  .dex-store-line:hover { background: color-mix(in srgb, var(--secondary) 4%, transparent); }
+  .dex-store-branches summary:hover { color: var(--secondary); text-decoration: underline; }
+}
+
+/* The wide picker aligns headings and locations on the same column tracks. */
+@container (min-width: 561px) {
+  .dex-settings-stores {
+    --store-height: 52px;
+    --store-rows: 8;
+    --store-columns: 18px minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .dex-settings-stores:has([data-nearest]) {
+    --store-columns: 18px minmax(0, 1.15fr) minmax(0, 1fr) 100px;
+  }
+  .dex-store-head, .dex-settings-store-list .dex-store-line {
+    display: grid;
+    grid-template-columns: var(--store-columns);
+    grid-template-areas: "check name place";
+    align-items: center;
+    column-gap: 12px;
+    padding-inline: 14px;
+  }
+  .dex-settings-stores:has([data-nearest]) :is(.dex-store-head, .dex-store-line) {
+    grid-template-areas: "check name place distance";
+  }
+  .dex-store-head {
+    background: var(--bg);
+    min-height: 36px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font: 500 11px/1.4 "JetBrains Mono", monospace;
+    text-transform: uppercase;
+  }
+  .dex-store-head :first-child { grid-column: 2; }
+  .dex-store-head :last-child { text-align: right; }
+  .dex-settings-stores:not(:has([data-nearest])) .dex-store-head :last-child { display: none; }
+  .dex-settings-store-list .dex-store-place { font-size: 14px; }
+  .dex-settings-store-list .dex-store-line:has(details[open]) { align-items: start; padding-block: 15px; }
+  .dex-settings-store-list .dex-store-line:has(details[open]) :is(input[type="checkbox"], .dex-store-distance) { margin-top: 0; }
+}
+@container (max-width: 420px) {
+  .dex-sort-first { display: none; }
+  .pokedex-page .dex-store-tools button { padding-inline: 10px; gap: 5px; }
+  .pokedex-page .dex-store-search input[type="search"] { font-size: 16px; }
+}
+@container (max-width: 310px) {
+  .pokedex-page .dex-store-title { font-size: 14px; }
+  .dex-store-line { column-gap: 8px; }
+  .dex-store-distance { font-size: 12px; }
+}
+@media (max-height: 760px) {
+  .dex-settings-stores { --store-rows: 5; }
+}
+@media (max-height: 580px) {
+  .dex-settings-stores { --store-rows: 4; }
+}

@@ -1,13 +1,13 @@
 .dex-settings-panels {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
   align-items: start;
-  gap: 16px;
+  gap: 20px;
 }
 
 .dex-settings-panel {
   min-width: 0;
-  padding: clamp(12px, 2.5vw, 24px);
+  padding: clamp(14px, 2.5vw, 24px);
   border: 1px solid var(--line);
   background: var(--surface);
   overflow-wrap: anywhere;
@@ -19,39 +19,85 @@
 .dex-settings-panel > :last-child { margin-bottom: 0; }
 .dex-settings-panel :is(.dex-actions, .dex-backup-actions):not(:has(> :not([hidden]))) { display: none; }
 .dex-settings-panel fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-
-.dex-settings-choice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--dex-control-height, 44px);
-  padding: 5px 8px;
-  cursor: pointer;
-}
-
-.dex-settings-choice input {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--secondary);
-}
-
-.dex-settings-panel .dex-settings-stores {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-  gap: 4px;
-  margin-top: 8px;
-}
-
-.dex-settings-stores .dex-settings-choice { background: var(--surface-low); }
-.dex-retailer-search, #retailer-settings-empty { grid-column: 1 / -1; }
-.dex-retailer-search { display: grid; gap: 4px; }
-.dex-settings-stores label span { font: 600 13px/1.4 Inter, sans-serif; text-transform: none; }
-.dex-settings-stores small { display: block; color: var(--muted); }
 .dex-settings-backup { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 .dex-settings .dex-error:empty { display: none; }
 
-@media (max-width: 760px) {
-  .dex-settings-panels { grid-template-columns: 1fr; }
+.dex-retailers { container-type: inline-size; }
+.dex-retailer-heading, .dex-retailer-save {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.dex-retailer-heading h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 21px; }
+.dex-retailer-heading svg { color: var(--secondary); }
+#retailer-settings-count { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--secondary); }
+.dex-retailer-intro { margin: 4px 0 18px; font-size: 14px; color: var(--muted); }
+.dex-retailer-modes {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  border: 1px solid var(--line);
+}
+.dex-retailer-modes label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.dex-retailer-modes label + label { border-left: 1px solid var(--line); }
+.dex-retailer-modes label:has(:checked) { background: var(--ink); color: var(--surface); }
+.dex-retailer-modes label:has(:focus-visible) { outline: 2px solid var(--secondary); outline-offset: 2px; z-index: 1; }
+.dex-retailer-modes input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.dex-retailer-modes span { font: 500 12px "JetBrains Mono", monospace; }
+.dex-settings-panel .dex-settings-stores { margin-top: 16px; }
+#retailer-settings-empty { padding-block: 24px; text-align: center; font-size: 14px; }
+.dex-retailer-save { padding-block: 16px; }
+.dex-retailer-save button { flex: none; }
+.dex-retailer-save p { margin: 0; font-size: 13px; }
+.dex-retailer-links {
+  position: relative;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  margin-bottom: -10px;
+}
+.dex-retailer-links > a, .dex-store-sources summary {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.dex-retailer-links > a { position: absolute; left: 0; top: 6px; }
+.dex-store-sources summary { margin-left: auto; }
+.dex-store-sources summary::-webkit-details-marker { display: none; }
+.dex-store-sources { color: var(--muted); font-size: 13px; }
+.dex-store-sources a { text-decoration: underline; }
+
+@container (max-width: 440px) {
+  .dex-retailer-modes { grid-template-columns: 1.3fr 1fr 0.94fr; }
+  .dex-retailer-modes label { font-size: 13px; }
+  .dex-retailer-modes span { display: none; }
+  .dex-retailer-intro, .dex-retailer-save p { font-size: 13px; }
+}
+@container (max-width: 300px) {
+  .dex-retailer-modes label, .dex-retailer-save p, .dex-retailer-links > a, .dex-store-sources summary { font-size: 12px; }
+}
+@media (max-width: 880px) {
+  .dex-settings-panels { grid-template-columns: 1fr; gap: 16px; }
+}
+@media (hover: hover) {
+  .dex-retailer-modes label:hover:not(:has(:checked)) { background: var(--bg); }
+  .dex-retailer-links > a:hover, .dex-store-sources summary:hover { color: var(--secondary); }
+}
+@media (forced-colors: active) {
+  .dex-retailer-modes label:has(:checked) { outline: 2px solid Highlight; outline-offset: -3px; }
 }
