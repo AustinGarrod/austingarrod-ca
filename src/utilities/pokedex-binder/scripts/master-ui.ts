@@ -353,7 +353,8 @@ export function createMasterUI(store: MasterStore, openScan: (target: SetScan) =
     node("binder-back").hidden = shownId === null;
     node("binder-share-open").hidden = shownId === null;
     node("binder-share-menu").hidden = shownId === null;
-    node("binder-onboarding").hidden = !ready || hasBinders || onboarding !== "device";
+    node("binder-onboarding").toggleAttribute("data-loading", !ready);
+    node("binder-onboarding").hidden = hasBinders || (ready && onboarding !== "device");
     node("binder-account-onboarding").hidden = !ready || hasBinders || onboarding !== "account";
     node("missing-list-controls").hidden = !ready || shownId === null;
     node("national-add").hidden = hasDex;

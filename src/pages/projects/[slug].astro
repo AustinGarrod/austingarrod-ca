@@ -42,8 +42,12 @@ const opensUtility = Boolean(project.href && isInternalHref(project.href));
 
 <BaseLayout
   active="projects"
-  title={`${project.title} | Project by ${profile.name}`}
+  title={`${project.searchTitle} | ${profile.name}`}
   description={getProjectDescription(project)}
+  ogImagePath={project.screenshot?.path}
+  ogImageWidth={project.screenshot?.width}
+  ogImageHeight={project.screenshot?.height}
+  ogImageAlt={project.screenshot?.alt}
   schemaType="WebPage"
   breadcrumbLabel={project.title}
   mainEntityId={getProjectSchemaId(project)}
@@ -55,10 +59,10 @@ const opensUtility = Boolean(project.href && isInternalHref(project.href));
         <ArrowLeft size={16} aria-hidden="true" />
         All projects
       </a>
-      <p class="eyebrow">Case study</p>
+      <p class="eyebrow">Case study / {project.label}</p>
       <h1>{project.title}</h1>
-      <p class="case-study-label">{project.label}</p>
-      <p>{project.summary}</p>
+      <h2 class="case-study-label">{project.question}</h2>
+      <p>{project.answer}</p>
       {(project.href || project.source) && (
         <div class="button-row">
           {project.href && opensUtility && (

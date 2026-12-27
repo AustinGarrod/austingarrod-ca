@@ -2,6 +2,8 @@
 
 Personal and professional portfolio site for Austin Garrod. Built as a static Astro site for basic HostPapa/cPanel hosting, with narrowly scoped PHP endpoints copied into the production output.
 
+Read [how the portfolio runs on shared hosting](https://austingarrod.ca/projects/austingarrod-ca/) and [the other engineering case studies](https://austingarrod.ca/projects/).
+
 ## Stack
 
 - Astro static output
@@ -82,6 +84,8 @@ For production-policy scanner checks, build first, start `$env:PORT='4331'; $env
 After building, `npm run test:pokedex:browser` uses the same localhost database settings to exercise the built utility through PHP in desktop/mobile browsers, with telemetry and remote artwork blocked. With the Composer bundle installed, `php tests/pokedex-binder/reporting.test.php` verifies private sync requests are scrubbed at the reporting SDK boundary. Test diagnostics are saved only in ignored `output/` and `tmp/` directories.
 
 Place searches use `public/utilities/radius-map/api/geocode.php`, a same-origin HostPapa proxy with submit-only search, input validation, a one-request-per-second upstream limit, and temporary hash-keyed response caching. The cache does not store raw search terms or associate searches with saved measurements.
+
+Radius Map can print the current view without an account. It reuses the loaded map tiles and visible circles. After building, run `node scripts/serve-dist.mjs` and, in another terminal, `npm run test:radius:print` to check phone and desktop output on A4 and Letter. Test PDFs in `output/radius-print/` use local fixtures. They contain the current measurement and map attribution, with no saved library or account controls.
 
 ## Idle Slayer Companion
 

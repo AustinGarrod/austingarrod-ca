@@ -5,13 +5,13 @@ import BaseLayout from "@layouts/BaseLayout.astro";
 import UtilityHeader from "@components/UtilityHeader.astro";
 import UtilityUpdateNotice from "@components/UtilityUpdateNotice.astro";
 import { utilities } from "@data/profile";
-import { createUtilityApplicationSchema } from "@data/seo";
+import { createUtilityApplicationSchema, getUtilityUrl } from "@data/seo";
 
 const utility = utilities.find((item) => item.slug === "radius-map");
 if (!utility) throw new Error("Radius Map utility metadata is missing.");
 
-const title = "Radius Map — Draw a radius anywhere";
-const description = "Draw, save, and compare radius or diameter measurements, then calculate a best-fit point from visible circles.";
+const title = "Free Radius Map | Draw and Print Circles in km or Miles";
+const description = "Draw a circle around an address, coordinates or a pin. Set a radius or diameter in kilometres or miles, then print the map. No account needed to draw or print.";
 const signInHref = "/account/?returnTo=%2Futilities%2Fradius-map%2F";
 ---
 
@@ -20,6 +20,7 @@ const signInHref = "/account/?returnTo=%2Futilities%2Fradius-map%2F";
   title={title}
   description={description}
   breadcrumbLabel="Radius Map"
+  mainEntityId={`${getUtilityUrl(utility)}#application`}
   structuredData={createUtilityApplicationSchema(utility)}
   manifestPath="/utilities/radius-map/manifest.webmanifest"
   themeColor="#f8f9ff"
@@ -39,26 +40,30 @@ const signInHref = "/account/?returnTo=%2Futilities%2Fradius-map%2F";
     <link rel="apple-touch-icon" sizes="180x180" href="/utilities/radius-map/icons/apple-touch-icon.png" />
   </Fragment>
 
+  <div class="map-print-heading rr-block" data-analytics-private>
+    <strong>Radius Map</strong>
+    <p id="print-measurement"></p>
+  </div>
   <div class="app-shell">
     <UtilityHeader toolName="Radius Map" variant="overlay">
       <a id="radius-library-location" href={signInHref}>Sign in</a>
     </UtilityHeader>
     <UtilityUpdateNotice releasePath="/utilities/radius-map/utility-release.json" overlay />
 
-    <section id="radius-panel" class="control-panel" aria-labelledby="app-title" tabindex="-1">
+    <section id="radius-panel" class="control-panel is-peek" aria-labelledby="app-title" tabindex="-1">
       <header class="panel-header">
         <div class="panel-title">
           <h1 id="app-title">Radius Map</h1>
-          <p id="panel-intro" class="uk-hint">Drawing is free. Saving needs a free account.</p>
+          <p id="panel-intro" class="uk-hint">Draw and print for free. Sign in to save.</p>
         </div>
         <button
           id="panel-toggle"
           class="uk-button uk-button-quiet panel-toggle"
           type="button"
-          aria-expanded="true"
+          aria-expanded="false"
           aria-controls="panel-content"
         >
-          <span class="panel-toggle-label">Collapse</span>
+          <span class="panel-toggle-label">Expand</span>
           <span class="panel-toggle-icon" aria-hidden="true"></span>
         </button>
       </header>
@@ -72,6 +77,7 @@ const signInHref = "/account/?returnTo=%2Futilities%2Fradius-map%2F";
       </div>
 
       <div class="status-slot">
+        <noscript><p id="radius-no-js" class="uk-hint">Enable JavaScript to draw or print circles. You can read the guide below without it.</p></noscript>
         <p id="app-status" class="uk-status app-status rr-block" data-analytics-private role="status" aria-live="polite">
           Search, use your location or tap the map to choose a centre.
         </p>
@@ -81,7 +87,7 @@ const signInHref = "/account/?returnTo=%2Futilities%2Fradius-map%2F";
       <aside id="radius-account-reminder" hidden></aside>
       <div id="panel-content" class="panel-content">
         <aside id="install-app-card" class="install-app-card" aria-label="Install Radius Map" hidden>
-          <img src="/utilities/radius-map/icons/icon-192.png" width="40" height="40" alt="" />
+          <img src="/utilities/radius-map/icons/icon-192.png" width="40" height="40" alt="" loading="lazy" />
           <div>
             <strong>Install Radius Map</strong>
             <span>Keep it one tap away on this device.</span>
@@ -270,6 +276,31 @@ const signInHref = "/account/?returnTo=%2Futilities%2Fradius-map%2F";
             </div>
           </section>
         </div>
+        <div class="map-tools">
+          <button id="print-map" class="uk-button" type="button" disabled>Print map</button>
+          <details class="map-guide">
+            <summary>How to draw and print a radius map</summary>
+            <h2>How do I draw a 10 km radius?</h2>
+            <ol>
+              <li>Enter a place or decimal coordinates and choose <strong>Find</strong>, or tap the map to drop a pin.</li>
+              <li>Choose <strong>Radius</strong>, select <strong>km</strong> and enter <strong>10</strong>. On a phone, tap <strong>Expand</strong> for all controls.</li>
+              <li>Check the circle. Its edge is 10 km from the pin in every direction. Roads can make the trip longer.</li>
+            </ol>
+            <h2>What’s the difference between radius and diameter?</h2>
+            <p>Radius measures from the centre to the edge. Diameter measures all the way across, through the centre.</p>
+            <table>
+              <thead><tr><th scope="col">Radius</th><th scope="col">Diameter</th></tr></thead>
+              <tbody>
+                <tr><td>10 km (6.21 mi)</td><td>20 km (12.43 mi)</td></tr>
+                <tr><td>5 mi (8.05 km)</td><td>10 mi (16.09 km)</td></tr>
+              </tbody>
+            </table>
+            <h2>Can I print a radius map without an account?</h2>
+            <p>Yes. Zoom to show the circles you want, wait for the map to load and choose <strong>Print map</strong>. Choose a printer or your browser’s PDF option. The current map view includes all visible circles.</p>
+            <h2>How do I compare several circles?</h2>
+            <p>Sign in to save each circle. Open <strong>Saved</strong> to show or hide circles. With at least three visible circles, <strong>Best fit</strong> estimates the point closest to their edges.</p>
+          </details>
+        </div>
       </div>
     </section>
 
@@ -289,6 +320,11 @@ const signInHref = "/account/?returnTo=%2Futilities%2Fradius-map%2F";
       </div>
     </div>
   </div>
+
+  <footer class="map-print-credit">
+    <span>Generated with austingarrod.ca/utilities/radius-map/</span>
+    <span>Map data © OpenStreetMap contributors · https://www.openstreetmap.org/copyright</span>
+  </footer>
 
   <dialog id="sign-in-dialog" class="action-dialog" aria-labelledby="sign-in-dialog-title">
     <div class="action-dialog-body">

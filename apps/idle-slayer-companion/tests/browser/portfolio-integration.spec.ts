@@ -19,6 +19,7 @@ test.describe('assembled portfolio integration', () => {
     await expect(card.getByRole('heading', { name: 'Idle Slayer Companion' })).toBeVisible()
     await card.getByRole('link', { name: 'Open utility' }).click()
     await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible()
+    await expect(page.locator('h1')).toHaveCount(1)
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://austingarrod.ca/utilities/idle-slayer-companion/')
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/utilities/idle-slayer-companion/manifest.webmanifest')
     await page.goto(origin + '/contact/')

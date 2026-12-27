@@ -9,23 +9,27 @@
     "resume": "/austin-garrod-resume.pdf",
     "tagline": "Hands-on full-stack development, technical direction, and software built to last.",
     "intro": "Lead Developer at Epilogue, based in Ontario. I combine hands-on development with architecture decisions across React, TypeScript, Node.js, APIs, and data systems. My background in teaching and applied research shapes how I work: explain decisions clearly, test what matters, and make software easier for the next person to maintain.",
-    "seoDescription": "Austin Garrod is a Lead Developer at Epilogue in Ontario, combining hands-on full-stack development with technical direction across React, TypeScript, Node.js, APIs, and data systems."
+    "seoDescription": "Austin Garrod is a Lead Developer at Epilogue in Ontario. Explore full-stack engineering projects, from React and Node.js services to Android apps.",
+    "employer": "Epilogue"
   },
   "pageMetadata": {
     "/": {
-      "lastModified": "2026-12-18"
+      "lastModified": "2026-12-26"
     },
     "/about/": {
-      "lastModified": "2026-10-17"
+      "lastModified": "2026-12-26"
     },
     "/projects/": {
-      "lastModified": "2026-12-18"
+      "lastModified": "2026-12-26"
     },
     "/utilities/": {
-      "lastModified": "2026-11-13"
+      "lastModified": "2026-12-26"
     },
     "/contact/": {
       "lastModified": "2026-10-17"
+    },
+    "/utilities/pokemon-binder/buy-cards/": {
+      "lastModified": "2026-12-26"
     }
   },
   "highlights": [
@@ -177,7 +181,11 @@
         "Answer with a quick choice or a short message",
         "Pair a browser to review encrypted permission requests"
       ],
-      "stack": ["Web Push", "Passkeys", "MCP"],
+      "stack": [
+        "Web Push",
+        "Passkeys",
+        "MCP"
+      ],
       "status": "Preview",
       "icon": "inbox",
       "lastModified": "2026-12-21"
@@ -186,26 +194,33 @@
       "slug": "pokemon-binder",
       "title": "Pokémon Binder Tracker",
       "label": "Pokémon collection planner",
-      "summary": "Build a National Pokédex or a master set of English Pokémon cards. Track card finishes, find their pockets, and see what’s missing.",
+      "summary": "Track English Pokémon cards by National Pokédex number or set. Find missing cards, check their binder pockets and compare prices in Canadian dollars.",
       "capabilities": [
         "Visualize binder pages with custom pocket dimensions and reserved spaces",
         "Track collected, ordered, and missing cards",
         "Browse physical English cards, collector numbers, and set codes",
         "Create named set binders, export backups, or sync through your account"
       ],
-      "stack": ["Astro", "TypeScript", "IndexedDB", "PHP", "MySQL"],
+      "stack": [
+        "Astro",
+        "TypeScript",
+        "IndexedDB",
+        "PHP",
+        "MySQL"
+      ],
       "status": "Available",
       "icon": "book-open",
-      "lastModified": "2026-11-24"
+      "lastModified": "2026-12-26"
     },
     {
       "slug": "radius-map",
       "title": "Radius Map",
       "label": "Geographic distance utility",
-      "summary": "Draw, save, and compare radius or diameter measurements around a searched place, coordinates, your current location, or a pin on the map.",
+      "summary": "Draw a circle around a place, coordinates or a pin. Choose a radius or diameter in kilometres or miles and print the map for free.",
       "capabilities": [
         "Search for places or enter decimal coordinates",
         "Switch between radius, diameter, kilometres, and miles",
+        "Print the current map and visible circles without signing in",
         "Sign in to save and sync measurements across devices",
         "Calculate a best-fit point from three or more visible circles"
       ],
@@ -218,7 +233,7 @@
       ],
       "status": "Available",
       "icon": "map-pinned",
-      "lastModified": "2026-08-19"
+      "lastModified": "2026-12-26"
     },
     {
       "slug": "ontario-outdoors",
@@ -231,7 +246,12 @@
         "Compare Sport and Conservation limits, gear restrictions and fish sanctuaries",
         "Save units, waters and species or download maps and rules for offline use"
       ],
-      "stack": ["Astro", "TypeScript", "MapLibre", "PHP"],
+      "stack": [
+        "Astro",
+        "TypeScript",
+        "MapLibre",
+        "PHP"
+      ],
       "status": "Preview",
       "icon": "trees",
       "lastModified": "2026-12-24"
@@ -240,7 +260,7 @@
       "slug": "idle-slayer-companion",
       "title": "Idle Slayer Companion",
       "label": "Game progress and planning",
-      "summary": "An unofficial Idle Slayer companion with an interactive Ascension Map, local progress tracking, and planning tools.",
+      "summary": "Plan upgrades on the unofficial Idle Slayer Ascension Map. Record progress manually or import a supported save file in your browser.",
       "capabilities": [
         "Track achievements, crafting, quests, Bestiary, and Divinities.",
         "Explore upgrade requirements and plan progression with spoilers hidden by default.",
@@ -254,13 +274,16 @@
       ],
       "status": "Available",
       "icon": "swords",
-      "lastModified": "2026-11-13"
+      "lastModified": "2026-12-26"
     }
   ],
   "projects": [
     {
       "slug": "junkin-electric",
       "title": "Junkin Electric",
+      "searchTitle": "Junkin Electric Website and Owner Editor",
+      "question": "What happens if a Junkin Electric update fails to publish?",
+      "answer": "The previous website stays live. The owner can edit services and photos in a draft, then publish a snapshot that starts a new Cloudflare Pages build. Visitors can still request a quote if that build fails.",
       "label": "Business website and owner-managed content",
       "summary": "A website for a Kawartha Lakes electrical contractor, with an owner editor for content and photos, draft publishing, and quote enquiries.",
       "role": "Developer across the public website, owner editor, and deployment",
@@ -322,11 +345,14 @@
         "width": 1425,
         "height": 1000
       },
-      "lastModified": "2026-10-22"
+      "lastModified": "2026-12-26"
     },
     {
       "slug": "austingarrod-ca",
       "title": "AustinGarrod.ca",
+      "searchTitle": "How AustinGarrod.ca Runs on Astro and cPanel",
+      "question": "How does this Astro site run on shared hosting?",
+      "answer": "GitHub Actions builds the portfolio into static HTML, CSS and JavaScript. The host serves those files directly and runs PHP for the contact form and utility accounts. Node.js is only needed at build time.",
       "label": "Static portfolio and deployment system",
       "summary": "A static Astro portfolio built for cPanel hosting, with typed content data, generated resume and social assets, and a PHP contact endpoint.",
       "role": "Designer, developer, and deployment owner",
@@ -382,11 +408,14 @@
       "visual": "portfolio",
       "icon": "globe",
       "source": "https://github.com/AustinGarrod/austingarrod-ca",
-      "lastModified": "2026-10-17"
+      "lastModified": "2026-12-26"
     },
     {
       "slug": "cadence",
       "title": "Cadence",
+      "searchTitle": "Cadence Android Podcast Player",
+      "question": "Can I listen to podcasts offline without an account?",
+      "answer": "Yes. Cadence is a free Android podcast player on Google Play. Download an episode and your queue and listening position stay on your phone. Optional ad skipping for downloaded English-language episodes requires a verified account and is available to adults in supported regions.",
       "label": "Podcast player for Android",
       "summary": "Cadence is on Google Play. Listen offline without an account. Adults in supported regions can turn on ad skipping for downloaded English-language episodes.",
       "role": "Independent developer of the Kotlin Multiplatform app, Cloudflare services and product website",
@@ -451,11 +480,14 @@
         "width": 1410,
         "height": 990
       },
-      "lastModified": "2026-12-18"
+      "lastModified": "2026-12-26"
     },
     {
       "slug": "idle-slayer-companion",
       "title": "Idle Slayer Companion",
+      "searchTitle": "Building the Idle Slayer Companion",
+      "question": "How can players plan upgrades without changing their progress?",
+      "answer": "The unofficial Idle Slayer Companion keeps planned upgrades separate from recorded progress. Players can explore prerequisites on the Ascension Map, track progress manually or import a supported save in the browser.",
       "label": "Interactive game companion and progression tools",
       "summary": "An unofficial browser companion for Idle Slayer, with an interactive upgrade map, progress tracking, planning tools, and local save-file imports.",
       "role": "Independent developer across the React application, game-rule catalog, local persistence, and deployment",
@@ -517,11 +549,14 @@
         "width": 1440,
         "height": 1000
       },
-      "lastModified": "2026-11-13"
+      "lastModified": "2026-12-26"
     },
     {
       "slug": "spools",
       "title": "Spools",
+      "searchTitle": "Spools Filament Inventory and Bambu Lab AMS",
+      "question": "Can a printer update overwrite a manual spool correction?",
+      "answer": "Spools stores readings from the Bambu Lab AMS separately from manual inventory. A new MQTT reading can update the loaded trays while keeping corrections and entries for other filament intact.",
       "label": "Filament inventory with AMS integration",
       "summary": "A local web app for tracking 3D printer filament inventory with Bambu Lab AMS data sync over local MQTT.",
       "role": "Developer across the React client, Express API, persistence, and local device integration",
@@ -576,11 +611,14 @@
       "status": "Private case study",
       "visual": "spools",
       "icon": "layers",
-      "lastModified": "2026-10-17"
+      "lastModified": "2026-12-26"
     },
     {
       "slug": "charity-data-scraper",
       "title": "Charity Data Scraper",
+      "searchTitle": "Canadian Charity Data Pipeline",
+      "question": "How can a parser change without downloading every record again?",
+      "answer": "The pipeline saves the raw JSON for each public Canadian charity record separately from the parsed MongoDB record. A revised parser can process the saved responses again. Redis tracks work that still needs to run after an interruption.",
       "label": "Resumable Canadian charity data pipeline",
       "summary": "A full-stack scraper for public Canadian charity records with queue-based processing, live progress, retries, and MongoDB storage.",
       "role": "Developer across the collection pipeline, job controls, persistence, and progress dashboard",
@@ -635,11 +673,14 @@
       "status": "Private case study",
       "visual": "charity",
       "icon": "database",
-      "lastModified": "2026-10-17"
+      "lastModified": "2026-12-26"
     },
     {
       "slug": "kids-tv-controller",
       "title": "Kids TV Controller",
+      "searchTitle": "Kids TV Controller NFC Prototype",
+      "question": "Which parts of the NFC controller are working?",
+      "answer": "The Express API and React dashboard handle card configuration, media selection and casting controls. The physical reader and its feedback system are still in development. This is a private prototype.",
       "label": "NFC media controller prototype",
       "summary": "A private NFC media-controller prototype with an Express API, React configuration dashboard, enclosure design, and unfinished embedded-hardware integration.",
       "role": "Developer and prototype designer across the API, dashboard, enclosure, and hardware plan",
@@ -694,11 +735,14 @@
       "status": "Private prototype",
       "visual": "nfc",
       "icon": "cpu",
-      "lastModified": "2026-10-17"
+      "lastModified": "2026-12-26"
     },
     {
       "slug": "honour-our-veterans-banner-platform",
       "title": "Honour Our Veterans Banner Platform",
+      "searchTitle": "Uxbridge Honour Our Veterans Banner Platform",
+      "question": "What did the banner platform let people find?",
+      "answer": "Visitors could locate banners on a map and look up veterans in the Uxbridge Honour Our Veterans Banner Program. The web and mobile apps shared an API. The public source is now archived.",
       "label": "Civic web, API, and mobile apps",
       "summary": "Archived public React, Express, and React Native applications supporting the Uxbridge Honour Our Veterans Banner Program.",
       "role": "Developer across the public web, API, and React Native application surfaces",
@@ -752,11 +796,14 @@
       "visual": "civic",
       "icon": "map",
       "source": "https://github.com/AustinGarrod/Banner-Map-Web",
-      "lastModified": "2026-10-17"
+      "lastModified": "2026-12-26"
     },
     {
       "slug": "campaign-static-site",
       "title": "Campaign Static Site",
+      "searchTitle": "Astro Campaign Site with React Islands",
+      "question": "Why use React islands on a static campaign site?",
+      "answer": "Astro generates the campaign pages as HTML. Only interactive components load React in the browser, so readers can open the rest of the content without waiting for the app to start. Reusable sections keep layout changes separate from copy edits.",
       "label": "Astro site for municipal campaign content",
       "summary": "An Astro campaign site deployed to Netlify, with static pages, React islands, reusable themes, and forms.",
       "role": "Developer across the Astro site, React islands, theme system, and deployment configuration",
@@ -810,7 +857,7 @@
       "status": "Private case study",
       "visual": "campaign",
       "icon": "globe",
-      "lastModified": "2026-10-17"
+      "lastModified": "2026-12-26"
     }
   ],
   "siteNav": [

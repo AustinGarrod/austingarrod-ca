@@ -1,5 +1,7 @@
 # Idle Slayer Companion
 
+The [engineering case study](https://austingarrod.ca/projects/idle-slayer-companion/) explains how the companion separates recorded progress from upgrade plans.
+
 Technical errors, diagnostic logs and performance traces use self-hosted GlitchTip at reports.garrod.house. See [reporting setup, source maps and Windows verification](docs/reporting.md). Usage analytics and recording remain in Umami.
 
 An unofficial, static utility for **Idle Slayer 7.3.4 / Steam build 25810322**. It combines the reviewed Ascension Map with achievements, crafting and materials, regular quests and Village, Bestiary, and normal, Dark, and Elemental Divinities.

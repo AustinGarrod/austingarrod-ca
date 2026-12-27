@@ -5,9 +5,9 @@ import BinderToolbar from "./BinderToolbar.astro";
 import SetOverview from "./SetOverview.astro";
 import { ArrowRight, BookOpen, Layers } from "@lucide/astro";
 ---
-<section id="binder-onboarding" class="dex-onboarding" aria-labelledby="binder-onboarding-title" hidden>
-  <h2 id="binder-onboarding-title">Start your first binder</h2>
-  <p>Choose what this binder collects. You can add the other kind later.</p>
+<section id="binder-onboarding" class="dex-onboarding" aria-labelledby="binder-onboarding-title" data-loading>
+  <h2 id="binder-onboarding-title">Which Pokémon binder should I start with?</h2>
+  <p>Choose a National Pokédex binder for one card per species. Any English printing counts. Choose a set binder to collect the cards and finishes in one set. You can add the other kind later.</p>
   <div class="dex-choices">
     <button id="first-set" type="button" class="dex-choice">
       <span class="dex-choice-kind"><Layers size={18} aria-hidden="true" /> Set binder</span>

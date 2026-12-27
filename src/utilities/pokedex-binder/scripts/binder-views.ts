@@ -17,6 +17,9 @@ export function binderViews() {
   // The page has one h1. It moves to the open view's header, and data-view shows its part for that
   // view: in Binders the home title or the open binder's name (kept by master-ui), else "Buy cards".
   const heading = document.getElementById("binder-view-title")!;
+  for (const label of heading.querySelectorAll<HTMLElement>("[data-label]")) {
+    label.textContent = label.dataset.label!;
+  }
   const views = {
     binders: {
       workspace: document.getElementById("binders-workspace")!,
@@ -35,7 +38,10 @@ export function binderViews() {
     },
   };
   const positions = new Map<BinderView, { scroll: number; focus?: HTMLElement }>();
-  const binderTitle = document.getElementById("dex-app")!.dataset.bindersTitle!;
+  const metadata = document.getElementById("dex-app")!.dataset;
+  const descriptions = document.head.querySelectorAll<HTMLMetaElement>(
+    'meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]'
+  );
   const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')!;
   const openGraphUrl = document.head.querySelector<HTMLMetaElement>('meta[property="og:url"]')!;
   const shareTitles = document.head.querySelectorAll<HTMLMetaElement>('meta[property="og:title"], meta[name="twitter:title"]');
@@ -54,7 +60,18 @@ export function binderViews() {
     }
     selected = view;
     if (view === "binders") binderHistory = history.state;
-    document.title = view === "binders" ? binderTitle : (view === "settings" ? "Settings" : "Buy cards") + " | " + binderTitle;
+    document.title = view === "buy-cards" ? metadata.buyingTitle!
+      : (view === "settings" ? "Settings | " : "") + metadata.bindersTitle!;
+    for (const description of descriptions) {
+      description.content = view === "buy-cards" ? metadata.buyingDescription! : metadata.bindersDescription!;
+    }
+    const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (view === "settings" && !robots) {
+      const tag = document.createElement("meta");
+      tag.name = "robots";
+      tag.content = "noindex";
+      document.head.append(tag);
+    } else if (view !== "settings") robots?.remove();
     canonical.href = new URL(binderViewPaths[view], canonical.href).href;
     openGraphUrl.content = canonical.href;
     for (const title of shareTitles) title.content = document.title;

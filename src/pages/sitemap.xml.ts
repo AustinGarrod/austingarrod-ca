@@ -1,5 +1,6 @@
 import { projects, utilities } from "@data/profile";
 import { getAbsoluteUrl, getProjectPath, getUtilityPath, pageLastModified } from "@data/seo";
+import { binderViewPaths } from "../utilities/pokedex-binder/lib/view-routes";
 
 const pages = [
   "/",
@@ -8,7 +9,8 @@ const pages = [
   "/utilities/",
   "/contact/",
   ...projects.map(getProjectPath),
-  ...utilities.filter(utility => utility.status !== "Preview").map(getUtilityPath)
+  ...utilities.filter(utility => utility.status !== "Preview").map(getUtilityPath),
+  binderViewPaths["buy-cards"]
 ];
 
 export function GET() {

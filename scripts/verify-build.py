@@ -5,6 +5,8 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from datetime import date
+from html import unescape
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -31,6 +33,53 @@ def route_file(route: str) -> Path:
     if route == "/":
         return DIST / "index.html"
     return DIST / route.strip("/") / "index.html"
+
+
+def check_discovery(urls: set[str], modified: dict[str, str]) -> None:
+    """Verify the static HTML a reader or crawler sees before any app starts."""
+    titles: set[str] = set()
+    descriptions: set[str] = set()
+    for url in sorted(urls):
+        route = url.removeprefix(PRODUCTION_ORIGIN)
+        markup = route_file(route).read_text(encoding="utf-8")
+        title = re.findall(r"<title>([^<]+)</title>", markup)
+        meta = {name: unescape(value) for name, value in re.findall(
+            r'<meta (?:name|property)="([^"]+)" content="([^"]*)"', markup)}
+        description = meta.get("description", "")
+        check(len(title) == 1 and unescape(title[0]) not in titles, f"Missing or duplicate title on {route}")
+        check(bool(description) and description not in descriptions, f"Missing or duplicate description on {route}")
+        if title:
+            titles.add(unescape(title[0]))
+        descriptions.add(description)
+        check("noindex" not in meta.get("robots", "").lower(), f"Unindexable sitemap entry: {route}")
+        check(re.findall(r'<link rel="canonical" href="([^"]+)"', markup) == [url], f"Wrong canonical: {route}")
+        check(len(re.findall(r"<h1(?:\s|>)", markup)) == 1, f"Expected one static heading on {route}")
+        check(meta.get("og:url") == url, f"Wrong sharing URL on {route}")
+        check(meta.get("twitter:card") == "summary_large_image", f"Missing social card on {route}")
+        for key in ("title", "description", "image", "image:alt"):
+            check(bool(meta.get("og:" + key)) and meta.get("og:" + key) == meta.get("twitter:" + key),
+                  f"Missing or inconsistent social {key} on {route}")
+        artwork = meta.get("og:image", "")
+        local_image = DIST / artwork.removeprefix(PRODUCTION_ORIGIN).lstrip("/")
+        check(artwork.startswith(PRODUCTION_ORIGIN + "/") and local_image.is_file(), f"Missing artwork on {route}")
+        if local_image.is_file():
+            with Image.open(local_image) as image:
+                check(meta.get("og:image:type") == image.get_format_mimetype(), f"Wrong social image type on {route}")
+                check([meta.get("og:image:" + d) for d in ("width", "height")] == [str(n) for n in image.size],
+                      f"Wrong social image dimensions on {route}")
+        try:
+            date.fromisoformat(modified[url])
+            graph = json.loads(re.search(r'<script type="application/ld\+json"[^>]*>(.*?)</script>', markup, re.S)[1])
+            if "@graph" in graph:
+                nodes = {node.get("@id"): node for node in graph["@graph"]}
+                check(nodes[url + "#webpage"]["dateModified"] == modified[url], f"Stale schema date on {route}")
+                check(nodes[PRODUCTION_ORIGIN + "/#person"]["worksFor"]["name"] == data["profile"]["employer"],
+                      f"Wrong current employer on {route}")
+            else:
+                check(graph["@id"] == url + "#application" and graph["author"]["@id"] == PRODUCTION_ORIGIN + "/#person",
+                      f"Standalone application identity is inconsistent on {route}")
+        except (KeyError, TypeError, ValueError) as error:
+            check(False, f"Invalid schema or lastmod on {route}: {error}")
 
 
 def sha256(path: Path) -> str:
@@ -92,9 +141,10 @@ public_routes = ["/", "/about/", "/projects/", "/utilities/", "/contact/"] + [
     f"/projects/{project['slug']}/" for project in projects
 ] + [f"/utilities/{utility['slug']}/" for utility in utilities]
 buy_cards_route = "/utilities/pokemon-binder/buy-cards/"
+public_routes.append(buy_cards_route)
 shared_binder_route = "/utilities/pokemon-binder/shared/"
 binder_settings_route = "/utilities/pokemon-binder/settings/"
-unlisted_routes = ["/utilities/screen-cut-calculator/", buy_cards_route, shared_binder_route, binder_settings_route, "/account/", "/account/privacy/", "/account/assistant-consent/", "/account/assistants/"]
+unlisted_routes = ["/utilities/screen-cut-calculator/", shared_binder_route, binder_settings_route, "/account/", "/account/privacy/", "/account/assistant-consent/", "/account/assistants/"]
 routes = public_routes + unlisted_routes
 
 for slug, entries in {
@@ -137,6 +187,8 @@ for route in routes:
         check('application/ld+json' in markup and 'WebApplication' in markup, "Companion application metadata is missing")
         check('data-domains="austingarrod.ca,www.austingarrod.ca"' not in markup, "Companion must not load the portfolio tracker")
         check('id="root"' in markup, "Companion application entry is missing")
+        check("<h1>Idle Slayer Companion</h1>" in markup and "Windows Steam save" in markup,
+              "The companion needs a readable entry point before JavaScript loads")
         check(not list((DIST / "utilities/idle-slayer-companion").rglob("*.map")), "Companion exposes source maps")
         continue
     all_html.append(markup)
@@ -272,7 +324,7 @@ private_regions = {
         "map", "location-search", "measurement-value", "search-results", ".measurement-summary",
         "saved-list", "app-status", "centre-chip", "triangulation-result", "triangulation-inputs",
         "edit-banner", "location-chosen",
-        "save-dialog", "delete-dialog", ".library-search",
+        "save-dialog", "delete-dialog", ".library-search", ".map-print-heading",
     ],
     "/utilities/screen-cut-calculator/": [
         "opening-width", "opening-height", "custom-clearance", "corner-extension",
@@ -368,6 +420,9 @@ check(
 )
 
 projects_markup = route_file("/projects/").read_text(encoding="utf-8")
+lead_image = re.search(r'<img [^>]*class="project-screenshot"[^>]*>', projects_markup)
+check(lead_image is not None and 'loading="eager"' in lead_image[0] and 'fetchpriority="high"' in lead_image[0],
+      "Prioritize the first visible project screenshot")
 project_heading_links = re.findall(r'<h3><a href="/projects/[^\"]+/"[^>]*>', projects_markup)
 check(len(project_heading_links) == len(projects), "Projects index must use one h3 per project beneath its section heading")
 check('id="selected-projects-title"' in projects_markup, "Projects index is missing the screenshot gallery heading")
@@ -388,6 +443,16 @@ for project in projects:
     if not screenshot:
         continue
     screenshot_path = DIST / screenshot["path"].lstrip("/")
+    detail = route_file(f"/projects/{project['slug']}/").read_text(encoding="utf-8")
+    check(f'property="og:image" content="{PRODUCTION_ORIGIN}{screenshot["path"]}"' in detail,
+          f"{project['title']} must share its own screenshot")
+    variants = re.findall(rf'/images/projects/({re.escape(project["slug"])}-\d+\.webp) (\d+)w', projects_markup)
+    check(bool(variants), f"{project['title']} needs responsive screenshots")
+    for filename, width in variants:
+        variant = DIST / "images" / "projects" / filename
+        with Image.open(variant) as image:
+            check(image.width == int(width) and image.format == "WEBP", f"Wrong image rendition: {filename}")
+        check(variant.stat().st_size < screenshot_path.stat().st_size, f"Oversized rendition: {filename}")
     check(screenshot_path.is_file(), f"Missing project screenshot: {screenshot['path']}")
     if screenshot_path.is_file():
         with Image.open(screenshot_path) as image:
@@ -435,6 +500,9 @@ for required_radius_map_behavior in [
     'id="location-form"',
     'id="locate-button"',
     'id="save-measurement-button"',
+    'id="print-map"',
+    'class="map-guide"',
+    'https://www.openstreetmap.org/copyright',
     'id="saved-panel"',
     'id="radius-review-dialog"',
     'id="radius-sync-now"',
@@ -491,6 +559,12 @@ if sitemap_path.is_file():
     expected_urls = {f"{PRODUCTION_ORIGIN}{route}" for route in public_routes}
     expected_urls -= {f"{PRODUCTION_ORIGIN}/utilities/{u['slug']}/" for u in utilities if u["status"] == "Preview"}
     check(sitemap_urls == expected_urls, "Sitemap URLs do not match the complete public route set")
+    entries = sitemap.findall("sitemap:url", namespace)
+    check(len(entries) == len(sitemap_urls), "Duplicate or empty URLs in sitemap")
+    check_discovery(expected_urls, {
+        item.findtext("sitemap:loc", namespaces=namespace): item.findtext("sitemap:lastmod", namespaces=namespace)
+        for item in entries
+    })
     check(
         f"{PRODUCTION_ORIGIN}/utilities/screen-cut-calculator/" not in sitemap_urls,
         "Sitemap must not expose the unlisted Screen Cut Calculator",

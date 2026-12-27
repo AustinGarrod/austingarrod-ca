@@ -15,7 +15,7 @@ import BaseLayout from "@layouts/BaseLayout.astro";
 import UtilityHeader from "@components/UtilityHeader.astro";
 import UtilityUpdateNotice from "@components/UtilityUpdateNotice.astro";
 import { utilities } from "@data/profile";
-import { createUtilityApplicationSchema } from "@data/seo";
+import { createUtilityApplicationSchema, getUtilityUrl } from "@data/seo";
 import { binderViewPaths, buyCardsSlug, settingsSlug } from "../../../utilities/pokedex-binder/lib/view-routes";
 import "../../../styles/pokedex-binder.css";
 import "../../../styles/pokedex-binder-dialogs.css";
@@ -30,19 +30,32 @@ const buying = Astro.params.view === buyCardsSlug;
 const settings = Astro.params.view === settingsSlug;
 const binding = !buying && !settings;
 const bindersTitle = utility.title + " | Austin Garrod";
+const buyingTitle = "Pokémon Card Prices in Canada | Buy Cards in CAD";
+const buyingDescription = "Search English Pokémon cards by name, set or number. Compare retailer prices in Canadian dollars before shipping, taxes and duties, and check missing cards.";
 ---
 
-<BaseLayout shell="utility" title={binding ? bindersTitle : (settings ? "Settings | " : "Buy cards | ") + bindersTitle} description={utility.summary} breadcrumbLabel={binding ? utility.title : settings ? "Settings" : "Buy cards"} structuredData={createUtilityApplicationSchema(utility)} bodyClass="pokedex-page" noIndex={settings}>
+<BaseLayout
+  shell="utility"
+  title={buying ? buyingTitle : settings ? "Settings | " + bindersTitle : bindersTitle}
+  description={buying ? buyingDescription : utility.summary}
+  breadcrumbLabel={binding ? utility.title : settings ? "Settings" : "Buy cards"}
+  mainEntityId={`${getUtilityUrl(utility)}#application`}
+  structuredData={createUtilityApplicationSchema(utility)}
+  bodyClass="pokedex-page"
+  noIndex={settings}
+>
   <link slot="head" rel="preconnect" href="https://assets.tcgdex.net" />
   <UtilityHeader toolName={utility.title} />
   <UtilityUpdateNotice releasePath="/utilities/pokemon-binder/utility-release.json" />
 
-  <div class="dex-app rr-block" id="dex-app" data-binders-title={bindersTitle} data-analytics-private aria-busy="true">
+  <div class="dex-app rr-block" id="dex-app" data-binders-title={bindersTitle} data-buying-title={buyingTitle}
+    data-binders-description={utility.summary} data-buying-description={buyingDescription} data-analytics-private aria-busy="true">
     <nav class="dex-binder-nav" aria-label="Pokémon Binder">
       <a id="binders-open" href={binderViewPaths.binders} data-binder-view="binders" aria-current={binding ? "page" : undefined}><BookOpen size={16} aria-hidden="true" /> Binders</a>
       <a id="buy-cards-open" href={binderViewPaths["buy-cards"]} data-binder-view="buy-cards" aria-current={buying ? "page" : undefined}><ShoppingBag size={16} aria-hidden="true" /> Buy cards</a>
       <a id="settings-open" href={binderViewPaths.settings} data-binder-view="settings" aria-current={settings ? "page" : undefined}><Settings2 size={16} aria-hidden="true" /> Settings</a>
     </nav>
+    <noscript><p id="binder-no-js" class="dex-notice">Enable JavaScript to search prices, display your collection and save progress.</p></noscript>
     <div id="binders-workspace" hidden={!binding}>
     <aside id="binder-account-reminder" hidden></aside>
     <header id="binder-bar" class="dex-appbar">
@@ -120,7 +133,6 @@ const bindersTitle = utility.title + " | Austin Garrod";
     </BinderSettings>
     <footer class="dex-footer"><p id="catalog-note">English physical cards · National Pokédex order</p><p>An unofficial fan tool. Pokémon and card artwork belong to their respective owners. Species data and sprites: <a href="https://pokeapi.co/" target="_blank" rel="noopener noreferrer" data-umami-event="outbound-link-click" data-umami-event-destination="pokeapi">PokéAPI</a>. Card data: <a href="https://tcgdex.net/" target="_blank" rel="noopener noreferrer" data-umami-event="outbound-link-click" data-umami-event-destination="tcgdex">TCGdex</a>. <a href="/utilities/pokedex-binder/licenses/ATTRIBUTION.txt" data-umami-event="utility-navigation" data-umami-event-destination="catalog-licenses">Data and artwork notices</a>.</p></footer>
   </div>
-  <noscript><p class="container">Pokémon Binder Tracker needs JavaScript to display your collection and save progress.</p></noscript>
   <BinderTransfers />
   <BinderCatalogSearch />
   <BinderPricing />

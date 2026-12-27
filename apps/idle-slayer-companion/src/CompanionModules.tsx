@@ -217,11 +217,12 @@ function Overview(props: CompanionModulesProps & { lookup: ReadonlyMap<string, C
   const firstRun = !Object.values(props.progress.modules).some((module) => module.tracked) && !Object.keys(ascension.purchases).length && !Object.keys(ascension.milestones).length && ascension.epoch === 0
   const results = query.trim() ? [...props.lookup.values()].filter((entry) => companionSearchMatches({ title: entry.title, description: entry.description ?? '', category: '' } as CompanionEntity, query)).slice(0, 30) : []
   return <div className="companion-page companion-overview telemetry-private rr-block">
-    <header className="companion-page-header"><h1>Overview</h1><p>{firstRun ? 'Track your Idle Slayer progress, goals and next upgrades.' : 'Where you are across every section, from what you have recorded.'}</p></header>
+    <header className="companion-page-header"><h1>Overview</h1><p>{firstRun ? 'Plan upgrades on the Ascension Map and track your Idle Slayer progress.' : 'Where you are across every section, from what you have recorded.'}</p></header>
     {firstRun && <section className="companion-start" aria-labelledby="companion-start-title">
       <h2 id="companion-start-title">Start here</h2>
-      <p>Your progress stays in this browser. Import a Windows Steam save to fill every section at once, or record as you play.</p>
+      <p>Track by hand or import a Windows Steam save. The file stays on this device. No account required.</p>
       <div className="companion-start-actions">{props.onImport && <button type="button" className="primary" onClick={props.onImport}>Import a Windows Steam save</button>}<button type="button" onClick={() => props.onNavigate('ascension')}>Track by hand</button></div>
+      <p><a href="https://austingarrod.ca/projects/idle-slayer-companion/">How the companion works</a></p>
     </section>}
     {props.ascensionSummary && !firstRun && <section className="companion-next" aria-labelledby="companion-next-title">
       <div><h2 id="companion-next-title">Next suggested upgrade</h2>

@@ -1,12 +1,20 @@
 ---
 import { Blocks, Cpu, Database, Globe, Layers, MapPinned, Radio } from "@lucide/astro";
 import type { Project } from "@data/profile";
+import { projectImages } from "@data/project-images";
 
 interface Props {
   project: Project;
+  placement?: "gallery" | "home" | "detail";
+  priority?: boolean;
 }
 
-const { project } = Astro.props;
+const { project, placement = "detail", priority = false } = Astro.props;
+const sizes = {
+  gallery: "(max-width: 760px) calc(100vw - 32px), (max-width: 900px) calc(100vw - 64px), (max-width: 1279px) calc((100vw - 112px) / 3), min(464px, (100vw - 176px) / 3)",
+  home: "(max-width: 760px) calc(100vw - 32px), (max-width: 900px) calc(100vw - 64px), min(708px, 50vw)",
+  detail: "(max-width: 760px) calc(100vw - 32px), (max-width: 1279px) calc(100vw - 64px), min(1440px, 100vw - 128px)"
+};
 const iconMap = {
   blocks: Blocks,
   radio: Radio,
@@ -40,10 +48,16 @@ const screenshot = project.visual === "screenshot" ? project.screenshot : undefi
       <img
         class="project-screenshot"
         src={screenshot.path}
+        srcset={[
+          ...projectImages(project).map(({ name, width }) => `/images/projects/${name}.webp ${width}w`),
+          `${screenshot.path} ${screenshot.width}w`
+        ].join(", ")}
+        sizes={sizes[placement]}
         alt={screenshot.alt}
         width={screenshot.width}
         height={screenshot.height}
-        loading="lazy"
+        loading={priority ? "eager" : "lazy"}
+        fetchpriority={priority ? "high" : undefined}
         decoding="async"
       />
     )}

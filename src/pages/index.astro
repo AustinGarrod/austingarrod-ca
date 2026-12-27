@@ -12,7 +12,7 @@ const featuredProjects = featuredProjectSlugs
 const coreTech = ["TypeScript", "React", "Next.js", "Node.js", "MongoDB", "Docker"];
 ---
 
-<BaseLayout active="home">
+<BaseLayout active="home" title={`${profile.name} | ${profile.title} at ${profile.employer}`}>
   <section class="hero-section">
     <div class="container hero-grid">
       <div class="hero-copy">
@@ -86,7 +86,7 @@ const coreTech = ["TypeScript", "React", "Next.js", "Node.js", "MongoDB", "Docke
       </a>
     </div>
     <div class="project-grid">
-      {featuredProjects.map((project, index) => <ProjectCard project={project} featured={index === 0} />)}
+      {featuredProjects.map((project, index) => <ProjectCard project={project} placement="home" featured={index === 0} />)}
     </div>
   </section>
 

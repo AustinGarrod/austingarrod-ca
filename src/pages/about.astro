@@ -18,7 +18,7 @@ import { profile, skills } from "@data/profile";
       <p class="eyebrow">Background and experience</p>
       <h1>About Austin Garrod</h1>
       <p>
-        I’m a {profile.title.toLowerCase()} at Epilogue, with a background in full-stack product engineering, post-secondary teaching, and applied research. I care about software that teams can understand, maintain, and build on.
+        I’m a {profile.title} at {profile.employer} in Ontario. I build React interfaces, Node.js APIs and scheduled reports for charity partners and internal teams. I also work with company leadership on technical decisions. I came to this work through teaching and applied research.
       </p>
       <div class="button-row">
         <a
@@ -48,7 +48,12 @@ import { profile, skills } from "@data/profile";
     <div class="container content-section tight">
       <div class="section-heading">
         <p class="eyebrow">Technical range</p>
-        <h2>Connecting the system while keeping it maintainable.</h2>
+        <h2>Where have I used these skills?</h2>
+        <p>
+          I built <a href="/projects/cadence/">Cadence</a> for offline podcast playback.
+          My <a href="/projects/charity-data-scraper/">Canadian charity data pipeline</a> can reprocess saved records after a parser change.
+          This <a href="/projects/austingarrod-ca/">Astro portfolio</a> runs on shared hosting.
+        </p>
       </div>
       <div class="skills-grid">
         {skills.map((skill) => (

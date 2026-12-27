@@ -16,10 +16,19 @@ export const pageLastModified: Record<string, string> = {
   ...Object.fromEntries(utilities.map((utility) => [getUtilityPath(utility), utility.lastModified]))
 };
 
+// The collection pages display the cards from this same data, including
+// preview tools. A substantive card edit also changes the public collection.
+for (const path of ["/projects/", "/utilities/"]) {
+  pageLastModified[path] = Object.entries(pageLastModified)
+    .filter(([key]) => key.startsWith(path))
+    .reduce((latest, [, date]) => date > latest ? date : latest, pageLastModified[path]);
+}
+
 const breadcrumbLabels: Record<string, string> = {
   about: "About Austin Garrod",
   projects: "Projects",
   utilities: "Utilities",
+  "pokemon-binder": "Pokémon Binder Tracker",
   contact: "Contact Austin Garrod"
 };
 
@@ -88,6 +97,7 @@ export function createPersonSchema(): JsonLd {
     name: profile.name,
     url: HOME_URL,
     jobTitle: profile.title,
+    worksFor: { "@type": "Organization", name: profile.employer },
     email: `mailto:${profile.email}`,
     address: {
       "@type": "PostalAddress",
@@ -135,9 +145,8 @@ export function createWebPageSchema({
     isPartOf: {
       "@id": WEBSITE_ID
     },
-    about: {
-      "@id": PERSON_ID
-    },
+    about: { "@id": mainEntityId ?? PERSON_ID },
+    dateModified: pageLastModified[new URL(canonical).pathname],
     inLanguage: "en-CA"
   };
 
@@ -244,7 +253,9 @@ export function createProjectCreativeWorkSchema(project: Project): JsonLd {
     name: project.title,
     alternateName: project.label,
     description: project.summary,
-    abstract,
+    abstract: `${project.question} ${project.answer} ${abstract}`,
+    dateModified: project.lastModified,
+    image: project.screenshot && getAbsoluteUrl(project.screenshot.path),
     url: getProjectUrl(project),
     creator: {
       "@id": PERSON_ID
@@ -296,7 +307,9 @@ export function createUtilityApplicationSchema(utility: Utility): JsonLd {
     alternateName: utility.label,
     description: utility.summary,
     url: getUtilityUrl(utility),
-    applicationCategory: "UtilitiesApplication",
+    applicationCategory: utility.slug === "idle-slayer-companion" ? "GameApplication" : "UtilitiesApplication",
+    author: { "@id": PERSON_ID },
+    dateModified: utility.lastModified,
     operatingSystem: "Any modern web browser",
     browserRequirements: ["radius-map", "ontario-outdoors"].includes(utility.slug)
       ? "JavaScript is required. Location access is optional." : "JavaScript and browser storage enable saved progress.",

@@ -10,15 +10,17 @@ interface Props {
   featured?: boolean;
   headingLevel?: 2 | 3;
   showVisual?: boolean;
+  priority?: boolean;
+  placement?: "gallery" | "home";
 }
 
-const { project, featured = false, headingLevel = 3, showVisual = true } = Astro.props;
+const { project, featured = false, headingLevel = 3, showVisual = true, priority, placement = "gallery" } = Astro.props;
 const projectPath = getProjectPath(project);
 const opensUtility = Boolean(project.href && isInternalHref(project.href));
 ---
 
 <article id={project.slug} class:list={["project-card", featured && "featured", !showVisual && "project-card-text"]}>
-  {showVisual && <ProjectVisual project={project} />}
+  {showVisual && <ProjectVisual project={project} placement={placement} priority={priority} />}
   <div class="project-content">
     <div class="project-meta">
       <span>{project.status}</span>

@@ -11,7 +11,7 @@ const projectsStructuredData = createProjectsStructuredData([...screenshotProjec
 
 <BaseLayout
   active="projects"
-  title={`Projects | ${profile.name}`}
+  title={`Full-Stack Engineering Projects | ${profile.name}`}
   description="Full-stack engineering projects by Austin Garrod in Ontario, covering Astro, React, TypeScript, Node.js, mobile apps, data pipelines, and local systems."
   schemaType="CollectionPage"
   breadcrumbLabel="Projects"
@@ -35,7 +35,7 @@ const projectsStructuredData = createProjectsStructuredData([...screenshotProjec
         <p>Public websites and products you can explore.</p>
       </div>
       <div class="project-grid project-gallery">
-        {screenshotProjects.map((project) => <ProjectCard project={project} />)}
+        {screenshotProjects.map((project, index) => <ProjectCard project={project} priority={index === 0} />)}
       </div>
     </section>
 

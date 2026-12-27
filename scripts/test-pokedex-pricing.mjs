@@ -123,7 +123,8 @@ try {
     const buying = page.locator("#buy-cards-workspace");
     await expect(buying.getByRole("heading", { name: "Buy cards", level: 1 })).toBeVisible();
     await expect(page.locator("h1:visible")).toHaveCount(1);
-    await expect(page).toHaveTitle(/^Buy cards \| Pokémon Binder Tracker/);
+    await expect(page).toHaveTitle(/^Pokémon Card Prices in Canada/);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /Canadian dollars before shipping/);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://austingarrod.ca" + buyingPath);
     await expect(page.locator("#buy-cards-open")).toHaveAttribute("href", buyingPath);
     await expect(page.locator("#buy-cards-open")).toHaveAttribute("aria-current", "page");

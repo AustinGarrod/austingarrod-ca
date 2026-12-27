@@ -9,6 +9,7 @@ export type UtilityIcon = "map-pinned" | "swords" | "book-open" | "trees" | "inb
 export type Profile = {
   name: string;
   title: string;
+  employer: string;
   location: string;
   email: string;
   github: string;
@@ -54,6 +55,9 @@ export type CaseStudySection = {
 export type Project = {
   slug: string;
   title: string;
+  searchTitle: string;
+  question: string;
+  answer: string;
   label: string;
   summary: string;
   role: string;

@@ -1164,7 +1164,7 @@ function Atlas({ catalog, transferInbox, active = true, embedded = false, onActi
   const feedbackContent = <>{message && message !== storageError && <p key={messageSequence}>{message}</p>}{storageError && <><p>{storageError}</p>{!conflictReview && <div className="dialog-actions">{recoveryControls}</div>}</>}</>
   return <DialogFeedbackContext.Provider value={{ title: activeDialogTitle, announcement: [...new Set([message, storageError].filter(Boolean))].join(' '), sequence: messageSequence, content: feedbackContent, clear: () => setMessage('') }}><section ref={atlasElement} className="atlas" aria-label="Ascension map" aria-busy={saving}>
     <header ref={toolbarElement} className="toolbar">
-      <h1 className="sr-only">Ascension Map</h1>
+      {active && <h1 className="sr-only">Ascension Map</h1>}
       {/* Find: search with its state filter. Then the tools by intent: View, Plan and Record. Data actions live in Data & backup. */}
       <SearchPanel upgrades={visible.upgrades} profile={profile} inputRef={searchInput} open={searchOpen} onOpenChange={setSearchOpen} onSelect={(id, keyboard) => center(id, 'search', keyboard)} />
       <div className="map-tools" role="group" aria-label="Map tools">

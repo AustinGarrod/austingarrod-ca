@@ -515,6 +515,54 @@ h2.uk-step {
   padding-top: 16px;
 }
 
+.map-tools {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.map-guide summary {
+  padding-block: 10px;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.map-guide h2 {
+  margin: 12px 0 4px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.map-guide ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.map-guide li + li {
+  margin-top: 4px;
+}
+
+.map-guide table {
+  margin-top: 8px;
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 0.8125rem;
+}
+
+.map-guide :is(th, td) {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0;
+}
+
+.map-print-heading,
+.map-print-credit {
+  display: none;
+}
+
 /* Saved */
 
 .saved-section,
@@ -1314,6 +1362,7 @@ body.radius-map-page .leaflet-container {
     .kind-field,
     #summary-centre,
     .save-actions,
+    .map-tools,
     #saved-panel,
     #bestfit-panel
   ) {
@@ -1394,5 +1443,79 @@ body.radius-map-page .leaflet-container {
 @media (prefers-reduced-motion: reduce) {
   .visibility-switch span::after {
     transition: none;
+  }
+}
+
+/* A disabled script environment still has a usable, native guide. */
+.app-shell:has(#radius-no-js) :is(.map-overlay-top, #map, .panel-toggle, .workspace-tabs, #app-status, #create-panel, #print-map) {
+  display: none;
+}
+
+#radius-panel:has(#radius-no-js) {
+  inset: calc(var(--rm-header) + var(--rm-gap)) var(--rm-gap) auto;
+  margin-inline: auto;
+  width: min(40rem, calc(100% - 2 * var(--rm-gap)));
+  max-height: calc(100dvh - var(--rm-header) - 2 * var(--rm-gap));
+  border-width: 1px;
+}
+
+#radius-panel:has(#radius-no-js) .panel-content {
+  overflow: auto;
+}
+
+#radius-panel:has(#radius-no-js) .map-tools {
+  display: block;
+}
+
+@media print {
+  @page {
+    size: portrait;
+    margin: 12mm;
+  }
+
+  html:root {
+    background: white;
+  }
+
+  body.radius-map-page,
+  body.radius-map-page > #main {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    color: #000;
+    background: white;
+  }
+
+  body.radius-map-page > :not(#main),
+  body.radius-map-page #main > :not(.app-shell, .map-print-heading, .map-print-credit),
+  .app-shell > :not(#map),
+  #map .leaflet-control-container {
+    display: none !important;
+  }
+
+  .app-shell {
+    height: var(--print-frame-height);
+    print-color-adjust: exact;
+  }
+
+  #map {
+    inset: 0 auto auto 50%;
+    width: var(--print-map-width);
+    height: var(--print-map-height);
+    transform-origin: top center;
+    transform: translateX(-50%) scale(var(--print-map-scale));
+  }
+
+  .map-print-heading,
+  .map-print-credit {
+    display: grid;
+    gap: 2mm;
+    padding-block: 4mm;
+    font-size: 10pt;
+    line-height: 1.3;
+  }
+
+  .map-print-heading strong {
+    font-size: 18pt;
   }
 }

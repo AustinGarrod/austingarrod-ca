@@ -6,6 +6,14 @@
 }
 .dex-footer a { text-decoration: underline; text-underline-offset: 3px; }
 .dex-app { max-width: 1480px; margin: 0 auto; padding: 26px 32px 24px; }
+/* Reserve the workspace before local storage and the catalogue are ready.
+   Never offer a create/import action until we know which binders exist. */
+@media screen {
+  #binders-workspace { min-height: max(420px, calc(100svh - 132px)); }
+}
+#binder-onboarding[data-loading] :is(.dex-choices, .dex-onboarding-import) { display: none; }
+#dex-app:has(#binder-no-js) :is(.dex-appbar-actions, #dex-status, #buy-cards-store-status, #buy-catalog-search, #buy-cards-missing) { display: none; }
+#dex-app:has(#binder-no-js) #binders-workspace { min-height: 0; }
 .pokedex-page .utility-update { --utility-update-gutter: max(32px, calc((100% - 1480px) / 2 + 32px)); }
 @media (max-width: 1100px) { .pokedex-page .utility-update { --utility-update-gutter: 20px; } }
 @media (max-width: 600px) { .pokedex-page .utility-update { --utility-update-gutter: 12px; } }

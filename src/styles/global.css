@@ -14,7 +14,31 @@
   src: url("/fonts/jetbrains-mono-latin.var.woff2") format("woff2");
 }
 
+/* Match the bundled Inter face while it loads. Widths are based on the
+   portfolio's body and heading text. Inter's ascent/descent are 1984/494
+   units on a 2048 unit em, adjusted here for each fallback scale. */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial");
+  font-weight: 400 500;
+  size-adjust: 106.92%;
+  ascent-override: 90.61%;
+  descent-override: 22.56%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial Bold");
+  font-weight: 600 800;
+  size-adjust: 102.67%;
+  ascent-override: 94.36%;
+  descent-override: 23.50%;
+  line-gap-override: 0%;
+}
+
 :root {
+  --site-sans: "Inter", "Inter Fallback", Arial, sans-serif;
   color-scheme: light;
   --bg: #f8f9ff;
   --surface: #ffffff;
@@ -61,7 +85,7 @@
   --type-subsection: clamp(1.5rem, 2.4vw, 2rem);
   --type-card: clamp(1.375rem, 2.2vw, 2rem);
   --type-card-small: clamp(1.25rem, 1.8vw, 1.75rem);
-  font-family: "Inter", Arial, sans-serif;
+  font-family: var(--site-sans);
   letter-spacing: 0;
 }
 
@@ -78,7 +102,7 @@ body {
   margin: 0;
   color: var(--text);
   background: var(--bg);
-  font-family: "Inter", Arial, sans-serif;
+  font-family: var(--site-sans);
   line-height: 1.6;
   letter-spacing: 0;
 }
@@ -353,7 +377,7 @@ button {
   max-width: 1020px;
   margin: 0;
   color: var(--ink);
-  font-family: "Inter", Arial, sans-serif;
+  font-family: var(--site-sans);
   font-weight: 800;
   line-height: 0.98;
   letter-spacing: 0;
@@ -562,7 +586,7 @@ button {
 .contact-aside h3 {
   margin: 0;
   color: var(--ink);
-  font-family: "Inter", Arial, sans-serif;
+  font-family: var(--site-sans);
   font-weight: 800;
   line-height: 1.08;
   letter-spacing: 0;
@@ -1324,7 +1348,7 @@ button {
 .project-card h3 {
   margin: 0;
   color: var(--ink);
-  font-family: "Inter", Arial, sans-serif;
+  font-family: var(--site-sans);
   font-size: var(--type-card);
   font-weight: 800;
   line-height: 1.08;
@@ -1567,7 +1591,7 @@ main p a:not([class]):hover {
 
 .timeline-meta small {
   color: var(--subtle);
-  font-family: "Inter", Arial, sans-serif;
+  font-family: var(--site-sans);
   font-weight: 500;
   line-height: 1.4;
 }
@@ -2361,6 +2385,9 @@ body.site-layout > main {
 }
 
 .page-hero .case-study-label {
+  margin: 0;
+  max-width: 48ch;
+  text-wrap: balance;
   color: var(--ink);
   font-size: clamp(1.125rem, 1.6vw, 1.5rem);
   font-weight: 800;

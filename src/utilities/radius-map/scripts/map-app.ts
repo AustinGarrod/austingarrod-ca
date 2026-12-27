@@ -166,6 +166,8 @@ export function initializeRadiusMap(): void {
   const controlPanel = element<HTMLElement>("radius-panel");
   const panelContent = element<HTMLDivElement>("panel-content");
   const panelToggle = element<HTMLButtonElement>("panel-toggle");
+  const printMap = element<HTMLButtonElement>("print-map");
+  const printMeasurement = element<HTMLParagraphElement>("print-measurement");
   const panelToggleLabel = queryElement<HTMLElement>(".panel-toggle-label", panelToggle);
   const tabList = queryElement<HTMLElement>(".workspace-tabs", controlPanel);
   const tabs: Record<WorkspaceTab, { tab: HTMLButtonElement; panel: HTMLDivElement }> = {
@@ -455,6 +457,7 @@ export function initializeRadiusMap(): void {
   }
 
   function updateMapOverlays(): void {
+    printMap.disabled = !draftCircle && savedLayers.size === 0;
     mapHint.hidden = !!state.center || savedLayers.size > 0;
     mapHintText.textContent = `${finePointer.matches ? "Click" : "Tap"} the map to place your centre`;
     centerChip.hidden = !state.center;
@@ -1491,6 +1494,26 @@ export function initializeRadiusMap(): void {
   deleteDialog.addEventListener("click", (event) => {
     if (event.target === deleteDialog) deleteDialog.close();
   });
+
+  // Freeze the existing Leaflet coordinate space. Resizing or refitting for
+  // paper would request new tiles while the print dialog blocks the page.
+  window.addEventListener("beforeprint", () => {
+    const { x, y } = map.getSize();
+    if (!x || !y) return;
+    const pixelsPerMm = 96 / 25.4;
+    const scale = Math.min(178 * pixelsPerMm / x, 180 * pixelsPerMm / y);
+    appShell.style.setProperty("--print-map-width", `${x}px`);
+    appShell.style.setProperty("--print-map-height", `${y}px`);
+    appShell.style.setProperty("--print-map-scale", String(scale));
+    appShell.style.setProperty("--print-frame-height", `${y * scale}px`);
+    printMeasurement.textContent = draftCircle && state.center
+      ? `${summaryValue.textContent} · ${summaryDetail.textContent} · Centre: ${readableCoordinates(state.center)}`
+      : "";
+  });
+  window.addEventListener("afterprint", () => {
+    printMeasurement.textContent = "";
+  });
+  printMap.addEventListener("click", () => window.print());
 
   panelToggle.addEventListener("click", () => {
     if (!isMobileLayout()) return;

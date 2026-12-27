@@ -9,9 +9,9 @@ interface Props {
 const { view, title } = Astro.props;
 ---
 <h1 id="binder-view-title" data-view={view} tabindex="-1">
-  <span id="home-title">{title}</span>
-  <span id="national-title" hidden>National Pokédex</span>
+  <span id="home-title" data-label={title}>{view === "binders" && title}</span>
+  <span id="national-title" hidden data-label="National Pokédex"></span>
   <span id="master-title" hidden></span>
-  <span id="buy-title">Buy cards</span>
-  <span id="settings-title">Settings</span>
+  <span id="buy-title" data-label="Buy cards">{view === "buy-cards" && "Buy cards"}</span>
+  <span id="settings-title" data-label="Settings">{view === "settings" && "Settings"}</span>
 </h1>
