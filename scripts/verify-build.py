@@ -447,7 +447,11 @@ for project in projects:
     check(f'property="og:image" content="{PRODUCTION_ORIGIN}{screenshot["path"]}"' in detail,
           f"{project['title']} must share its own screenshot")
     variants = re.findall(rf'/images/projects/({re.escape(project["slug"])}-\d+\.webp) (\d+)w', projects_markup)
-    check(bool(variants), f"{project['title']} needs responsive screenshots")
+    widths = [int(width) for _, width in variants]
+    expected = [width for width in (400, 640, 880, 1200) if width < screenshot["width"]] + [screenshot["width"]]
+    check(widths == expected, f"{project['title']} needs optimized screenshots through full resolution")
+    check(f'{screenshot["path"]} {screenshot["width"]}w' not in projects_markup,
+          "High-density devices should receive the optimized option at the largest width")
     for filename, width in variants:
         variant = DIST / "images" / "projects" / filename
         with Image.open(variant) as image:

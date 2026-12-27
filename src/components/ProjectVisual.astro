@@ -48,10 +48,7 @@ const screenshot = project.visual === "screenshot" ? project.screenshot : undefi
       <img
         class="project-screenshot"
         src={screenshot.path}
-        srcset={[
-          ...projectImages(project).map(({ name, width }) => `/images/projects/${name}.webp ${width}w`),
-          `${screenshot.path} ${screenshot.width}w`
-        ].join(", ")}
+        srcset={projectImages(project).map(({ name, width }) => `/images/projects/${name}.webp ${width}w`).join(", ")}
         sizes={sizes[placement]}
         alt={screenshot.alt}
         width={screenshot.width}
