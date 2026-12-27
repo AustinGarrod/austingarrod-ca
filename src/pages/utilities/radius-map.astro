@@ -32,6 +32,8 @@ const signInHref = "/account/?returnTo=%2Futilities%2Fradius-map%2F";
   skipTarget="radius-panel"
 >
   <Fragment slot="head">
+    <!-- Set up the connection only. Leaflet chooses the visible tiles after layout. -->
+    <link rel="preconnect" href="https://tile.openstreetmap.org" />
     <meta name="application-name" content="Radius Map" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />

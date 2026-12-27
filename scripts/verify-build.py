@@ -499,7 +499,15 @@ for required_screen_cut_behavior in [
     )
 
 radius_map_markup = route_file("/utilities/radius-map/").read_text(encoding="utf-8")
+map_modules = re.findall(r'<link rel="modulepreload" href="([^"]+)">', radius_map_markup)
+check(bool(map_modules) and len(map_modules) == len(set(map_modules)), "Radius Map needs unique startup module hints")
+for module in map_modules:
+    check(bool(re.fullmatch(r"/_astro/[\w.-]+\.js", module)) and (DIST / module[1:]).is_file(),
+          f"Radius Map startup module must be a local build asset: {module}")
+check(not re.search(r'<link\b[^>]*rel="(?:preload|prefetch)"[^>]*tile\.openstreetmap\.org', radius_map_markup),
+      "Leaflet alone should request visible tiles")
 for required_radius_map_behavior in [
+    'rel="preconnect" href="https://tile.openstreetmap.org"',
     'id="map"',
     'id="location-form"',
     'id="locate-button"',

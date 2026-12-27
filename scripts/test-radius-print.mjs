@@ -15,6 +15,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 900 }, serviceWorkers: "block" });
     const errors = [];
     let tiles = 0;
+    const modules = new Map();
     page.on("pageerror", error => errors.push(error.message));
     await page.route("**/*", route => {
       const url = new URL(route.request().url());
@@ -24,6 +25,9 @@ try {
           '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#edf2f4" stroke="#b0c1d1"/><path d="M0 140L256 120" stroke="#bbc"/></svg>' });
       }
       if (url.origin !== origin || route.request().method() !== "GET") return route.abort();
+      if (url.pathname.startsWith("/_astro/") && url.pathname.endsWith(".js")) {
+        modules.set(url.pathname, (modules.get(url.pathname) || 0) + 1);
+      }
       if (url.pathname.startsWith("/api/")) return route.fulfill({ json: { enabled: true, user: null, csrfToken: "local" } });
       return route.continue();
     });
@@ -31,6 +35,9 @@ try {
     const toggle = page.locator("#panel-toggle");
     const print = page.getByRole("button", { name: "Print map" });
     await expect(page.locator("#map .leaflet-tile-loaded").first()).toBeAttached();
+    const hints = await page.locator('head link[rel="modulepreload"]').evaluateAll(links => links.map(link => new URL(link.href).pathname));
+    assert.ok(hints.length, "Discover map imports in the document head");
+    for (const path of hints) assert.equal(modules.get(path), 1, `Expected one download of ${path}`);
     await expect(page.locator("#print-map")).toBeDisabled();
     await page.locator("#location-search").fill("43.65, -79.38");
     await page.locator("#location-search").press("Enter");

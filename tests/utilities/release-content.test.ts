@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { releaseContentHash } from "../../scripts/utility-release-content.mts";
+import { preloadEntryImports, releaseContentHash } from "../../scripts/utility-release-content.mts";
+
+describe("utility startup modules", () => {
+  it("preloads only bundled static imports, once, in stable order", () => {
+    const html = '<head><script type="module" src="/_astro/base.js"></script></head>' +
+      '<body><script src="/_astro/map.js" type="module"></script></body>';
+    const assets = new Map([
+      ["_astro/base.js", "import './shared.js';"],
+      ["_astro/map.js", `import { f } from "./shared.js"; import "./draw.js";
+        import "https://example.org/external.js"; import "./absent.js"; import("./later.js");`],
+      ["_astro/shared.js", ""],
+      ["_astro/draw.js", ""],
+      ["_astro/later.js", ""],
+    ]);
+    expect(preloadEntryImports(html, assets)).toBe(html.replace("</head>",
+      '<link rel="modulepreload" href="/_astro/draw.js"><link rel="modulepreload" href="/_astro/shared.js"></head>'));
+  });
+});
 
 function identity(suffix: string, reporting: string, appCode = "start()", content = "catalog one") {
   const entry = `_astro/entry.${suffix}.js`;

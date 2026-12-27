@@ -1,6 +1,6 @@
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { extname, posix, resolve } from "node:path";
-import { releaseContentHash } from "./utility-release-content.mts";
+import { preloadEntryImports, releaseContentHash } from "./utility-release-content.mts";
 
 const dist = process.argv[2] ? resolve(process.argv[2]) : resolve(import.meta.dirname, "../dist");
 const placeholder = 'data-utility-version="UTILITY_RELEASE_PLACEHOLDER"';
@@ -19,6 +19,7 @@ const releases = [
   },
   {
     slug: "radius-map",
+    preloadImports: true,
     pages: ["index.html"],
     extras: ["utilities/radius-map/manifest.webmanifest"],
     directories: ["utilities/radius-map/icons"],
@@ -53,7 +54,7 @@ function fileReferences(path, contents) {
   return references;
 }
 
-async function createRelease({ slug, pages, extras, directories }) {
+async function createRelease({ slug, pages, extras, directories, preloadImports = false }) {
   const directory = posix.join(utilityRoot, slug);
   const entryPaths = pages.map((page) => posix.join(directory, page));
   const entries = new Map(await Promise.all(entryPaths.map(async (path) => {
@@ -79,6 +80,14 @@ async function createRelease({ slug, pages, extras, directories }) {
     }));
   }
 
+  // Hash exactly the shell that will ship, including any early module requests.
+  if (preloadImports) {
+    for (const [path, html] of entries) {
+      const updated = preloadEntryImports(html, assets);
+      entries.set(path, updated);
+      assets.set(path, updated);
+    }
+  }
   const version = releaseContentHash(assets, files, [reportingRelease]);
   const shellAssets = [...files].filter((path) => bundledAssets.has(path)).sort().map((path) => `/${path}`);
   for (const [path, contents] of entries) {

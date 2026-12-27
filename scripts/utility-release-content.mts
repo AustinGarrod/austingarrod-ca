@@ -1,10 +1,30 @@
 import { createHash } from "node:crypto";
+import ts from "typescript";
 
 const assetSuffix = /([.-])[A-Za-z0-9_-]{8}(?=\.(?:m?js|css|woff2?|png|svg|webp)$)/;
 const textAsset = /\.(?:html|m?js|css)$/;
 
 export function releaseAssetName(path: string): string {
   return path.replace(assetSuffix, "$1[hash]");
+}
+
+/** Discover the entry modules’ direct, static imports before their downloads finish. */
+export function preloadEntryImports(html: string, assets: ReadonlyMap<string, string | Uint8Array>): string {
+  const imports = new Set<string>();
+  for (const [, entry] of html.matchAll(/<script\b(?=[^>]*\btype="module")[^>]*\bsrc="\/(_astro\/[\w.-]+\.js)"/g)) {
+    const bytes = assets.get(entry);
+    if (!bytes) continue;
+    const source = ts.createSourceFile(entry, Buffer.from(bytes).toString("utf8"), ts.ScriptTarget.Latest);
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      const name = statement.moduleSpecifier.text;
+      if (!/^\.\/[\w.-]+\.js$/.test(name)) continue;
+      const path = `_astro/${name.slice(2)}`;
+      if (assets.has(path)) imports.add(path);
+    }
+  }
+  const hints = [...imports].sort().map((path) => `<link rel="modulepreload" href="/${path}">`).join("");
+  return html.replace("</head>", hints + "</head>");
 }
 
 /** The bundler propagates diagnostics-only changes into the names of dependent chunks. */
