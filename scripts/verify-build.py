@@ -583,6 +583,17 @@ if robots_path.is_file():
         "robots.txt must allow crawlers to read the Screen Cut Calculator noindex directive",
     )
 
+favicon_path = DIST / "favicon.ico"
+check(favicon_path.is_file(), "Missing root fallback favicon")
+if favicon_path.is_file():
+    with Image.open(favicon_path) as icon:
+        check(icon.format == "ICO", "Root favicon must be an ICO file")
+        if icon.format == "ICO":
+            for side in (16, 32, 48, 64):
+                size = (side, side)
+                check(size in icon.ico.sizes() and icon.ico.getimage(size).size == size,
+                      f"Missing or invalid favicon frame at {side}px")
+
 manifest_path = DIST / "site.webmanifest"
 check(manifest_path.is_file(), "Missing site.webmanifest")
 if manifest_path.is_file():
