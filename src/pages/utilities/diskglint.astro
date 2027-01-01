@@ -8,6 +8,8 @@ const utility = utilities.find(item => item.slug === "diskglint");
 if (!utility?.desktop) throw new Error("Diskglint desktop metadata is missing.");
 const { repository, screenshot } = utility.desktop;
 const guide = `${repository}/blob/main/docs/guide.md`;
+// Link to the measured builds and raw timings even as the download versions change.
+const benchmarks = `${repository}/blob/36c26ce7dc0ac0f54266331381ee0ea69420f322/docs/windirstat.md`;
 const scanAlt = "Diskglint showing North Shore.mp4 selected in the file list and in the map of a sample Studio folder.";
 const platforms = [
   {
@@ -53,8 +55,13 @@ const platforms = [
         <p class="description">
           Scan a drive or folder to see what’s taking up space. Right-click a file on the map to show it in Explorer or Finder.
         </p>
+        <p class="benchmark">
+          <strong>1 million small files in 185&nbsp;ms</strong>
+          Diskglint&nbsp;1.1.0 was 2.32× as fast as WinDirStat&nbsp;2.9.3 (429&nbsp;ms).
+          <small>Medians from 10 warm NTFS folder scans on one Windows&nbsp;11 PC. Both apps used their defaults (12 workers for Diskglint, 4 for WinDirStat).</small>
+        </p>
         <div class="links">
-          {[[repository, "GitHub"], [guide, "User guide"]].map(([href, label]) => (
+          {[[repository, "GitHub"], [guide, "User guide"], [benchmarks, "Benchmarks"]].map(([href, label]) => (
             <a class="text-link" href={href} target="_blank" rel="noreferrer"
               data-umami-event="outbound-link-click" data-umami-event-placement="diskglint" data-umami-event-url={href}>
               {label} <ExternalLink size={16} aria-hidden="true" />
@@ -144,6 +151,10 @@ const platforms = [
     margin-top: var(--space-3);
   }
 
+  .intro > div {
+    container-type: inline-size;
+  }
+
   h1 {
     display: flex;
     align-items: center;
@@ -163,6 +174,25 @@ const platforms = [
     margin: var(--space-5) 0 var(--space-3);
     color: var(--muted);
     font-size: clamp(1rem, 1.35vw, 1.25rem);
+  }
+
+  .benchmark {
+    display: grid;
+    gap: var(--space-1);
+    margin: var(--space-5) 0 var(--space-2);
+    border-left: 2px solid var(--secondary);
+    padding-left: var(--space-4);
+    font-size: 0.9375rem;
+    text-wrap: balance;
+  }
+
+  .benchmark strong {
+    font-size: clamp(1rem, 1.45vw, 1.25rem);
+  }
+
+  .benchmark small {
+    color: var(--muted);
+    font-size: 0.8125rem;
   }
 
   .links, .caption, .enlarge, form {
@@ -280,6 +310,17 @@ const platforms = [
 
   .full-scan img {
     max-width: none;
+  }
+
+  @container (max-width: 356px) {
+    .intro .links {
+      column-gap: var(--space-4);
+      font-size: 0.9375rem;
+    }
+
+    .intro .text-link :global(svg) {
+      display: none;
+    }
   }
 
   @media (max-width: 760px) {

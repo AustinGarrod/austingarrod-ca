@@ -32,6 +32,7 @@ try {
     });
     await page.goto(origin + "/utilities/");
     const card = page.locator("#diskglint");
+    await expect(card).toContainText("185 ms on Windows 11");
     await expect(card.getByRole("link", { name: "Diskglint", exact: true })).toHaveAttribute("href", path);
     await card.getByRole("link", { name: "View Diskglint" }).click();
     await expect(page).toHaveURL(origin + path);
@@ -39,6 +40,14 @@ try {
     const mac = page.getByRole("link", { name: "Download for macOS" });
     await expect(win).toHaveAttribute("href", windows.download.url);
     await expect(mac).toHaveAttribute("href", macos.download.url);
+    // The newer Windows download must not change which version was benchmarked.
+    const benchmark = page.locator(".benchmark");
+    await expect(benchmark).toContainText("1 million small files in 185 ms");
+    await expect(benchmark).toContainText("Diskglint 1.1.0 was 2.32× as fast as WinDirStat 2.9.3 (429 ms)");
+    await expect(benchmark).toContainText("10 warm NTFS folder scans on one Windows 11 PC");
+    await expect(page.getByRole("link", { name: "Benchmarks" })).toHaveAttribute(
+      "href", /^https:\/\/github\.com\/AustinGarrod\/diskglint\/blob\/[a-f0-9]{40}\/docs\/windirstat\.md$/
+    );
     await expect(win).toHaveAttribute("data-umami-event", "file-download");
     await expect(mac).toHaveAttribute("data-umami-event-file", "Diskglint-1.1.0-macos-universal.zip");
     await expect(page.getByRole("link", { name: "Portable ZIP" })).toHaveAttribute("href", windows.portable.url);
