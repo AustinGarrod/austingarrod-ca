@@ -1,0 +1,6 @@
+<Files "releases.php">
+  SetHandler application/x-httpd-alt-php84___lsphp
+</Files>
+<FilesMatch "^_.*\.php$">
+  Require all denied
+</FilesMatch>

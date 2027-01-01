@@ -62,7 +62,11 @@ npm run generate:assets
 
 Accounts at `/account/` provide emailed-code or Google sign-in and a shared session for Pokémon Binder Tracker, Idle Slayer Companion, Radius Map, and Ontario Hunting & Fishing Map. Account synchronization uses HostPapa PHP/MySQL. Binder and Idle Slayer retain their guest saves and review them during first connection. See [server/accounts/README.md](server/accounts/README.md) for recovery and local verification.
 
-`/utilities/` is the catalog for focused browser tools, including practical utilities and game planning. Utility metadata lives beside the rest of the canonical site content in `src/data/profile.json`, while each implementation lives under `src/utilities/` and receives its own public route.
+`/utilities/` lists browser tools and desktop downloads. Each utility has a public route and an entry in `src/data/profile.json`.
+
+[Diskglint](https://austingarrod.ca/utilities/diskglint/) links directly to the [GitHub releases](https://github.com/AustinGarrod/diskglint/releases). On the first visit after 15 minutes, `public/utilities/diskglint/api/releases.php` refreshes a shared cache outside the webroot. Windows tags use `vX.Y.Z` and Mac tags use `macos-vX.Y.Z`. Each button follows the highest stable version for its platform. Keep the [package names](https://github.com/AustinGarrod/diskglint/blob/main/docs/releasing.md) consistent and update the page notes if signing or OS requirements change. GitHub outages can use the last successful lookup for up to 24 hours. Missing files and static previews fall back to the installation guide.
+
+Run `npm run test:php` for release selection and cache checks. After building, run `node scripts/serve-dist.mjs` and `npm run test:diskglint:browser` in separate terminals for the browser checks. Both suites use local fixtures.
 
 [Ontario Hunting & Fishing Map](https://austingarrod.ca/utilities/ontario-outdoors/) compares seasons across 151 wildlife management units and all 20 fisheries management zones. Search for a lake or river, choose a species and date, and compare open seasons, methods, licence limits and closures. Save favourite units, zones, waters and species with an account or keep the guides and maps on the device for offline use. See the [map runbook](docs/ONTARIO_OUTDOORS.md) for review and release checks.
 

@@ -1,5 +1,5 @@
 ---
-import { ArrowRight, Inbox, BookOpen, MapPinned, Swords, Trees } from "@lucide/astro";
+import { ArrowRight, Inbox, BookOpen, HardDrive, MapPinned, Swords, Trees } from "@lucide/astro";
 import { getUtilityPath } from "@data/seo";
 import type { Utility } from "@data/profile";
 
@@ -9,7 +9,7 @@ interface Props {
 
 const { utility } = Astro.props;
 const href = getUtilityPath(utility);
-const icons = { "map-pinned": MapPinned, swords: Swords, "book-open": BookOpen, trees: Trees, inbox: Inbox } as const;
+const icons = { "map-pinned": MapPinned, swords: Swords, "book-open": BookOpen, trees: Trees, inbox: Inbox, "hard-drive": HardDrive } as const;
 const Icon = icons[utility.icon];
 ---
 
@@ -28,7 +28,7 @@ const Icon = icons[utility.icon];
     data-umami-event-utility={utility.slug}
     data-umami-event-placement="utilities-index"
   >
-    Open utility
+    {utility.desktop ? `View ${utility.title}` : "Open utility"}
     <ArrowRight size={18} aria-hidden="true" />
   </a>
   <ul>

@@ -474,6 +474,20 @@ utility_heading_links = re.findall(r'<h2><a href="/utilities/[^\"]+/"[^>]*>', ut
 check(len(utility_heading_links) == len(utilities), "Utilities index must use one h2 per utility card")
 check('href="/utilities/radius-map/"' in utilities_markup, "Utilities index must link to Radius Map")
 check('href="/utilities/idle-slayer-companion/"' in utilities_markup, "Utilities index must link to Idle Slayer Companion")
+diskglint_route = "/utilities/diskglint/"
+check(utilities_markup.count(f'href="{diskglint_route}"') == 2, "Diskglint needs a linked title and action")
+diskglint_markup = route_file(diskglint_route).read_text(encoding="utf-8")
+for markup in (utilities_markup, diskglint_markup):
+    graph = json.loads(re.search(r'<script type="application/ld\+json"[^>]*>(.*?)</script>', markup, re.S)[1])
+    app = next((node for node in graph["@graph"] if node.get("@id") == PRODUCTION_ORIGIN + diskglint_route + "#application"), {})
+    check(app.get("@type") == "SoftwareApplication" and "browserRequirements" not in app
+          and app.get("operatingSystem") == ["Windows x64", "macOS 13 or later"],
+          "Diskglint needs desktop metadata on its page and in Utilities")
+for platform in ("windows-x64", "macos-13-or-later"):
+    check(f'href="https://github.com/AustinGarrod/diskglint/blob/main/docs/guide.md#{platform}"' in diskglint_markup,
+          f"Missing Diskglint download fallback for {platform}")
+for asset in ("diskglint.svg", "sample-scan.png", "api/releases.php", "api/_releases.php"):
+    check((DIST / "utilities/diskglint" / asset).is_file(), f"Missing Diskglint file: {asset}")
 check(
     "/utilities/screen-cut-calculator/" not in utilities_markup,
     "Utilities index and structured data must not expose the unlisted Screen Cut Calculator",
@@ -677,6 +691,7 @@ if radius_htaccess_path.is_file():
 
 for config, filename in [
     (".htaccess", "contact.php"),
+    ("utilities/diskglint/api/.htaccess", "releases.php"),
     ("utilities/radius-map/api/.htaccess", "geocode.php"),
     ("utilities/pokedex-binder/api/.htaccess", "binder.php"),
     ("utilities/pokedex-binder/api/.htaccess", "reports.php"),

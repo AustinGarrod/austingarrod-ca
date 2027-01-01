@@ -1,0 +1,317 @@
+---
+import { ArrowLeft, Download, Expand, ExternalLink, X } from "@lucide/astro";
+import BaseLayout from "@layouts/BaseLayout.astro";
+import { utilities } from "@data/profile";
+import { createUtilityApplicationSchema, getUtilityUrl } from "@data/seo";
+
+const utility = utilities.find(item => item.slug === "diskglint");
+if (!utility?.desktop) throw new Error("Diskglint desktop metadata is missing.");
+const { repository, screenshot } = utility.desktop;
+const guide = `${repository}/blob/main/docs/guide.md`;
+const scanAlt = "Diskglint showing North Shore.mp4 selected in the file list and in the map of a sample Studio folder.";
+const platforms = [
+  {
+    id: "windows",
+    name: "Windows",
+    system: "x64",
+    instructions: `${guide}#windows-x64`,
+    note: "The installer and portable app are unsigned. Windows may show an unknown publisher warning."
+  },
+  {
+    id: "macos",
+    name: "macOS",
+    system: "macOS 13+",
+    instructions: `${guide}#macos-13-or-later`,
+    note: "For Apple silicon and Intel. Apple hasn’t notarized this build, so macOS may block it."
+  }
+];
+---
+
+<BaseLayout
+  active="utilities"
+  title="Diskglint | Disk Space Analyzer for Windows and macOS"
+  description="Download Diskglint for Windows or macOS. Scan a drive or folder, see which files take up the most space and find them in Explorer or Finder."
+  breadcrumbLabel={utility.title}
+  mainEntityId={`${getUtilityUrl(utility)}#application`}
+  structuredData={createUtilityApplicationSchema(utility)}
+  ogImagePath={screenshot}
+  ogImageWidth={1240}
+  ogImageHeight={810}
+  ogImageAlt={scanAlt}
+>
+  <section class="container overview" aria-labelledby="diskglint-title">
+    <a class="text-link back-link" href="/utilities/#diskglint">
+      <ArrowLeft size={16} aria-hidden="true" /> All utilities
+    </a>
+    <div class="intro">
+      <div>
+        <p class="eyebrow">{utility.label}</p>
+        <h1 id="diskglint-title">
+          <img src="/utilities/diskglint/diskglint.svg" width="64" height="64" alt="" />
+          {utility.title}
+        </h1>
+        <p class="description">
+          Scan a drive or folder to see what’s taking up space. Right-click a file on the map to show it in Explorer or Finder.
+        </p>
+        <div class="links">
+          {[[repository, "GitHub"], [guide, "User guide"]].map(([href, label]) => (
+            <a class="text-link" href={href} target="_blank" rel="noreferrer"
+              data-umami-event="outbound-link-click" data-umami-event-placement="diskglint" data-umami-event-url={href}>
+              {label} <ExternalLink size={16} aria-hidden="true" />
+            </a>
+          ))}
+        </div>
+      </div>
+      <a class="scan" href={screenshot} data-scan-preview>
+        <img src={screenshot} width="1240" height="810" alt={scanAlt} fetchpriority="high" />
+        <span class="caption">
+          <span>Sample scan · North Shore.mp4 is 12.6 GB</span>
+          <span class="enlarge"><Expand size={15} aria-hidden="true" /> Enlarge image</span>
+        </span>
+      </a>
+    </div>
+  </section>
+
+  <section class="downloads" aria-label="Diskglint downloads">
+    <div class="container packages">
+      {platforms.map(({ id, name, instructions, system, note }) => (
+        <section data-platform={id} aria-label={name}>
+          <a class="button primary" href={instructions} data-package="download"
+            data-umami-event="outbound-link-click" data-umami-event-placement="diskglint" data-umami-event-url={instructions}>
+            <Download size={19} aria-hidden="true" /> Download for {name}
+          </a>
+          <p class="version" aria-live="polite">
+            <span data-version></span>{system}<span data-size> · Downloads on GitHub</span>
+          </p>
+          <p class="note">{note}</p>
+          <div class="links">
+            {id === "windows" && (
+              <a class="text-link" data-package="portable" hidden
+                data-umami-event="file-download" data-umami-event-placement="diskglint">Portable ZIP</a>
+            )}
+            <a class="text-link" href={instructions} target="_blank" rel="noreferrer"
+              data-umami-event="outbound-link-click" data-umami-event-placement="diskglint" data-umami-event-url={instructions}>
+              Installation notes
+            </a>
+            <a class="text-link" data-package="checksum" hidden aria-label={`SHA-256 checksums for ${name}`}
+              data-umami-event="file-download" data-umami-event-placement="diskglint">SHA-256</a>
+          </div>
+        </section>
+      ))}
+    </div>
+  </section>
+
+  <dialog aria-label="Diskglint sample scan" id="diskglint-scan">
+    <form method="dialog">
+      <a class="text-link" href={screenshot}>Open full image</a>
+      <button class="button secondary"><X size={18} aria-hidden="true" /> Close</button>
+    </form>
+    <div class="full-scan" tabindex="0" role="region" aria-label="Full size screenshot">
+      <img src={screenshot} width="1240" height="810" loading="lazy" alt={scanAlt} />
+    </div>
+  </dialog>
+</BaseLayout>
+
+<script>
+  import { loadDownloads } from "../../utilities/diskglint/downloads";
+
+  const dialog = document.querySelector<HTMLDialogElement>("#diskglint-scan")!;
+  const preview = document.querySelector<HTMLAnchorElement>("[data-scan-preview]")!;
+  if (typeof dialog.showModal === "function") {
+    preview.setAttribute("aria-haspopup", "dialog");
+    preview.addEventListener("click", event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      dialog.showModal();
+    });
+    dialog.addEventListener("click", event => {
+      if (event.target === dialog) dialog.close();
+    });
+  }
+  void loadDownloads();
+</script>
+
+<style>
+  .overview {
+    padding-block: var(--space-4) var(--space-8);
+  }
+
+  .intro {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    gap: clamp(32px, 5vw, 80px);
+    margin-top: var(--space-3);
+  }
+
+  h1 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    margin: 0;
+    font-size: var(--type-page);
+    line-height: 1.1;
+  }
+
+  h1 img {
+    width: 1.1em;
+    height: auto;
+  }
+
+  .description {
+    max-width: 44ch;
+    margin: var(--space-5) 0 var(--space-3);
+    color: var(--muted);
+    font-size: clamp(1rem, 1.35vw, 1.25rem);
+  }
+
+  .links, .caption, .enlarge, form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+  }
+
+  .text-link, .enlarge {
+    color: var(--secondary);
+    font-weight: 700;
+  }
+
+  .text-link:hover, .scan:hover .enlarge {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .scan {
+    cursor: zoom-in;
+  }
+
+  .scan img {
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--line);
+  }
+
+  .caption {
+    justify-content: space-between;
+    margin-top: var(--space-2);
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
+  .enlarge {
+    gap: var(--space-2);
+  }
+
+  .downloads {
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+
+  .packages {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .packages section {
+    padding: var(--space-8) var(--space-8) var(--space-6) 0;
+  }
+
+  .packages section + section {
+    padding-inline: clamp(24px, 4vw, 64px) 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .version {
+    margin: var(--space-3) 0 var(--space-2);
+    font: 500 0.875rem/1.5 "JetBrains Mono", monospace;
+  }
+
+  .note, .packages .links {
+    font-size: 0.9rem;
+  }
+
+  .note {
+    color: var(--muted);
+    margin: 0;
+    max-width: 60ch;
+  }
+
+  .links [hidden] {
+    display: none;
+  }
+
+  dialog {
+    width: fit-content;
+    max-width: calc(100% - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 0;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+  }
+
+  dialog::backdrop {
+    background: rgb(11 28 48 / 75%);
+  }
+
+  :global(body:has(#diskglint-scan[open])) {
+    overflow: hidden;
+  }
+
+  form {
+    justify-content: space-between;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--line);
+    font-size: 0.875rem;
+  }
+
+  form button {
+    width: auto;
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+
+  .full-scan {
+    overflow: auto;
+    max-height: calc(100dvh - 96px);
+    outline-offset: -3px;
+  }
+
+  .full-scan img {
+    max-width: none;
+  }
+
+  @media (max-width: 760px) {
+    .intro, .packages {
+      grid-template-columns: 1fr;
+      gap: var(--space-4);
+    }
+
+    .packages {
+      gap: 0;
+    }
+
+    .packages section, .packages section + section {
+      padding: var(--space-6) 0 var(--space-4);
+      border-left: 0;
+    }
+
+    .packages section + section {
+      border-top: 1px solid var(--line);
+    }
+
+    .overview {
+      padding-block: var(--space-2) var(--space-5);
+    }
+
+    .description {
+      max-width: 60ch;
+      margin: var(--space-4) 0 var(--space-1);
+    }
+
+    .caption {
+      gap: var(--space-2);
+    }
+  }
+</style>

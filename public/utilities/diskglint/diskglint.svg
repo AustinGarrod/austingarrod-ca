@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2=".7" y2="1">
+      <stop stop-color="#1b3357"/><stop offset="1" stop-color="#0a142b"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#57759a"/><stop offset="1" stop-color="#0a1325"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2=".5" y2="1">
+      <stop stop-color="#88fbee"/><stop offset="1" stop-color="#22d3bf"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2=".9">
+      <stop stop-color="#67caff"/><stop offset="1" stop-color="#4383ff"/>
+    </linearGradient>
+    <linearGradient id="indigo" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#a8a1ff"/><stop offset="1" stop-color="#7368ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="246" height="246" rx="57" fill="url(#base)" stroke="url(#edge)" stroke-width="3"/>
+  <path d="M45 60Q45 45 60 45H107Q116 45 116 54V119Q116 128 107 128H54Q45 128 45 119Z" fill="url(#ice)"/>
+  <path d="M45 151Q45 142 54 142H107Q116 142 116 151V202Q116 211 107 211H60Q45 211 45 196Z" fill="url(#blue)"/>
+  <path d="M130 152Q130 143 139 143H202Q212 143 209 154C200 186 176 207 140 211Q130 212 130 202Z" fill="url(#indigo)"/>
+  <path d="M169 37Q172 32 175 37C181 65 188 72 215 78Q221 81 215 84C188 90 181 97 175 125Q172 131 169 125C163 97 156 90 129 84Q123 81 129 78C156 72 163 65 169 37Z" fill="#f2ffff"/>
+</svg>

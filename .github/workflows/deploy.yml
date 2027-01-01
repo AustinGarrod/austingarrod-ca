@@ -99,7 +99,7 @@ jobs:
           node scripts/strip-public-maps.mjs
           npm run write:deployment-manifest
           npm run verify:dist
-      - name: Run local Pokémon Binder and Companion browser checks
+      - name: Run local utility and Companion browser checks
         if: env.RUN_BROWSER_CHECKS == 'true'
         run: |
           node scripts/serve-dist.mjs > "$RUNNER_TEMP/portfolio-preview.log" 2>&1 &
@@ -110,6 +110,7 @@ jobs:
           curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4321/ > /dev/null
           curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4331/utilities/pokemon-binder/ > /dev/null
           npm run test:utility-updates
+          PORT=4331 npm run test:diskglint:browser
           npm run test:account-reminder
           npm run test:radius:print
           npm run test:pokedex:scanner

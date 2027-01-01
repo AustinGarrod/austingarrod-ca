@@ -301,7 +301,7 @@ export function createProjectsStructuredData(selectedProjects: Project[] = proje
 
 export function createUtilityApplicationSchema(utility: Utility): JsonLd {
   return {
-    "@type": "WebApplication",
+    "@type": utility.desktop ? "SoftwareApplication" : "WebApplication",
     "@id": `${getUtilityUrl(utility)}#application`,
     name: utility.title,
     alternateName: utility.label,
@@ -310,9 +310,15 @@ export function createUtilityApplicationSchema(utility: Utility): JsonLd {
     applicationCategory: utility.slug === "idle-slayer-companion" ? "GameApplication" : "UtilitiesApplication",
     author: { "@id": PERSON_ID },
     dateModified: utility.lastModified,
-    operatingSystem: "Any modern web browser",
-    browserRequirements: ["radius-map", "ontario-outdoors"].includes(utility.slug)
-      ? "JavaScript is required. Location access is optional." : "JavaScript and browser storage enable saved progress.",
+    ...(utility.desktop ? {
+      operatingSystem: utility.desktop.operatingSystems,
+      screenshot: getAbsoluteUrl(utility.desktop.screenshot),
+      sameAs: utility.desktop.repository
+    } : {
+      operatingSystem: "Any modern web browser",
+      browserRequirements: ["radius-map", "ontario-outdoors"].includes(utility.slug)
+        ? "JavaScript is required. Location access is optional." : "JavaScript and browser storage enable saved progress."
+    }),
     creator: {
       "@id": PERSON_ID
     },
@@ -326,7 +332,7 @@ export function createUtilitiesItemListSchema(selectedUtilities: Utility[] = uti
   return {
     "@type": "ItemList",
     "@id": UTILITIES_ITEM_LIST_ID,
-    name: `${profile.name} web utilities`,
+    name: `${profile.name} utilities`,
     itemListElement: selectedUtilities.map((utility, index) => ({
       "@type": "ListItem",
       position: index + 1,

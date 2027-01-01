@@ -4,7 +4,7 @@ export type ProjectStatus = "Public" | "Public preview" | "Private case study" |
 export type ProjectVisual = "portfolio" | "cadence" | "spools" | "charity" | "nfc" | "civic" | "campaign" | "screenshot";
 export type ProjectIcon = "blocks" | "radio" | "database" | "cpu" | "map" | "globe" | "layers";
 export type UtilityStatus = "Available" | "Preview";
-export type UtilityIcon = "map-pinned" | "swords" | "book-open" | "trees" | "inbox";
+export type UtilityIcon = "map-pinned" | "swords" | "book-open" | "trees" | "inbox" | "hard-drive";
 
 export type Profile = {
   name: string;
@@ -88,6 +88,11 @@ export type Utility = {
   stack: string[];
   status: UtilityStatus;
   icon: UtilityIcon;
+  desktop?: {
+    operatingSystems: string[];
+    repository: string;
+    screenshot: string;
+  };
   lastModified: string;
 };
 

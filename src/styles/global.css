@@ -1780,6 +1780,7 @@ textarea:focus-visible {
 
 .utility-card {
   display: flex;
+  scroll-margin-top: 96px;
   min-height: 100%;
   flex-direction: column;
   gap: var(--space-4);

@@ -23,7 +23,7 @@
       "lastModified": "2026-12-26"
     },
     "/utilities/": {
-      "lastModified": "2026-12-26"
+      "lastModified": "2027-01-01"
     },
     "/contact/": {
       "lastModified": "2026-10-17"
@@ -275,6 +275,25 @@
       "status": "Available",
       "icon": "swords",
       "lastModified": "2026-12-26"
+    },
+    {
+      "slug": "diskglint",
+      "title": "Diskglint",
+      "label": "Disk space analyzer",
+      "summary": "See which files and folders take up the most space on your drive. Right-click a file on the map to show it in Explorer or Finder.",
+      "capabilities": [
+        "Windows x64 installer or portable ZIP",
+        "macOS 13 or later on Apple silicon and Intel"
+      ],
+      "stack": ["Rust", "egui"],
+      "status": "Available",
+      "icon": "hard-drive",
+      "desktop": {
+        "operatingSystems": ["Windows x64", "macOS 13 or later"],
+        "repository": "https://github.com/AustinGarrod/diskglint",
+        "screenshot": "/utilities/diskglint/sample-scan.png"
+      },
+      "lastModified": "2027-01-01"
     }
   ],
   "projects": [
