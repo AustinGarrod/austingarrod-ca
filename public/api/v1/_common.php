@@ -170,6 +170,39 @@ function accounts_config_path(string $webroot): string
     return getenv('ACCOUNTS_CONFIG') ?: $home.'/private/accounts.php';
 }
 
+function accounts_admin_config(string $webroot): ?array
+{
+    $directory = dirname(accounts_config_path($webroot));
+    $path = $directory.'/utility-admin.json';
+    $auditPath = $directory.'/utility-admin-audit.jsonl';
+    clearstatcache(true, $path);
+    clearstatcache(true, $auditPath);
+    if (!is_file($path) || !accounts_private_path($path, $webroot)) {
+        return null;
+    }
+    $raw = @file_get_contents($path, false, null, 0, 4097);
+    if (!is_string($raw) || strlen($raw) > 4096) {
+        return null;
+    }
+    $settings = json_decode($raw, true, 8);
+    $operators = $settings['operators'] ?? null;
+    if (!is_array($operators) || !array_is_list($operators) || $operators === []
+        || !is_file($auditPath) || is_link($auditPath) || !accounts_private_path($auditPath, $webroot)) {
+        return null;
+    }
+    foreach ($operators as $id) {
+        if (!is_string($id) || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $id)) {
+            return null;
+        }
+    }
+    return ['operators' => $operators, 'auditPath' => $auditPath];
+}
+
+function accounts_admin_allowed(?array $admin, string $userId): bool
+{
+    return $admin !== null && in_array($userId, $admin['operators'], true);
+}
+
 function accounts_config(string $webroot, ?string $explicit = null): ?array
 {
     $path = $explicit ?? accounts_config_path($webroot);
@@ -453,8 +486,16 @@ function accounts_user(PDO $db, array $session, bool $fence = true): array
 
 function accounts_view(PDO $db, array $config, array $session): array
 {
-    $user = $session['user_id'] === null ? null : accounts_query($db, 'SELECT id,email FROM accounts_users WHERE id=?', [$session['user_id']])->fetch();
-    $result = ['enabled' => $config['enabled'], 'migrationEnabled' => $config['migrationEnabled'], 'user' => $user ?: null, 'csrfToken' => $session['csrf_token']];
+    $user = $session['user_id'] === null ? null : accounts_query($db,
+        "SELECT u.id, u.email, EXISTS(
+            SELECT 1 FROM accounts_identities i WHERE i.user_id=u.id AND i.provider='google'
+        ) AS google_connected FROM accounts_users u WHERE u.id=?", [$session['user_id']])->fetch();
+    $result = ['enabled' => $config['enabled'], 'migrationEnabled' => $config['migrationEnabled'], 'user' => null, 'csrfToken' => $session['csrf_token']];
+    if ($user) {
+        $result['user'] = ['id' => $user['id'], 'email' => $user['email']];
+        $result['googleConnected'] = (bool)$user['google_connected'];
+        $result['canAccessAdmin'] = accounts_admin_allowed(accounts_admin_config(dirname(__DIR__, 2)), $user['id']);
+    }
     $pending = accounts_query($db, 'SELECT email FROM accounts_pending_google WHERE session_hash=? AND expires_at>?', [$session['token_hash'], time()])->fetchColumn();
     if (is_string($pending)) {
         $result['pendingGoogleEmail'] = $pending;

@@ -15,9 +15,10 @@ const code = element<HTMLInputElement>("account-code");
 const params = new URLSearchParams(location.search);
 const returnTo = safeReturnTo(params.get("returnTo"));
 const returnLink = element<HTMLAnchorElement>("account-return");
-returnLink.href = returnTo;
-if (returnTo === "/account/admin/") returnLink.lastChild!.textContent = "Back to utility admin";
-else if (returnTo !== "/utilities/") returnLink.lastChild!.textContent = "Back to your utility";
+if (returnTo !== "/utilities/" && returnTo !== "/account/admin/") {
+  returnLink.href = returnTo;
+  returnLink.lastChild!.textContent = "Back to your utility";
+}
 let current: AccountSession | null = null;
 let challengeId = "";
 let busy = false;
@@ -194,11 +195,13 @@ function render(value: AccountSession): void {
   // the account is already signed in. Keep that proof form accessible.
   element("account-signed-out").hidden = !value.enabled || (!!value.user && !verifyingGoogle);
   element("account-signed-in").hidden = !value.user;
+  element("account-admin").hidden = !value.enabled || !value.user || value.canAccessAdmin !== true;
   element("account-recovery").hidden = !value.user;
   element("account-migration-paused").hidden = value.migrationEnabled;
   element("account-google-verification").hidden = !verifyingGoogle;
   element("account-google").hidden = verifyingGoogle;
-  element("account-link-google").hidden = verifyingGoogle;
+  element("account-link-google").hidden = verifyingGoogle || value.googleConnected === true;
+  element("account-google-connected").hidden = verifyingGoogle || value.googleConnected !== true;
   element("account-sign-in-divider").hidden = verifyingGoogle;
   element("account-sign-in-heading").textContent = verifyingGoogle ? "Verify your email to connect Google" : "Sign in or create an account";
   element("account-code-submit").textContent = verifyingGoogle ? "Verify and connect Google" : "Sign in";

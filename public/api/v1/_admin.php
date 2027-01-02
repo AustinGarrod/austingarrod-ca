@@ -11,36 +11,6 @@ require_once dirname(__DIR__, 2).'/utilities/pokemon-binder/api/_market.php';
 const ADMIN_USER_PAGE_SIZE = 20;
 const ADMIN_RECOVERY_PAGE_SIZE = 15;
 
-function accounts_admin_config(string $webroot): ?array
-{
-    $home = getenv('HOME') ?: getenv('USERPROFILE') ?: dirname($webroot);
-    $accounts = getenv('ACCOUNTS_CONFIG') ?: $home.'/private/accounts.php';
-    $directory = dirname($accounts);
-    $path = $directory.'/utility-admin.json';
-    $auditPath = $directory.'/utility-admin-audit.jsonl';
-    clearstatcache(true, $path);
-    clearstatcache(true, $auditPath);
-    if (!is_file($path) || !accounts_private_path($path, $webroot)) {
-        return null;
-    }
-    $raw = @file_get_contents($path, false, null, 0, 4097);
-    if (!is_string($raw) || strlen($raw) > 4096) {
-        return null;
-    }
-    $settings = json_decode($raw, true, 8);
-    $operators = $settings['operators'] ?? null;
-    if (!is_array($operators) || !array_is_list($operators) || $operators === []
-        || !is_file($auditPath) || is_link($auditPath) || !accounts_private_path($auditPath, $webroot)) {
-        return null;
-    }
-    foreach ($operators as $id) {
-        if (!is_string($id) || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $id)) {
-            return null;
-        }
-    }
-    return ['operators' => $operators, 'auditPath' => $auditPath];
-}
-
 function accounts_admin_audit(string $path, string $operator, string $action, ?string $target, ?string $record): void
 {
     $event = json_encode([

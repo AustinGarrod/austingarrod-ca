@@ -14,6 +14,8 @@ export interface AccountSession {
   migrationEnabled: boolean;
   user: AccountUser | null;
   csrfToken: string;
+  canAccessAdmin?: boolean;
+  googleConnected?: boolean;
   pendingGoogleEmail?: string;
   /** A retired cookie needs an explicit login action before it can be replaced. */
   requiresBootstrap?: boolean;

@@ -62,7 +62,6 @@ function mcp_runtime_config(array $config, string $root): array
 function mcp_inbox_preview(array $config, string $root): array
 {
     if (isset($config['mcp']['agent-inbox']) || $config['allowedOrigin']!=='https://austingarrod.ca') return $config;
-    require_once __DIR__.'/_admin.php';
     $admin=accounts_admin_config($root);
     if (count($admin['operators']??[])===1) {
         $config['mcp']['agent-inbox']=['enabled'=>false,'previewAccounts'=>$admin['operators']];

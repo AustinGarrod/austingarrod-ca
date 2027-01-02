@@ -1,6 +1,6 @@
 ---
 import BaseLayout from "@layouts/BaseLayout.astro";
-import { ArrowLeft, LogOut, Mail, ShieldCheck } from "@lucide/astro";
+import { ArrowLeft, CircleCheck, LogOut, Mail, ShieldCheck } from "@lucide/astro";
 import "@styles/account.css";
 ---
 
@@ -52,9 +52,13 @@ import "@styles/account.css";
         <p id="account-migration-paused" class="form-note" hidden>New save migrations are temporarily paused. Existing local saves remain available.</p>
         <h3 class="account-group-heading account-group-divided">This account</h3>
         <div class="account-actions">
+          <a id="account-admin" class="button" href="/account/admin/" hidden>Admin panel</a>
           <button id="account-link-google" class="button" type="button">Connect Google</button>
-          <button id="account-logout" class="account-text-button" type="button"><LogOut size={16} aria-hidden="true" />Sign out</button>
-          <button id="account-logout-all" class="account-text-button" type="button">Sign out everywhere</button>
+          <span id="account-google-connected" class="account-connected" hidden><CircleCheck size={17} aria-hidden="true" />Google connected</span>
+          <div class="account-sign-outs">
+            <button id="account-logout" class="account-text-button" type="button"><LogOut size={16} aria-hidden="true" />Sign out</button>
+            <button id="account-logout-all" class="account-text-button" type="button">Sign out everywhere</button>
+          </div>
         </div>
         <p class="form-note">Signing out keeps your device’s saved data. Pending changes stay associated with this account.</p>
       </div>

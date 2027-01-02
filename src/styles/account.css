@@ -31,13 +31,15 @@
 .account-panel button:disabled { opacity: 0.6; cursor: wait; }
 .account-text-button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-2); color: var(--ink); background: transparent; border: 0; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .account-text-button:hover { color: var(--secondary); }
+.account-connected { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--secondary); font-weight: 700; }
 .account-panel .eyebrow { display: flex; align-items: center; gap: var(--space-2); }
 
 .account-group-heading { margin: var(--space-6) 0 0; color: var(--ink); font-family: "JetBrains Mono", monospace; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; }
 .account-group-divided { padding-top: var(--space-6); border-top: 1px solid var(--line); }
 .account-divider { display: flex; align-items: center; gap: var(--space-3); max-width: 420px; margin: var(--space-6) 0; color: var(--muted); font-size: 0.85rem; }
 .account-divider::before, .account-divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-.account-actions, .account-utility-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
+.account-actions, .account-utility-links, .account-sign-outs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.account-actions, .account-utility-links { margin-top: var(--space-3); }
 
 /* One status line, boxed so it is noticed. */
 .account-status { margin: 0 0 var(--space-4); }

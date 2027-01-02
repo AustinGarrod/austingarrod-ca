@@ -31,7 +31,7 @@ try {
     if ($operator === null) {
         accounts_fail(401, 'login_required', 'Sign in to open utility admin.');
     }
-    if (!in_array($operator, $admin['operators'], true)) {
+    if (!accounts_admin_allowed($admin, $operator)) {
         accounts_fail(403, 'admin_required', 'This account does not have utility admin access.');
     }
     accounts_user($db, $session);

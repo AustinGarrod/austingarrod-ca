@@ -371,6 +371,13 @@ try {
   assert.equal((await request(operator, 'auth', 'session')).data.enabled, false, 'Disabling preview also gates existing operator sessions');
   assert.equal((await request(operator, 'sync', 'migration-stage', privateStage)).status, 503);
   config.enabled = true; config.migrationEnabled = true; config.preview.addresses = []; saveConfig();
+  // The signed Google callback fixture above linked this account. Its sign-in
+  // methods should be the same when returning with an emailed code.
+  const googleAccount = browser();
+  await login(googleAccount, 'oauth-form-fixture@gmail.com');
+  assert.equal(googleAccount.session.googleConnected, true);
+  assert.deepEqual(Object.keys(googleAccount.session.user).sort(), ['email', 'id']);
+  assert.equal((await request(googleAccount, 'auth', 'logout', {})).data.googleConnected, undefined);
   const a = browser(), b = browser(), clientId = randomUUID(), client2 = randomUUID();
   const unauth = await request(a, 'sync', 'read', undefined, { app, document, clientId }); assert.equal(unauth.status, 401);
   await request(a, 'auth', 'session');
@@ -378,6 +385,7 @@ try {
   assert.equal((await request(a, 'auth', 'email-start', { email: 'one@example.test' }, {}, { Origin: 'https://external.example' })).status, 403);
   const retiredPreauth = { cookie: a.cookie, cookies: new Map(a.cookies), session: structuredClone(a.session) };
   const proof = await login(a, 'one@example.test');
+  assert.equal(a.session.googleConnected, false);
   const currentCookie = a.cookies.get('__Host-ag-session'), currentUserId = a.session.user.id, sentBeforeRetiredRequests = messages.length;
   for (const [action, body] of [
     ['email-start', { email: 'retired-http@example.test' }],
@@ -611,10 +619,16 @@ try {
     const admin = (client, action, fields = {}, headers = {}) => request(client, 'admin', '', { action, ...fields }, {}, {
       'X-Account-ID': client.session?.user?.id || '', ...headers,
     });
+    const adminAccess = async client => (await request(client, 'auth', 'session')).data.canAccessAdmin;
     assert.equal((await admin(b, 'overview')).status, 503, 'Admin defaults to disabled');
+    assert.equal(await adminAccess(b), false);
     writeFileSync(allowlist, JSON.stringify({ operators: [operatorId] }), { mode: 0o600 });
     assert.equal((await admin(b, 'overview')).status, 503, 'Access requires a private audit file');
+    assert.equal(await adminAccess(b), false);
     writeFileSync(auditPath, '', { mode: 0o600 });
+    assert.equal(await adminAccess(browser()), undefined);
+    assert.equal(await adminAccess(a), false);
+    assert.equal(await adminAccess(b), true);
     assert.equal((await request(b, 'admin', 'overview')).status, 405);
     assert.equal((await admin(browser(), 'overview')).status, 401);
     assert.equal((await admin(a, 'account', { userId })).status, 403);
@@ -744,6 +758,7 @@ try {
     assert.equal(lastArchiveEvent.account, null);
     writeFileSync(allowlist, '{"operators":[]}');
     assert.equal((await admin(b, 'overview')).status, 503, 'Removing the private allowlist takes effect on the next request');
+    assert.equal(await adminAccess(b), false);
   }
 
   async function startGoogle(client = a) {

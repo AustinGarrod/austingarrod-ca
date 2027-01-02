@@ -281,6 +281,8 @@ try {
   });
   await scenario('desktop account page verifies a real emailed code', async () => {
     await login(page, email); accountId = (await session(desktop)).user.id;
+    await expect(page.locator('#account-link-google')).toBeVisible();
+    await expect(page.locator('#account-google-connected')).toBeHidden();
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: join(output, 'desktop-account.png'), fullPage: true });
   });
@@ -772,6 +774,7 @@ try {
   });
   await scenario('signed-in Google linking completes mailbox proof without changing saved data', async () => {
     const before = await session(desktop);
+    assert.equal(before.googleConnected, false);
     const resources = [['pokedex-binder', 'binder'], ['pokedex-binder','master-sets'], ...['progress', 'intentions', 'checkpoints', 'comparison'].map(name => ['idle-slayer-companion', name])];
     const beforeDocuments = await Promise.all(resources.map(([app, name]) => remote(desktop, app, name)));
     const cookie = (await desktop.cookies()).find(item => item.name === '__Host-ag-session');
@@ -788,6 +791,7 @@ try {
     await expect(page.locator('#account-email')).toHaveJSProperty('readOnly', true);
     await expect(page.locator('#account-google')).toBeHidden();
     await expect(page.locator('#account-link-google')).toBeHidden();
+    await expect(page.locator('#account-google-connected')).toBeHidden();
     const beforeMail = messages.length;
     await page.locator('#account-email-submit').click();
     await expect(page.locator('#account-code-form')).toBeVisible();
@@ -796,15 +800,21 @@ try {
     await page.locator('#account-code').fill(mailedCode);
     await page.locator('#account-code-submit').click();
     await expect(page.locator('#account-status')).toHaveText('Google is connected to your account.');
+    await expect(page.locator('#account-link-google')).toBeHidden();
+    await expect(page.getByText('Google connected', { exact: true })).toBeVisible();
     await expect(page.locator('#account-signed-out')).toBeHidden();
     await expect(page.locator('#account-signed-in')).toBeVisible();
     await expect(page.locator('#account-email')).toHaveJSProperty('readOnly', false);
     await expect(page.locator('#account-code')).toHaveValue('');
     const after = await session(desktop);
     assert.equal(after.user.id, before.user.id);
+    assert.equal(after.googleConnected, true);
     assert.equal(after.pendingGoogleEmail, undefined);
     assert.equal(JSON.parse(databaseCommand('read-google-identity', fixture).toString()).userId, before.user.id);
     assert.deepEqual(await Promise.all(resources.map(([app, name]) => remote(desktop, app, name))), beforeDocuments);
+    await page.goto(origin + '/account/');
+    await expect(page.getByText('Google connected', { exact: true })).toBeVisible();
+    await expect(page.locator('#account-link-google')).toBeHidden();
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: join(output, 'google-link-verified.png'), fullPage: false });
   });
@@ -856,13 +866,29 @@ try {
     const operatorPage = await operatorContext.newPage();
     await login(operatorPage, 'support-operator@example.test');
     const operator = (await session(operatorContext)).user.id;
-    writeFileSync(join(temporary, 'utility-admin.json'), JSON.stringify({ operators: [operator] }), { mode: 0o600 });
+    const allowlist = join(temporary, 'utility-admin.json');
+    writeFileSync(allowlist, JSON.stringify({ operators: [operator, customer.user.id] }), { mode: 0o600 });
     writeFileSync(join(temporary, 'utility-admin-audit.jsonl'), '', { mode: 0o600 });
 
     const adminUrl = origin + '/account/admin/';
+    await page.goto(origin + '/account/');
+    await expect(page.getByRole('link', { name: 'Admin panel', exact: true })).toBeVisible();
+    await expect(page.getByText('Google connected', { exact: true })).toBeVisible();
+    await expect(page.locator('#account-link-google')).toBeHidden();
+    writeFileSync(allowlist, JSON.stringify({ operators: [operator] }));
+    await page.goto(origin + '/account/?returnTo=%2Faccount%2Fadmin%2F');
+    await expect(page.locator('#account-identity')).toHaveText(email);
+    await expect(page.getByText('Google connected', { exact: true })).toBeVisible();
+    await expect(page.locator('a[href="/account/admin/"]:visible')).toHaveCount(0);
     await page.goto(adminUrl);
     await expect(page.locator('#admin-gate-status')).toContainText('does not have utility admin access');
-    await operatorPage.goto(adminUrl);
+    await operatorPage.goto(origin + '/account/');
+    const adminLink = operatorPage.getByRole('link', { name: 'Admin panel', exact: true });
+    await expect(adminLink).toHaveAttribute('href', '/account/admin/');
+    await expect(operatorPage.locator('#account-link-google')).toBeVisible();
+    await expect(operatorPage.locator('#account-google-connected')).toBeHidden();
+    await adminLink.click();
+    await expect(operatorPage).toHaveURL(adminUrl);
     const overview = operatorPage.getByRole('heading', { name: 'Utility overview' });
     const openUser = operatorPage.getByRole('button', { name: `Open ${email}` });
     await expect(overview).toBeVisible();
@@ -1060,7 +1086,10 @@ try {
 
     const signOutPage = await operatorContext.newPage();
     await signOutPage.goto(origin + '/account/');
+    await expect(signOutPage.locator('#account-admin')).toBeVisible();
     await signOutPage.locator('#account-logout').click();
+    await expect(signOutPage.locator('#account-signed-out')).toBeVisible();
+    await expect(signOutPage.locator('#account-admin')).toBeHidden();
     await expect(operatorPage.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
     await expect(operatorPage.locator('#admin-users')).toBeEmpty();
     await expect(operatorPage.locator('#admin-user-email')).toBeEmpty();
